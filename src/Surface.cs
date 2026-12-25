@@ -60,6 +60,13 @@ internal sealed partial class Cat
         float k = size * size;
         Span(center, size, part, 1 / k, 1 / k, 0, 0, 0, k);
     }
+    static bool CanFuse(int a, int b)
+    {
+        if (a == 0 || b == 0 || a == b) return false;
+        // Smoothly fuse upper limb sockets (Leg..Leg+3) organically into Trunk
+        // without cumulatively inflating z-depth along repeated same-part spine/leg spheres.
+        return (a == Trunk && b >= Leg && b < Tip) || (b == Trunk && a >= Leg && a < Tip);
+    }
     void Span(V center, float r, int part, float xx, float yy, float xy, float zx, float zy, float zz)
     {
         float cx = (float)((center.x + X0) * samples - .5f), cy = (float)((center.y + Y0) * samples - .5f);
@@ -70,6 +77,7 @@ internal sealed partial class Cat
         yMin = Math.Min(yMin, y0);
         yMax = Math.Max(yMax, y1);
         float k = 1f / samples;
+        const float fuseK = 7.2f;
         for (int y = y0; y <= y1; y++)
         {
             float dy = (y - cy) * k;
@@ -83,8 +91,26 @@ internal sealed partial class Cat
                 if (inside <= 0)
                     continue;
                 float z = z0 + dx * zx + (float)Math.Sqrt(inside * zz);
-                if (parts[i] != 0 && z <= depth[i])
-                    continue;
+                int old = parts[i];
+                if (old != 0)
+                {
+                    float zOld = depth[i];
+                    if (CanFuse(old, part))
+                    {
+                        float diff = z - zOld;
+                        if (Math.Abs(diff) < fuseK)
+                        {
+                            // C1-smooth polynomial smooth-max eliminates V-groove creases
+                            // where limbs attach organically to the shoulder and haunch.
+                            float f = (fuseK - Math.Abs(diff)) / fuseK;
+                            depth[i] = Math.Max(z, zOld) + f * f * fuseK * .25f;
+                            if (diff > 0) parts[i] = (byte)part;
+                            continue;
+                        }
+                    }
+                    if (z <= zOld)
+                        continue;
+                }
                 parts[i] = (byte)part;
                 depth[i] = z;
             }
@@ -151,12 +177,17 @@ internal sealed partial class Cat
             }
         }
     }
-    bool Crease(int a,int b)
+    double CreaseWeight(int a,int b)
     {
         int i=parts[a], j=parts[b];
-        if(j==0 || i==j || j==Ear || i==Ear || (i>=Tail && j>=Tail))return false;
-        if(i>=Leg && i<Tail && j>=Leg && j<Tail && (i-Leg)%4==(j-Leg)%4)return false;
-        return depth[a]>depth[b]+4;
+        if(j==0 || i==j || j==Ear || i==Ear || (i>=Tail && j>=Tail))return 0;
+        if(i>=Leg && i<Tail && j>=Leg && j<Tail && (i-Leg)%4==(j-Leg)%4)return 0;
+        float dz=depth[a]-depth[b];
+        // Never draw an artificial crease where an attached upper limb meets the torso;
+        // only gently separate a paw/limb that is clearly raised out in front of the trunk.
+        if(i>=Leg && i<Tip && j==Trunk)return Ease.Ramp(dz,11.5,16.5)*.62;
+        if(i>=Tip && i<Tail && j==Trunk)return Ease.Ramp(dz,8.5,13.0)*.75;
+        return Ease.Ramp(dz,4.2,7.2)*.88;
     }
     void Paint(Graphics g)
     {
@@ -173,17 +204,21 @@ internal sealed partial class Cat
                 int id=parts[i];
                 if(id==0) continue;
                 float zc=depth[i];
-                float zl=(parts[i-1]!=0&&Math.Abs(depth[i-1]-zc)<3.5f)?depth[i-1]:zc;
-                float zr=(parts[i+1]!=0&&Math.Abs(depth[i+1]-zc)<3.5f)?depth[i+1]:zc;
-                float zu=(parts[i-w]!=0&&Math.Abs(depth[i-w]-zc)<3.5f)?depth[i-w]:zc;
-                float zd=(parts[i+w]!=0&&Math.Abs(depth[i+w]-zc)<3.5f)?depth[i+w]:zc;
+                float zl=(parts[i-1]!=0&&Math.Abs(depth[i-1]-zc)<4.5f)?depth[i-1]:zc;
+                float zr=(parts[i+1]!=0&&Math.Abs(depth[i+1]-zc)<4.5f)?depth[i+1]:zc;
+                float zu=(parts[i-w]!=0&&Math.Abs(depth[i-w]-zc)<4.5f)?depth[i-w]:zc;
+                float zd=(parts[i+w]!=0&&Math.Abs(depth[i+w]-zc)<4.5f)?depth[i+w]:zc;
                 float dzx=zr-zl, dzy=zd-zu;
                 float inv=(float)(1.0/Math.Sqrt(dzx*dzx+dzy*dzy+nz*nz));
                 // Soft top-front-left studio key light (positive on crown/cheeks, negative under chin/belly).
                 double shade=(.24*dzx+.62*dzy+.74*nz)*inv-.58;
                 int color=Pigment(new V((x+.5)*k-X0,y,zc),id,shade);
-                if(id!=Trunk && id!=Ear && (Crease(i,i+gap)||Crease(i,i-gap)||Crease(i,i+gap*w)||Crease(i,i-gap*w)))
-                    color=seam;
+                if(id!=Trunk && id!=Ear)
+                {
+                    double cw=Math.Max(Math.Max(CreaseWeight(i,i+gap),CreaseWeight(i,i-gap)),
+                        Math.Max(CreaseWeight(i,i+gap*w),CreaseWeight(i,i-gap*w)));
+                    if(cw>.02)color=Blend(color,seam,cw);
+                }
                 pixels[i]=color;
             }
         }

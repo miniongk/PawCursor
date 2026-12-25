@@ -541,6 +541,80 @@ internal static partial class Moves
         p.spark=Ease.Limit(.95*track);
         p.blush=.52*track+.35*rear;
         p.smile=.72;
+        p.pupil=.95*track;
+        return p;
+    }
+
+    // Blissful petting / head-scritches reaction: leans cheek and crown affectionately
+    // into the cursor, closes eyes into happy crescents, arches gently with purr breathing,
+    // raises a swaying question-mark tail, and emits warm hearts.
+    public static Posture Pet(double time,double lean,bool sitting)
+    {
+        Posture p=sitting?Sit(time*.85,false):Idle(time*.85);
+        double sway=S(time*.55);
+        double purr=S(time*4.2);
+        double tilt=Ease.Bound(lean,-1,1);
+
+        if(sitting)
+        {
+            p.chest+=new V(1.6*tilt,2.0+.55*purr,1.5);
+            p.head+=new V(3.8*tilt+1.0*sway,2.6+.45*purr,2.2);
+            p.chestTilt=.14*tilt;
+            p.look=new V(-.18*tilt,-.24+.04*purr,.28*tilt+.08*sway);
+            p.Tail(.42,2.15+.16*sway,.48,-1.65+.38*S(time*.9));
+        }
+        else
+        {
+            p.hips+=new V(-1.0*tilt,1.8+.45*purr,1.2);
+            p.chest+=new V(1.8*tilt,3.2+.65*purr,.6);
+            p.head+=new V(3.6*tilt+1.0*sway,3.0+.50*purr,1.6);
+            p.chestTilt=.15*tilt;
+            p.hipTilt=-.08*tilt;
+            p.look=new V(-.20*tilt,-.26+.04*purr,.30*tilt+.08*sway);
+            p.Tail(1.24,.22*sway,.58,.44*S(time*1.1));
+        }
+        p.Ears(.24+.04*purr,.28);
+        p.tiltTip=.46*S(time*1.3);
+        p.scale=1+.024*purr;
+        p.happy=.94;
+        p.open=.08;
+        p.blush=.86;
+        p.smile=.96;
+        p.hearts=.84;
+        p.phase=time*1.15;
+        return p;
+    }
+
+    // Sudden surprise mini-hop ("Halloween cat" quick arch): brief arched spine,
+    // crisp small vertical hop, airplane ears, puffed upright tail, wide hunter pupils,
+    // then cushioned landing and quick composed recovery.
+    public static Posture Startle(double t)
+    {
+        Posture p=Posture.Stand();
+        double pop=Hold(t,0,.12,.30,.52);
+        double hop=Lift(Ease.Limit((t-.05)/.34));
+        double land=Bump(t,.44,.09);
+
+        p.offset.y=17*hop;
+        p.hips=new V(0,28+6.8*pop-3.5*land,-16.5+4.6*pop);
+        p.chest=new V(0,29.5+4.8*pop-4.8*land,14-3.8*pop);
+        p.head=new V(0,53-3.5*pop-5.2*land,23+2.8*pop);
+        p.look=new V(0,.14*pop,.06*S(t*9)*pop);
+
+        // Paws splay slightly during the crisp startled jump
+        p.fl=new V(11.5,6*hop,16.5+3*pop);
+        p.fr=new V(-11.5,6*hop,16.5+3*pop);
+        p.bl=new V(12.2,5*hop,-15.5-2*pop);
+        p.br=new V(-12.2,5*hop,-15.5-2*pop);
+        p.curlFL=p.curlFR=p.curlBL=p.curlBR=.35*hop;
+
+        p.Ears(.55*pop+.18*land,.52*pop+.14*land);
+        p.Tail(1.48*pop+.87*(1-pop),0,1.25*pop+.83*(1-pop),-.25*pop);
+        p.scale=1+.06*hop-.08*land;
+        p.open=1.08;
+        p.pupil=Ease.Limit(pop*1.1);
+        p.spark=Ease.Limit(pop);
+        p.blush=.25*pop;
         return p;
     }
 }

@@ -6,12 +6,13 @@ using System;
 internal sealed class Pursuit
 {
     public const double Radius=41.8;
+    public double RestRadius=Radius;
     public V center,cursor,velocity,travel;
     public double yaw,turnRate,speed,screenSpeed,curb;
     public bool pivoting;
     double target,rotationGoal,turnSpeed,reverse,swerve,spinSign;
     V previous,lag,drag,chaseVel;
-    double spring,torque;
+    double spring,torque,brakeDip,prevTravelSpeed;
     readonly V[] recent=new V[24];
     readonly double[] times=new double[24];
     int count,index;
@@ -25,9 +26,10 @@ internal sealed class Pursuit
     public void Reset(V point)
     {
         index=count=0; yaw=target=-Math.PI/4;
+        RestRadius=Radius;
         center=point-Forward(yaw)*Radius;
         cursor=previous=point;
-        turnRate=speed=screenSpeed=curb=reverse=swerve=spinSign=spring=torque=0;
+        turnRate=speed=screenSpeed=curb=reverse=swerve=spinSign=spring=torque=brakeDip=prevTravelSpeed=0;
         velocity=travel=lag=drag=inertia=chaseVel=new V();pivoting=backing=false;
     }
     public void Pivot(double to,double rate)
@@ -136,10 +138,11 @@ internal sealed class Pursuit
                 double kTurn=Ease.Mix(441,540,sprint), dTurn=Ease.Mix(42,46,sprint), maxTurn=Ease.Mix(17,22,sprint);
                 turnRate=Ease.Bound(turnRate+h*(kTurn*angle-dTurn*turnRate),-maxTurn,maxTurn);
                 yaw=Ease.Delta(yaw+h*turnRate);
+                double rad=RestRadius;
                 V front=Forward(yaw);
                 if(pivoting)
                 {
-                    V step=ray-front*Radius;
+                    V step=ray-front*rad;
                     center+=step*Math.Min(1,700*h/Math.Max(.0001,step.Length));
                     chaseVel=new V();
                     continue;
@@ -149,9 +152,9 @@ internal sealed class Pursuit
                 //   - Close & normal-pace zone: unhurried-to-brisk walking (up to ~245) without prematurely galloping
                 //   - Far or fast-moving zone: smooth acceleration into trot -> full gallop (up to ~1060)
                 //   - Smooth deceleration back through trot -> walk -> idle as kitten nears cursor
-                if(distance>Radius)
+                if(distance>rad)
                 {
-                    double outside=distance-Radius;
+                    double outside=distance-rad;
                     double far=Ease.Ramp(outside,165,360);
                     double brisk=Ease.Ramp(pace,290,520)*Ease.Ramp(outside,65,155);
                     double runBlend=fastReturn?1:Math.Max(far,brisk);
@@ -174,18 +177,18 @@ internal sealed class Pursuit
 
                 // When the cursor reverses over a shoulder, step sideways and
                 // turn. Pushing the whole body backwards looks like skating.
-                double alignment=distance<.45*Radius?1:Ease.Ramp(ray.Dot(front)/Math.Max(.001,distance),-.1,.7);
-                V error=ray-front*Radius;
+                double alignment=distance<.45*rad?1:Ease.Ramp(ray.Dot(front)/Math.Max(.001,distance),-.1,.7);
+                V error=ray-front*rad;
                 double along=lead.Dot(front);
                 double walkBack=Ease.Ramp(pace,4,13)*Ease.Ramp(pace,125,95);
-                if(error.Squared>.000001 && distance<=Radius+4)
+                if(error.Squared>.000001 && distance<=rad+4)
                 {
                     double rest=210*alignment*(1-.90*Ease.Ramp(pace,260,700))*(backing?.15:1);
                     double limit=rest*h/Math.Max(.0001,Visible(error));
                     double weight=1-.85*walkBack*Ease.Ramp(-along,4,25);
                     center+=error*(weight*Math.Min(Ease.Follow(1/.06,h),limit));
                 }
-                if(along<-4 && distance<=Radius+14)
+                if(along<-4 && distance<=rad+14)
                 {
                     reverse=Math.Min(60,reverse-along*h*Visible(front));
                     V right=Right(yaw);
@@ -221,8 +224,8 @@ internal sealed class Pursuit
 
     public void Sway(ref Posture pose,double dt,double influence)
     {
-        // Secondary motion rides on acceleration, with the tail dragging a
-        // fraction of a beat behind the shoulders.
+        // Secondary motion rides on acceleration, head-first turn wave, brake dip,
+        // and the tail dragging as a counterbalance rudder behind the shoulders.
         int n=Math.Max(2,(int)Math.Ceiling(dt/.010));
         double h=dt/n;
         for(int i=0;i<n;i++)
@@ -232,16 +235,33 @@ internal sealed class Pursuit
             torque+=((turnRate*.075-spring)*210-torque*18)*h;
             spring+=torque*h;
         }
+        double curSpd=travel.Length;
+        double decel=(prevTravelSpeed-curSpd)/Math.Max(.01,dt);
+        prevTravelSpeed=curSpd;
+        double wantBrake=(decel>260&&curSpd>85)?Ease.Ramp(decel,260,900)*Ease.Ramp(curSpd,85,340):0;
+        brakeDip=Ease.Mix(brakeDip,wantBrake,Ease.Follow(wantBrake>brakeDip?14:6.5,dt));
+
         V recoil=drag-lag;
         double lean=Ease.Bound(recoil.Dot(Forward(yaw))*.02,-6,6)*influence;
         double bank=Ease.Bound(recoil.Dot(Right(yaw))*.016,-4,4)*influence;
-        pose.hips+=new V(.3*bank,0,.4*lean);
-        pose.chest+=new V(.6*bank,-.15*Math.Abs(lean),.8*lean);
-        pose.head+=new V(1.1*bank,-.3*Math.Abs(lean),1.35*lean);
-        pose.look+=new V(0,.022*lean,-.02*bank);
-        pose.earL+=.02*Math.Max(0,-lean);pose.earR+=.02*Math.Max(0,-lean);
+        // Wave-turn propagation: head leads into the turn, chest follows, hips trail, tail counterbalances.
+        double headingGap=Ease.Delta(target-yaw);
+        double turnLead=Ease.Bound(headingGap*.48+turnRate*.040,-.58,.58)*influence*Ease.Ramp(Math.Abs(turnRate)+Math.Abs(headingGap)*2,.25,1.8);
+        pose.hips+=new V(.3*bank-1.2*turnLead,-1.8*brakeDip*influence,.4*lean);
+        pose.chest+=new V(.6*bank+1.8*turnLead,-.15*Math.Abs(lean)-3.8*brakeDip*influence,.8*lean);
+        pose.head+=new V(1.1*bank+3.6*turnLead,-.3*Math.Abs(lean)-1.5*brakeDip*influence,1.35*lean+2.0*brakeDip*influence);
+        pose.hipTilt+=.09*turnLead;
+        pose.chestTilt-=.13*turnLead;
+        pose.look+=new V(turnLead,.022*lean+.06*brakeDip*influence,-.02*bank-.14*turnLead);
+        pose.earL+=.02*Math.Max(0,-lean)+.22*brakeDip*influence;
+        pose.earR+=.02*Math.Max(0,-lean)+.22*brakeDip*influence;
+        if(brakeDip>.02&&influence>.5)
+        {
+            double brace=4.2*brakeDip*influence;
+            pose.fl.z+=brace;pose.fr.z+=brace;
+        }
         double w=Ease.Bound(spring,-.75,.75)*influence;
-        pose.tailSide-=.6*w;pose.hook-=1.5*w;
+        pose.tailSide-=.95*w;pose.hook-=1.75*w;
         pose.bend+=Ease.Bound(.05*lean,-.3,.3);
     }
     V inertia;

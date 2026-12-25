@@ -76,7 +76,7 @@ internal struct Posture
     public double tailRise,tailSide,bend,hook,ripple,wave,ground;
     public double open,gazeX,gazeY,happy,dizzy,mouth;
     public double snooze,hearts,stars,slapL,slapR,call,spinner,phase;
-    public double smile,blush,spark,stretch,tiltTip;
+    public double smile,blush,spark,stretch,tiltTip,pupil;
     public V Foot(int i) { return i==0?fl:i==1?fr:i==2?bl:br; }
     public double Curl(int i) { return i==0?curlFL:i==1?curlFR:i==2?curlBL:curlBR; }
     public void Put(int i,V point)
@@ -153,6 +153,7 @@ internal struct Posture
         a.spark=Ease.Mix(a.spark,b.spark,t);
         a.stretch=Ease.Mix(a.stretch,b.stretch,t);
         a.tiltTip=Ease.Mix(a.tiltTip,b.tiltTip,t);
+        a.pupil=Ease.Mix(a.pupil,b.pupil,t);
         return a;
     }
 }

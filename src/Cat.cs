@@ -147,16 +147,18 @@ internal sealed partial class Cat : IDisposable
     void DrawLeg(int i)
     {
         bool front=i<2;
-        V a=V.Mix(mounts[i],front?chest:hips,.21),b=paws[i];
-        V hinge=V.Mix(a,b,.5)+(knees[i]-V.Mix(a,b,.5))*1.68;
-        double thigh=front?10.5:11.8+1.5*stand;
-        double elbow=front?7.45:8.55+1.1*stand;
-        int steps=Math.Max(9,(int)((b-a).Length*.5));
+        V anchor=front?chest:hips;
+        V a=V.Mix(mounts[i],anchor,.28),b=paws[i];
+        V hinge=V.Mix(a,b,.5)+(knees[i]-V.Mix(a,b,.5))*1.62;
+        double thigh=front?11.5+.7*stand:12.8+1.5*stand;
+        double elbow=front?7.55:8.55+1.0*stand;
+        int steps=Math.Max(10,(int)((b-a).Length*.55));
         for(int j=0;j<=steps;j++)
         {
             double t=(double)j/steps;
             double r=Ease.Mix(Ease.Mix(thigh,elbow,t),Ease.Mix(elbow,5.1,t),t);
-            Round(V.Quad(a,hinge,b,t),r,Leg+i);
+            // Fuse the shoulder/hip root socket directly into Trunk for organic plush continuity
+            Round(V.Quad(a,hinge,b,t),r,t<=.16?Trunk:Leg+i);
         }
         V path=(b-knees[i]).Unit(body.nose);
         V ahead=body.Transform(across.Cross(V.Y));

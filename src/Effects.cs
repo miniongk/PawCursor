@@ -85,6 +85,7 @@ sealed class Effects : IDisposable
                     Play("roll");
                     break;
                 case "purr360":
+                case "pet":
                     Play("purr");
                     break;
                 case "sleep":

@@ -39,7 +39,7 @@ internal static partial class Moves
         p.hips=new V(0,14,-6);p.chest=new V(0,33.1+breath*1.05,3.5);
         p.scale=1+.014*breath;
         p.head=new V(.6*w,63.2-.75*C(2*t-.09),12.2);
-        p.look=new V(.471,-.035+.025*breath,.15+(busy?.17:.075)*w);
+        p.look=new V(busy?.42:.06*w,-.035+.025*breath,(busy?.17:.065)*w);
         p.fl=new V(7.5,0,18);p.fr=new V(-7.5,0,18);
         p.bl=new V(16,0,8);p.br=new V(-16,0,8);
         p.Tail(.03,2.35+.09*w,.25*Bump(t,.55,.135),-2.1+.34*S(t-.10));

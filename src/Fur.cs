@@ -61,6 +61,35 @@ internal sealed partial class Cat
         int col=Blend(fur,apricot,ginger);
         return Blend(col,stripe,charcoal);
     }
+    int TrunkCoat(V q)
+    {
+        if(coat==0 || coat==2)return fur;
+        V rel=q-hips;
+        double u=rel.Dot(body.Transform(forward))/length;
+        double high=rel.Dot(brow);
+        double side=rel.Dot(body.Transform(across));
+        if(coat==Siamese)
+        {
+            double saddle=Ease.Ramp(high,-6,16)*Ease.Ramp(u,1.2,-.3);
+            return Blend(fur,RGB(0xc99f77),saddle*.68);
+        }
+        if(coat==3)return CalicoBody(q);
+        if(u>1.08)return fur;
+        double whorl=(u-.03)*length;
+        if(coat==4&&u<.47&&Math.Abs(side)>8)
+        {
+            double r=whorl*whorl+(high-1)*(high-1);
+            if(r<143)return r<19||r>58&&r<126?stripe:fur;
+        }
+        if(coat==1)
+        {
+            double s=(u+.16)*4.25+.06*Math.Sin(high*.36+u*5);
+            double t=Ease.Limit((high+1.5)/15);
+            return u>-.17 && u<.94 && high>-1.5 && Math.Abs(s-Math.Round(s))<.18*Math.Sqrt(t)?stripe:fur;
+        }
+        double mark=u*(coat==4?3:4)+.09*Math.Sin(high*.25);
+        return high>-5&&Math.Abs(mark-Math.Round(mark))<.038+.16*Ease.Limit((high+5)/16)?stripe:fur;
+    }
     int Pigment(V q,int id,double shade)
     {
         if(id==Skull)return Mask(face.Inverse(q-head)/headSize,shade);
@@ -89,29 +118,32 @@ internal sealed partial class Cat
         {
             int leg=(id-Leg)%4;
             int baseColor=fur;
+            double rootDist=(q-mounts[leg]).Length;
+            double rootBlend=Ease.Ramp(rootDist,15.0,5.0);
             if(coat==Siamese)
             {
                 // Measure from the wrist in 3D, so the dark sock bends with
                 // the paw instead of sliding up its leg during a swat.
                 double along=(q-paws[leg]).Length;
                 double w=Ease.Ramp(along,leg<2?16.5:18.8,7);
-                baseColor=Blend(Blend(fur,RGB(0xa87e64),Ease.Ramp(along,23,11)),stripe,w);
+                int topFur=rootBlend>0?Blend(fur,TrunkCoat(q),rootBlend):fur;
+                baseColor=Blend(Blend(topFur,RGB(0xa87e64),Ease.Ramp(along,23,11)),stripe,w);
             }
             else if(coat==3)
             {
                 // Flow torso patches smoothly onto upper shoulder/hip, fading into creamy paws.
-                double dist=(q-mounts[leg]).Length;
-                double keep=Ease.Ramp(dist,15.5,5.5);
-                if(keep>0)baseColor=Blend(fur,CalicoBody(q),keep);
+                if(rootBlend>0)baseColor=Blend(fur,CalicoBody(q),rootBlend);
             }
             else if(coat==1)
             {
+                if(rootBlend>0)baseColor=Blend(fur,TrunkCoat(q),rootBlend*.85);
                 double t=body.up.Dot(q-paws[leg]);
                 if(leg>=2 && t>5 && t<16 && Math.Abs(t-11)>2 && Math.Abs(t-11)<3.25 && Math.Abs((q-mounts[leg]).Dot(body.side))>4.5)
                     baseColor=stripe;
             }
             else if(coat>=4)
             {
+                if(rootBlend>0)baseColor=Blend(fur,TrunkCoat(q),rootBlend*.85);
                 double d=(q-paws[leg]).Squared;
                 if(d<105 && leg<2)baseColor=muzzle;
                 else if((d>70 && d<108)||(d>167&&d<220))baseColor=stripe;
@@ -139,32 +171,7 @@ internal sealed partial class Cat
             }
             return Velvet(baseColor,shade);
         }
-        if(coat==0 || coat==2)return Velvet(fur,shade);
-        V rel=q-hips;
-        double u=rel.Dot(body.Transform(forward))/length;
-        double high=rel.Dot(brow);
-        double side=rel.Dot(body.Transform(across));
-        if(coat==Siamese)
-        {
-            double saddle=Ease.Ramp(high,-6,16)*Ease.Ramp(u,1.2,-.3);
-            return Velvet(Blend(fur,RGB(0xc99f77),saddle*.68),shade);
-        }
-        if(coat==3)return Velvet(CalicoBody(q),shade);
-        if(u>1.08)return Velvet(fur,shade);
-        double whorl=(u-.03)*length;
-        if(coat==4&&u<.47&&Math.Abs(side)>8)
-        {
-            double r=whorl*whorl+(high-1)*(high-1);
-            if(r<143)return Velvet(r<19||r>58&&r<126?stripe:fur,shade);
-        }
-        if(coat==1)
-        {
-            double s=(u+.16)*4.25+.06*Math.Sin(high*.36+u*5);
-            double t=Ease.Limit((high+1.5)/15);
-            return Velvet(u>-.17 && u<.94 && high>-1.5 && Math.Abs(s-Math.Round(s))<.18*Math.Sqrt(t)?stripe:fur,shade);
-        }
-        double mark=u*(coat==4?3:4)+.09*Math.Sin(high*.25);
-        return Velvet(high>-5&&Math.Abs(mark-Math.Round(mark))<.038+.16*Ease.Limit((high+5)/16)?stripe:fur,shade);
+        return Velvet(TrunkCoat(q),shade);
     }
     int Markings(V t)
     {
@@ -234,10 +241,14 @@ internal sealed partial class Cat
                 double d=u*u+y*y;
                 if(d<r*r)
                 {
-                    double pupilRadius=r-1.54;
+                    double pVal=Ease.Bound(p.pupil,-.6,1.0);
+                    double pupilRadius=r-1.54+.64*pVal;
+                    double narrow=1+.22*Math.Max(0,-pVal);
+                    double pd=(u*narrow)*(u*narrow)+y*y;
                     double glow=(u+1.32)*(u+1.32)+(v-1.6)*(v-1.6);
-                    if(glow<1.46*open || (u-1.37)*(u-1.37)+(v+.98)*(v+.98)<.38*open)return RGB(0xfffefc);
-                    if(d>=pupilRadius*pupilRadius)return Blend(iris,RGB(0xfff7d7),Ease.Limit(-v/r)*.58);
+                    double glint=(1.46+.24*Math.Max(0,pVal))*open;
+                    if(glow<glint || (u-1.37)*(u-1.37)+(v+.98)*(v+.98)<.38*open)return RGB(0xfffefc);
+                    if(pd>=pupilRadius*pupilRadius)return Blend(iris,RGB(0xfff7d7),Ease.Limit(-v/r)*.58);
                     return pupil;
                 }
             }
