@@ -437,7 +437,8 @@ partial class DesktopCat : Form
         {
             input.time = 1 + count * .04;
             input.dt = .04;
-            input.pointer = new Point(350 + Math.Min(count, 30) * 10, 410);
+            int tx = count <= 14 ? 200 + count * 8 : count < 30 ? 312 + (int)Math.Round((count - 14) * 21.125) : 650;
+            input.pointer = new Point(tx, 410);
             if (count >= 262 && count < 292)
                 input.pointer.X = 570 + (int)Math.Round(70 * Math.Sin((count - 262) * 1.05));
             input.press = count == 65 ? 1 : count == 84 ? 2 : count == 105 ? 3 : 0;

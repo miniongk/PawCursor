@@ -112,44 +112,53 @@ internal static partial class Moves
 
     public static Posture Stride(bool run,double phase,double distance)
     {
+        return Locomotion(run?1:0,phase,distance);
+    }
+
+    // Continuous 1D feline locomotion blendspace (gallop: 0=walk, 0.45=brisk trot/canter, 1=full gallop).
+    // Drives all 4 feet and spine from one unified phase so speeding up or slowing down
+    // never suffers frozen-snapshot crossfades or leg-phase tangling.
+    public static Posture Locomotion(double gallop,double phase,double distance)
+    {
+        double g=Ease.Smooth(Ease.Limit(gallop));
         double t=Ease.Fraction(phase);
-        Posture p=Posture.Stand();
-        if(run)
-        {
-            // Spine contracts on landing and extends through the flight phase,
-            // with elastic volume stretch, trailing ear flap and flowing S-wave tail.
-            double arch=C(t-.36),bob=2.3*C(2*t+.26);
-            p.hips=new V(0,28+4.8*C(t+.14)+bob,-16-5.2*arch);
-            p.chest=new V(0,29+4.3*C(t-.3)+bob,14+5.6*arch);
-            p.head=new V(0,49.2+2.9*arch+bob*.85,27.2+5.4*arch);
-            p.scale=1+.048*C(t-.30);
-            p.look.y=.122+.125*C(t+.04);
-            p.Tail(.52+.22*C(t-.18),.12*S(t),.62+.36*C(t-.42),.30*S(t-.16));
-            p.ripple=.36;p.wave=-Ease.Tau*t;
-            p.tiltTip=.32*S(t-.25);
-            double earLag=.15+.14*C(t-.08);
-            p.earL=earLag;p.earR=earLag+.03*S(t);
-            p.spreadL=p.spreadR=.11+.08*S(t-.06);
-        }
-        else
+        Posture w=Posture.Stand();
+        if(g<.999)
         {
             double back=S(t-.06),lead=-C(t-.06);
-            p.hips=new V(1.9*back,27.4+1.55*C(t*2+.38),-16.5);
-            p.chest=new V(1.65*lead,29.1+1.5*C(t*2-.12),14);
-            p.head=new V(-1.1*C(t-.12),52.1+1.35*C(t*2-.28),24.6+.9*C(t*2-.3));
-            p.scale=1+.018*C(t*2-.15);
-            p.hipTilt=.13*back;p.chestTilt=.105*lead;
-            p.look=new V(0,.052+.048*C(t*2-.22),.048*C(t-.08));
-            p.Tail(.86+.09*C(t*2+.2),.24*S(t-.20),1.06+.18*C(t*2-.05),-.56*S(t+.07));
-            p.ripple=.14;p.wave=-Ease.Tau*t;
-            p.tiltTip=.24*S(t-.15);
+            w.hips=new V(1.9*back,27.4+1.55*C(t*2+.38),-16.5);
+            w.chest=new V(1.65*lead,29.1+1.5*C(t*2-.12),14);
+            w.head=new V(-1.1*C(t-.12),52.1+1.35*C(t*2-.28),24.6+.9*C(t*2-.3));
+            w.scale=1+.018*C(t*2-.15);
+            w.hipTilt=.13*back;w.chestTilt=.105*lead;
+            w.look=new V(0,.052+.048*C(t*2-.22),.048*C(t-.08));
+            w.Tail(.86+.09*C(t*2+.2),.24*S(t-.20),1.06+.18*C(t*2-.05),-.56*S(t+.07));
+            w.ripple=.14;w.wave=-Ease.Tau*t;
+            w.tiltTip=.24*S(t-.15);
             double earBob=.055*C(t*2-.38);
-            p.earL+=earBob;p.earR+=earBob;
+            w.earL+=earBob;w.earR+=earBob;
         }
+        Posture r=Posture.Stand();
+        if(g>.001)
+        {
+            double arch=C(t-.36),bob=2.3*C(2*t+.26);
+            r.hips=new V(0,28+4.8*C(t+.14)+bob,-16-5.2*arch);
+            r.chest=new V(0,29+4.3*C(t-.3)+bob,14+5.6*arch);
+            r.head=new V(0,49.2+2.9*arch+bob*.85,27.2+5.4*arch);
+            r.scale=1+.048*C(t-.30);
+            r.look.y=.122+.125*C(t+.04);
+            r.Tail(.52+.22*C(t-.18),.12*S(t),.62+.36*C(t-.42),.30*S(t-.16));
+            r.ripple=.36;r.wave=-Ease.Tau*t;
+            r.tiltTip=.32*S(t-.25);
+            double earLag=.15+.14*C(t-.08);
+            r.earL=earLag;r.earR=earLag+.03*S(t);
+            r.spreadL=r.spreadR=.11+.08*S(t-.06);
+        }
+        Posture p=g<=.001?w:g>=.999?r:Posture.Mix(w,r,g);
         for(int i=0;i<4;i++)
         {
             double curl;
-            V step=Step(run,t,i,distance,out curl);
+            V step=StepBlend(g,t,i,distance,out curl);
             p.Put(i,step);
             switch(i){case 0:p.curlFL=curl;break;case 1:p.curlFR=curl;break;case 2:p.curlBL=curl;break;default:p.curlBR=curl;break;}
         }
@@ -158,19 +167,22 @@ internal static partial class Moves
     static readonly double[] trot={.25,.75,0,.5}, gallop={.51,.43,0,.07};
     public static V Step(bool run,double t,int leg,double distance,out double curl)
     {
+        return StepBlend(run?1:0,t,leg,distance,out curl);
+    }
+    public static V StepBlend(double g,double t,int leg,double distance,out double curl)
+    {
         bool front=leg<2;
-        double phase=Ease.Fraction(t-(run?gallop:trot)[leg]);
-        double duty=run?.27:.62, swing=Ease.Limit((phase-duty)/(1-duty));
-        double center=run?(front?22:-16):(front?17:-17);
+        double offset=L(trot[leg],gallop[leg],g);
+        double phase=Ease.Fraction(t-offset);
+        double duty=L(.62,.27,g), swing=Ease.Limit((phase-duty)/(1-duty));
+        double center=front?L(17,22,g):L(-17,-16,g);
         double z=center+distance*(duty*.5-phase+Ease.Smooth(swing));
-        double width=run?(front?7.5:9):8.6-1.4*Lift(swing);
-        double y=Lift(swing+.09*Lift(swing*.94)*(.54-swing+.45));
-        y=Lift(swing+.082*swing*(1-swing)*3.5);
-        // The toes clear the ground quickly and then uncurl before landing.
-        double height=run?(front?13:12):(front?10.5:9);
+        double walkW=8.6-1.4*Lift(swing), runW=front?7.5:9;
+        double width=L(walkW,runW,g);
+        double height=front?L(10.5,13,g):L(9,12,g);
         double amount=Lift(swing);
-        y=height*amount*(1.39-.8*swing);
-        curl=(run?.9:.8)*Ease.Limit(amount*amount*(1.96-2.13*swing)+.39*amount*(1-swing));
+        double y=height*amount*(1.39-.8*swing);
+        curl=L(.8,.9,g)*Ease.Limit(amount*amount*(1.96-2.13*swing)+.39*amount*(1-swing));
         return new V((leg%2==0?1:-1)*width,y,z);
     }
 }

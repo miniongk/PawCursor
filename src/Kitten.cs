@@ -28,7 +28,7 @@ internal sealed partial class Kitten
     double rest,age,blend,stride,fast,slow,look,blink,pause,lookX,lookY;
     double busyAge,hold,heldTime,releaseTime,quietWheel,rollSpeed,rollPhase,step;
     double swatTime,tapDelay,calling=-1,queued,volume,stillTime;
-    double earSpring,earVel,prevSpeed,peakCursorSpeed;
+    double earSpring,earVel,prevSpeed,peakCursorSpeed,gaitMix;
     double jumpDuration,jumpHeight,jumpYaw,pounceCooldown;
     double runApproachTime,idleQuirkCooldown,idleQuirkAt;
     int paw,pending,wheelSign;
@@ -48,7 +48,7 @@ internal sealed partial class Kitten
         rest=age=stride=fast=slow=look=blink=pause=lookX=lookY=0;
         busyAge=hold=heldTime=releaseTime=quietWheel=rollSpeed=rollPhase=step=0;
         swatTime=tapDelay=queued=volume=duration=stillTime=0;calling=-1;
-        earSpring=earVel=prevSpeed=peakCursorSpeed=0;
+        earSpring=earVel=prevSpeed=peakCursorSpeed=gaitMix=0;
         jumpFrom=jumpTo=point;jumpSlideVel=new V();jumpDuration=.58;jumpHeight=44;jumpYaw=path.yaw;pounceCooldown=0;
         runApproachTime=0;idleQuirkCooldown=6;idleQuirkAt=0;
         paw=pending=0;
@@ -61,9 +61,21 @@ internal sealed partial class Kitten
     void Change(string next,double seconds)
     {
         if(action==next)return;
+        bool gaitShift=(action=="walk"&&next=="run")||(action=="run"&&next=="walk");
+        if(gaitShift)
+        {
+            // Keep locomotion live through the continuous Walk->Trot->Gallop blendspace
+            // instead of crossfading from a frozen snapshot!
+            action=next;
+            return;
+        }
         previous=body;
         action=next;age=0;blend=seconds;
-        if(next=="walk"||next=="run")stride=feet.AlignStride(next=="run",body);
+        if(next=="walk"||next=="run")
+        {
+            stride=feet.AlignStride(next=="run",body);
+            gaitMix=next=="run"?1:0;
+        }
         if(next=="roll")rollPhase=rollSpeed=quietWheel=0;
         if(next=="wake"||next=="roll"||next=="purr360"||next=="spinFall"||next=="pounce"||next=="earScratch"||next=="peekBug")
             feet.Reset();
@@ -146,24 +158,28 @@ internal sealed partial class Kitten
     {
         bool run=action=="run",walking=action=="walk";
         double speed=path.curb;
-        fast=speed>183?fast+dt:0;
+        double targetMix=Ease.Ramp(speed,255,435);
+        // Smooth, unhurried gear-shift (~0.35s) between Walk -> Trot/Canter -> Gallop
+        gaitMix=Ease.Mix(gaitMix,targetMix,Ease.Follow(targetMix>gaitMix?5.4:4.6,dt));
         slow=speed<9?slow+dt:0;
-        if(speed>185 && fast>=.075*(1-Ease.Ramp(speed,190,290)))Change("run",.115);
-        else if((run&&speed<130)||(!run&&!walking&&speed>19)||path.pivoting)Change("walk",.13);
-        else if(!run&&(!walking||slow>.05))Change("idle",.18);
+        if(gaitMix>.38)Change("run",0);
+        else if((run&&gaitMix<.22)||(!run&&!walking&&speed>18)||path.pivoting)Change("walk",.16);
+        else if(!run&&(!walking||slow>.06))Change("idle",.20);
     }
     Posture Gait(double dt,bool run)
     {
         bool demo=manual=="walk"||manual=="run";
-        double length=run?100:40;
-        double target=length*(run?2.9:2.4);
-        double stretch=demo?1:Ease.Bound(path.speed/target,1,1.32+.48*Math.Pow(Math.Sin(path.yaw),4));
+        double g=demo?(run?1:0):gaitMix;
+        double length=Ease.Mix(40,100,g);
+        double target=length*Ease.Mix(2.4,2.9,g);
+        double stretch=demo?1:Ease.Bound(path.speed/target,1,Ease.Mix(1.22,1.32,g)+.42*Math.Pow(Math.Sin(path.yaw),4));
         double v=path.travel.Dot(Pursuit.Forward(path.yaw));
         double rate=demo?target/length:v/(length*stretch);
-        if(run)rate=Ease.Bound(rate,1.6,4.6);
-        else rate=Ease.Bound(rate,-3.5,3.5);
+        double minRate=Ease.Mix(-3.5,1.6,Ease.Ramp(g,.35,.85));
+        double maxRate=Ease.Mix(3.6,4.6,g);
+        rate=Ease.Bound(rate,minRate,maxRate);
         stride=Ease.Fraction(stride+dt*rate);
-        return Moves.Stride(run,stride,length*stretch);
+        return Moves.Locomotion(g,stride,length*stretch);
     }
 
     void Tap(int button,double dt)
@@ -367,7 +383,16 @@ internal sealed partial class Kitten
                 approachActive=false;
                 runApproachTime=0;
                 manual="";
-                Change(keepRunning?"run":"idle",.10);
+                if(keepRunning)
+                {
+                    gaitMix=.85;
+                    Change("run",.10);
+                }
+                else
+                {
+                    gaitMix=0;
+                    Change("idle",.12);
+                }
                 pouncing=false;
             }
         }

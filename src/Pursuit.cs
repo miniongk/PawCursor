@@ -146,21 +146,21 @@ internal sealed class Pursuit
                 }
 
                 // Multi-tier autonomous physical chasing:
-                //   - Close range (outside <= ~100): calm, unhurried walk (<170)
-                //   - Medium/far range: smooth acceleration into energetic sprint/gallop (up to ~1080)
-                //   - Smooth deceleration back to walk -> idle when closing in on cursor
+                //   - Close & normal-pace zone: unhurried-to-brisk walking (up to ~245) without prematurely galloping
+                //   - Far or fast-moving zone: smooth acceleration into trot -> full gallop (up to ~1060)
+                //   - Smooth deceleration back through trot -> walk -> idle as kitten nears cursor
                 if(distance>Radius)
                 {
                     double outside=distance-Radius;
-                    double far=Ease.Ramp(outside,80,250);
-                    double brisk=Ease.Ramp(pace,185,255)*Ease.Ramp(outside,24,54);
+                    double far=Ease.Ramp(outside,165,360);
+                    double brisk=Ease.Ramp(pace,290,520)*Ease.Ramp(outside,65,155);
                     double runBlend=fastReturn?1:Math.Max(far,brisk);
-                    double walkCap=Ease.Mix(55,166,Ease.Ramp(outside,4,65));
-                    double runCap=fastReturn?960:Ease.Mix(285,980,Ease.Ramp(outside,80,360));
+                    double walkCap=Ease.Mix(55,240,Ease.Ramp(outside,4,135));
+                    double runCap=fastReturn?960:Ease.Mix(320,980,Ease.Ramp(outside,155,440));
                     double desiredSpeed=Ease.Mix(walkCap,runCap,runBlend);
-                    if(runBlend>.15)desiredSpeed=Math.Min(1080,desiredSpeed+pace*.18*runBlend);
+                    if(runBlend>.12)desiredSpeed=Math.Min(1060,desiredSpeed+pace*.16*runBlend);
                     V desiredVel=ray*(desiredSpeed/Math.Max(.0001,distance));
-                    double accelRate=fastReturn?30:Ease.Mix(11,24,runBlend);
+                    double accelRate=fastReturn?30:Ease.Mix(10.5,22,runBlend);
                     chaseVel=V.Mix(chaseVel,desiredVel,Ease.Follow(accelRate,h));
                     center+=chaseVel*h;
                     ray=point-center;distance=ray.Length;
