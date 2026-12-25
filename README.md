@@ -7,7 +7,7 @@
 
 **简体中文** · [English](README.en.md)
 
-[![Release](https://img.shields.io/badge/Release-v1.3.2-E87A2E?style=for-the-badge)](https://github.com/miniongk/PawCursor/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.4.0-E87A2E?style=for-the-badge)](https://github.com/miniongk/PawCursor/releases/latest)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6?style=for-the-badge&logo=windows)](https://github.com/miniongk/PawCursor/releases/latest)
 [![Runtime](https://img.shields.io/badge/Pure%20C%23-Zero%20Deps-512BD4?style=for-the-badge)](src/)
 [![Languages](https://img.shields.io/badge/i18n-5%20Languages-2EA043?style=for-the-badge)](src/Locale.cs)
@@ -15,7 +15,7 @@
 
 <br/>
 
-**[⬇️ 立即下载 Windows x64 正式版 (v1.3.2)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** &nbsp;·&nbsp; [📦 历史版本](https://github.com/miniongk/PawCursor/releases) &nbsp;·&nbsp; [🐞 反馈建议](https://github.com/miniongk/PawCursor/issues)
+**[⬇️ 立即下载 Windows x64 正式版 (v1.4.0)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** &nbsp;·&nbsp; [📦 历史版本](https://github.com/miniongk/PawCursor/releases) &nbsp;·&nbsp; [🐞 反馈建议](https://github.com/miniongk/PawCursor/issues)
 
 <br/>
 
@@ -65,8 +65,8 @@
 
 告别粗糙的任务栏右键菜单！随时按全局快捷键 **`Alt + P`**（或 `Alt + 中键`、单击托盘猫头）即可呼出无边框圆角控制面板：
 
-- 左侧内置 **60fps 真实 3D 互动舞台**，切花色、点预览、视线跟随实时可见
-- 右侧三大分区管理 **7 花色（含随机换猫） / 体型大小 / 12 项动作预览 / 音量 / 毛线球 / 截图隐身 / 5 国语言**
+- 左侧内置 **60fps 真实 3D 互动舞台**，切花色、换指针、点预览、视线跟随实时可见
+- 右侧四大分区管理 **7 花色（含随机换猫） / 逗猫鼠标指针（激光红点·小鱼干·毛线球·逗猫羽毛·小老鼠·自定义导入） / 12 项动作预览 / 音量·毛线球·截图隐身·5 国语言**
 - 原生自动适配 **Windows 浅色 / 深色主题** 与 **100% ~ 200% 多屏高 DPI**
 
 <div align="center">
@@ -79,7 +79,8 @@
 
 | 维度 | 特性说明 |
 | --- | --- |
-| 🎨 **纯 C# 3D 引擎** | 单文件离线运行，无需 WebView2 或额外运行库；无缝毛绒融合 + 绒感柔光 + 抬爪/翻肚角度感应 3D 小肉垫 |
+| 🎨 **纯 C# 3D 引擎** | 单文件离线运行，无需 WebView2 或额外运行库；无缝毛绒融合 + 零拷贝亚毫秒渲染（0.88ms/帧）+ 3D 零透视毛线球 + 3D 小肉垫 |
+| 🎯 **逗猫鼠标指针** | 一键将 Windows 主指针变为 **激光红点（可选动态红光尾迹）/ 小鱼干 / 毛线球 / 逗猫羽毛 / 小老鼠**，支持导入 `.cur/.ico/.png`；猫咪同步触发猎手/馋嘴联动反应，退出自动还原系统指针 |
 | 👀 **真猫微表情** | **猎手瞳孔动态缩放**（放松竖椭圆 / 捕猎波霸大圆眼）、不规则自然眨眼与猫语“温柔慢眨眼”、双耳独立轻抖、二阶耳部弹簧 |
 | 🏃 **液体猫动力学** | 连续 Walk → Trot → Gallop 步态混合、**“头先转 → 肩带转 → 腰跟上 → 尾甩舵”**波浪掉头、高速骤停前爪微刹、自然浮动停步距 |
 | 🙈 **录屏截图自动隐身** | 基于 Windows 原生 `WDA_EXCLUDEFROMCAPTURE`，默认截图、录屏、会议投屏中自动隐身（本机桌面照常显示），Studio 内一键开关 |
@@ -119,7 +120,7 @@
 
 ## 🔒 音效与隐私
 
-默认音量为 `35%`，可随时静音。程序仅响应本机鼠标、滚轮、音量键与系统光标状态，所有 3D 渲染与音效均 100% 本地完成——**不记录轨迹、不读取文件、不发起任何网络请求、不修改系统鼠标方案或开机启动项**。
+默认音量为 `35%`，可随时静音。程序仅响应本机鼠标、滚轮、音量键与系统光标状态，所有 3D 渲染与音效均 100% 本地完成——**不记录轨迹、不发起任何网络请求、不写注册表、不添加开机启动项**；开启逗猫指针时仅临时替换内存中的主箭头光标，切回默认、暂停或退出时自动瞬间恢复系统原生指针。
 
 偏好设置仅保存在 `%LOCALAPPDATA%\PawCursor\settings.txt`。
 

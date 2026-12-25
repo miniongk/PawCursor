@@ -7,10 +7,11 @@ sealed class Locale
 
     public string TrayText;
     public string StudioTitle, StageTitle, HotkeyHint;
-    public string TabLook, TabActions, TabSettings;
+    public string TabLook, TabCursor, TabActions, TabSettings;
     public string CoatSection, RandomCoat, SizeSection, VolumeSection, YarnLabel, CaptureHideLabel, LanguageSection;
+    public string CursorSection, CursorSafeNote, CursorImport, LaserTrailLabel, ToyReactionLabel, CursorDialogTitle;
     public string Pause, Resume, Quit, Mute, Timeout, RunningNote, PausedNote;
-    public string[] Coats, Sizes, StudioActions, QuickChips;
+    public string[] Coats, Cursors, Sizes, StudioActions, QuickChips;
 
     static readonly Locale[] All =
     {
@@ -22,11 +23,18 @@ sealed class Locale
             StageTitle = "实时互动舞台",
             HotkeyHint = "按 Alt+P 随时打开/隐藏面板；关闭窗口仅隐藏，小猫继续在桌面陪伴。",
             TabLook = "外观花色",
+            TabCursor = "鼠标指针",
             TabActions = "动作预览",
-            TabSettings = "音效与语言",
+            TabSettings = "音效设置",
             CoatSection = "选择花色",
             RandomCoat = "随机换一只",
             SizeSection = "猫咪体型",
+            CursorSection = "逗猫鼠标指针",
+            CursorSafeNote = "退出自动恢复默认",
+            CursorImport = "导入图片…",
+            LaserTrailLabel = "激光红点尾迹",
+            ToyReactionLabel = "猫咪玩具联动",
+            CursorDialogTitle = "选择自定义鼠标指针 (.cur / .ico / .png)",
             VolumeSection = "音效音量",
             YarnLabel = "拖动鼠标时显示毛线球",
             CaptureHideLabel = "截图 / 录屏 / 投屏时隐藏小猫",
@@ -39,6 +47,7 @@ sealed class Locale
             RunningNote = "正在桌面陪伴中",
             PausedNote = "已暂停桌面跟随",
             Coats = new[] { "黑猫", "橘猫", "白猫 · 灰色爱心", "三花", "美短 · 银虎斑", "狸花", "暹罗猫" },
+            Cursors = new[] { "系统默认", "激光红点", "小鱼干", "毛线球", "逗猫羽毛", "小老鼠", "自定义指针" },
             Sizes = new[] { "小号", "中号", "大号" },
             StudioActions = new[] { "洗脸", "踩奶", "飞扑跳跃", "喵一声", "左爪拍击", "右爪拍击", "双爪拍击", "团身翻滚", "开心转圈", "转晕跌倒", "睡觉打盹", "伸懒腰醒来" },
             QuickChips = new[] { "洗脸", "踩奶", "三连拍" }
@@ -51,11 +60,18 @@ sealed class Locale
             StageTitle = "即時互動舞台",
             HotkeyHint = "按 Alt+P 隨時打開/隱藏面板；關閉視窗僅隱藏，小貓繼續陪伴桌面。",
             TabLook = "外觀花色",
+            TabCursor = "滑鼠指標",
             TabActions = "動作預覽",
-            TabSettings = "音效與語言",
+            TabSettings = "音效設定",
             CoatSection = "選擇花色",
             RandomCoat = "隨機換一隻",
             SizeSection = "貓咪體型",
+            CursorSection = "逗貓滑鼠指標",
+            CursorSafeNote = "退出自動還原預設",
+            CursorImport = "匯入圖片…",
+            LaserTrailLabel = "雷射紅點尾跡",
+            ToyReactionLabel = "貓咪玩具聯動",
+            CursorDialogTitle = "選擇自訂滑鼠指標 (.cur / .ico / .png)",
             VolumeSection = "音效音量",
             YarnLabel = "拖動滑鼠時顯示毛線球",
             CaptureHideLabel = "截圖 / 錄影 / 投屏時隱藏小貓",
@@ -68,6 +84,7 @@ sealed class Locale
             RunningNote = "正在桌面陪伴中",
             PausedNote = "已暫停桌面跟隨",
             Coats = new[] { "黑貓", "橘貓", "白貓 · 灰色愛心", "三花", "美短 · 銀虎斑", "狸花", "暹羅貓" },
+            Cursors = new[] { "系統預設", "雷射紅點", "小魚乾", "毛線球", "逗貓羽毛", "小老鼠", "自訂指標" },
             Sizes = new[] { "小號", "中號", "大號" },
             StudioActions = new[] { "洗臉", "踩奶", "飛撲跳躍", "喵一聲", "左爪拍擊", "右爪拍擊", "雙爪拍擊", "團身翻滾", "開心轉圈", "轉暈跌倒", "睡覺打盹", "伸懶腰醒來" },
             QuickChips = new[] { "洗臉", "踩奶", "三連拍" }
@@ -79,12 +96,19 @@ sealed class Locale
             StudioTitle = "PawCursor Studio",
             StageTitle = "Live Stage",
             HotkeyHint = "Press Alt+P anytime to toggle this window. Closing hides it while your kitten stays active.",
-            TabLook = "Appearance",
+            TabLook = "Coats",
+            TabCursor = "Cursor",
             TabActions = "Actions",
-            TabSettings = "Audio & Lang",
+            TabSettings = "Settings",
             CoatSection = "Choose Coat",
             RandomCoat = "Surprise Me",
             SizeSection = "Kitten Size",
+            CursorSection = "Toy Pointer",
+            CursorSafeNote = "Auto-restores on exit",
+            CursorImport = "Import…",
+            LaserTrailLabel = "Laser Trail",
+            ToyReactionLabel = "Cat Toy React",
+            CursorDialogTitle = "Choose Custom Cursor (.cur / .ico / .png)",
             VolumeSection = "Sound Volume",
             YarnLabel = "Show yarn ball when dragging",
             CaptureHideLabel = "Hide from screenshots & recording",
@@ -97,6 +121,7 @@ sealed class Locale
             RunningNote = "Active on desktop",
             PausedNote = "Paused on desktop",
             Coats = new[] { "Black Cat", "Orange Tabby", "White · Heart", "Calico", "Silver Tabby", "Mackerel Tabby", "Siamese" },
+            Cursors = new[] { "System Default", "Laser Dot", "Dried Fish", "Yarn Ball", "Feather Toy", "Toy Mouse", "Custom Image" },
             Sizes = new[] { "Small", "Medium", "Large" },
             StudioActions = new[] { "Wash Face", "Knead", "Pounce Leap", "Meow", "Left Swat", "Right Swat", "Both Swat", "Roll Over", "Happy Spin", "Dizzy Fall", "Take a Nap", "Stretch Wake" },
             QuickChips = new[] { "Wash", "Knead", "3 Swats" }
@@ -108,12 +133,19 @@ sealed class Locale
             StudioTitle = "PawCursor Studio",
             StageTitle = "ライブステージ",
             HotkeyHint = "Alt+P でいつでも開閉できます。閉じても子猫はデスクトップに残ります。",
-            TabLook = "毛色とサイズ",
+            TabLook = "毛色",
+            TabCursor = "ポインタ",
             TabActions = "アクション",
-            TabSettings = "音量と言語",
+            TabSettings = "設定",
             CoatSection = "毛色を選ぶ",
             RandomCoat = "ランダム",
             SizeSection = "サイズ",
+            CursorSection = "おもちゃポインタ",
+            CursorSafeNote = "終了時に自動復元",
+            CursorImport = "画像を選択…",
+            LaserTrailLabel = "レーザー軌跡",
+            ToyReactionLabel = "猫の反応連動",
+            CursorDialogTitle = "カスタムポインタを選択 (.cur / .ico / .png)",
             VolumeSection = "効果音の音量",
             YarnLabel = "ドラッグ時に毛糸玉を表示",
             CaptureHideLabel = "スクショ・録画・画面共有に映らない",
@@ -126,6 +158,7 @@ sealed class Locale
             RunningNote = "デスクトップで稼働中",
             PausedNote = "一時停止中",
             Coats = new[] { "黒猫", "茶トラ", "白猫・ハート", "三毛猫", "シルバータビー", "キジトラ", "シャム猫" },
+            Cursors = new[] { "システム標準", "レーザー赤点", "煮干し", "毛糸玉", "猫じゃらし", "ネズミ玩具", "カスタム画像" },
             Sizes = new[] { "小", "中", "大" },
             StudioActions = new[] { "顔洗い", "ふみふみ", "飛びつき", "にゃー", "左パンチ", "右パンチ", "両手パンチ", "ごろりん", "ハッピー回転", "めまい転び", "おやすみ", "のび〜起床" },
             QuickChips = new[] { "顔洗い", "ふみ", "3連打" }
@@ -137,12 +170,19 @@ sealed class Locale
             StudioTitle = "PawCursor Studio",
             StageTitle = "실시간 무대",
             HotkeyHint = "Alt+P 로 언제든 패널을 열 수 있습니다. 창을 닫아도 고양이는 계속 함께합니다.",
-            TabLook = "외형 · 털색",
-            TabActions = "동작 미리보기",
-            TabSettings = "소리 · 언어",
+            TabLook = "털색",
+            TabCursor = "커서",
+            TabActions = "동작",
+            TabSettings = "설정",
             CoatSection = "털 색상 선택",
             RandomCoat = "랜덤 뽑기",
             SizeSection = "고양이 크기",
+            CursorSection = "장난감 커서",
+            CursorSafeNote = "종료 시 자동 복원",
+            CursorImport = "이미지 불러오기…",
+            LaserTrailLabel = "레이저 잔상",
+            ToyReactionLabel = "고양이 반응 연동",
+            CursorDialogTitle = "사용자 지정 커서 선택 (.cur / .ico / .png)",
             VolumeSection = "효과음 음량",
             YarnLabel = "드래그 시 실타래 표시",
             CaptureHideLabel = "스크린샷 · 녹화 · 화면 공유에서 숨기기",
@@ -155,6 +195,7 @@ sealed class Locale
             RunningNote = "바탕화면에서 활동 중",
             PausedNote = "일시정지됨",
             Coats = new[] { "검은 고양이", "치즈 태비", "하얀 하트냥", "삼색 고양이", "실버 태비", "고등어 태비", "샴 고양이" },
+            Cursors = new[] { "시스템 기본", "레이저 포인트", "말린 생선", "털실 공", "깃털 낚시대", "장난감 쥐", "사용자 이미지" },
             Sizes = new[] { "작게", "보통", "크게" },
             StudioActions = new[] { "세수하기", "꾹꾹이", "점프 덮치기", "야옹", "왼발 펀치", "오른발 펀치", "양발 펀치", "구르기", "신난 회전", "어질 꽈당", "낮잠 자기", "기지개 기상" },
             QuickChips = new[] { "세수", "꾹꾹이", "3연타" }
@@ -196,6 +237,8 @@ sealed class Locale
                 throw new InvalidOperationException("Invalid tray text for locale " + i);
             if (loc.Coats == null || loc.Coats.Length != coatCount)
                 throw new InvalidOperationException("Coat label mismatch for locale " + i);
+            if (loc.Cursors == null || loc.Cursors.Length != CursorToys.Count)
+                throw new InvalidOperationException("Cursor label mismatch for locale " + i);
             if (loc.StudioActions == null || loc.StudioActions.Length != actionCount)
                 throw new InvalidOperationException("Studio action mismatch for locale " + i);
             if (loc.Sizes == null || loc.Sizes.Length != 3)

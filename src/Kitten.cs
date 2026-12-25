@@ -5,8 +5,8 @@ using System;
 internal struct FrameInput
 {
     public double time,dt,x,y,width,height,unit;
-    public int press,scroll,volume;
-    public bool grab,busy,reset,fastRest;
+    public int press,scroll,volume,toy;
+    public bool grab,busy,reset,fastRest,toyReaction;
     public string demo;
 }
 
@@ -33,7 +33,7 @@ internal sealed partial class Kitten
     double runApproachTime,idleQuirkCooldown,idleQuirkAt;
     double petCharge,petPhase,petLean,startleCooldown,sleepPeek,energy,pupilSmooth;
     double blinkTimer,nextBlink,blinkDur,earTwitchTimer,earTwitchNext;
-    int paw,pending,wheelSign,blinkKind,earTwitchSide;
+    int paw,pending,wheelSign,blinkKind,earTwitchSide,activeToy;
     string action,manual;
     double duration;
     bool initialized,standing,fastWake,pouncePreview,jumpLaunched,quickRest,petWasSitting;
@@ -461,7 +461,8 @@ internal sealed partial class Kitten
                 }
                 pouncePreview=false;
                 jumpLaunched=false;
-                pounceCooldown=3.5+rng.NextDouble()*2.0;
+                bool preyToy=activeToy==CursorToys.Laser||activeToy==CursorToys.Mouse;
+                pounceCooldown=(preyToy?2.4:3.5)+rng.NextDouble()*(preyToy?1.5:2.0);
                 peakCursorSpeed=0;
                 approachActive=false;
                 runApproachTime=0;
@@ -553,13 +554,17 @@ internal sealed partial class Kitten
         if(!f.fastRest&&!playing&&!pouncing&&!petting&&!startling&&!willHold&&action!="roll"&&action!="sleep"&&action!="wake"&&
             manual==""&&shakes.Count<2)
         {
+            bool preyToy=activeToy==CursorToys.Laser||activeToy==CursorToys.Mouse;
+            bool playToy=activeToy==CursorToys.Yarn||activeToy==CursorToys.Feather;
+            double pounceGap=preyToy?375:playToy?410:440;
             if(visibleGap>145&&!approachActive&&action!="run")
                 path.RestRadius=35+rng.NextDouble()*19;
-            if(visibleGap>440&&!approachActive&&pounceCooldown<=0)
+            if(visibleGap>pounceGap&&!approachActive&&pounceCooldown<=0)
             {
                 approachActive=true;
                 runApproachTime=0;
-                approachWillPounce=rng.NextDouble()<(.35+.30*energy);
+                double boost=preyToy?.20:playToy?.10:0;
+                approachWillPounce=rng.NextDouble()<Math.Min(.88,.35+.30*energy+boost);
             }
             if(approachActive)
             {
@@ -786,14 +791,21 @@ internal sealed partial class Kitten
         }
         // Dynamic hunter pupil dilation: expands into glossy boba orbs when pouncing/swatting/hunting,
         // subtly relaxes into vertical almond when peacefully sitting or drowsy.
+        // Toy synergy: Laser/Mouse triggers peak hunter alertness; Fish triggers bright foodie sparkle;
+        // Yarn/Feather triggers playful wide-eyed curiosity.
+        bool preyToy=activeToy==CursorToys.Laser||activeToy==CursorToys.Mouse;
+        bool fishToy=activeToy==CursorToys.Fish;
+        bool playToy=activeToy==CursorToys.Yarn||activeToy==CursorToys.Feather;
         double pace=Ease.Ramp(path.screenSpeed,15,240);
         double excited=Ease.Limit(pace*.45+(paw!=0?.85:0)+(calling>=0?.7:0)+(hold>0?.75:0)+
             (action=="purr360"?.95:0)+(action=="knead"?.78:0)+(action=="wash"?.62:0)+
-            (action=="pounce"?1:0)+(action=="peekBug"?.95:0)+(action=="startle"?1:0));
+            (action=="pounce"?1:0)+(action=="peekBug"?.95:0)+(action=="startle"?1:0)+
+            (preyToy?.26:playToy?.16:fishToy?.22:0));
         double wantPupil=(action=="pounce"||action=="startle"||action=="peekBug"||paw!=0)?.95
             :(action=="run"||hold>0)?.65
-            :(action=="sit"&&rest>3.5||action=="lieDown")?-.35
-            :(pace*.55-.12);
+            :(action=="sit"&&rest>3.5||action=="lieDown")?(preyToy?0:-.35)
+            :(pace*.55-.12+(preyToy?.36:playToy?.22:fishToy?.18:0));
+        wantPupil=Ease.Bound(wantPupil,-.45,1.0);
         pupilSmooth=Ease.Mix(pupilSmooth,wantPupil,Ease.Follow(wantPupil>pupilSmooth?11:4.2,dt));
         if(p.pupil==0)p.pupil=pupilSmooth;
         else p.pupil=Math.Max(p.pupil,pupilSmooth);
@@ -802,19 +814,20 @@ internal sealed partial class Kitten
         {
             double sway=Math.Sin(step*2.1);
             double turnEar=Ease.Bound(path.turnRate*.022,-.12,.12);
+            double toyEar=preyToy?.07:playToy?.04:0;
             p.earL+=.04*Math.Sin(step*3.4)+.14*twitchL+earSpring+turnEar;
             p.earR+=.04*Math.Sin(step*3.4+.9)+.14*twitchR+earSpring-turnEar;
-            p.spreadL+=.09*twitchL+.05*excited+Math.Abs(earSpring)*.45;
-            p.spreadR+=.09*twitchR+.05*excited+Math.Abs(earSpring)*.45;
+            p.spreadL+=.09*twitchL+.05*excited+Math.Abs(earSpring)*.45+toyEar;
+            p.spreadR+=.09*twitchR+.05*excited+Math.Abs(earSpring)*.45+toyEar;
             if(action=="idle"||action=="sit")
             {
                 double tilt=Ease.Bound(look*.28,-.20,.20)+.05*sway;
                 p.look.z+=tilt;
             }
-            p.tiltTip+=.26*Math.Sin(step*3.1)+.35*excited*Math.Sin(step*5.8);
-            p.spark=Ease.Limit(p.spark+excited*.85+.25*Ease.Ramp(path.speed,12,180));
-            p.smile=Ease.Limit(p.smile+.45+.45*excited+(action=="sit"?.28:0));
-            p.blush=Ease.Limit(p.blush+.20+.62*excited+(p.happy>.4?.35:0));
+            p.tiltTip+=.26*Math.Sin(step*3.1)+.35*excited*Math.Sin(step*5.8)+(fishToy?.22*Math.Sin(step*4.6):0);
+            p.spark=Ease.Limit(p.spark+excited*.85+.25*Ease.Ramp(path.speed,12,180)+(fishToy?.24:0));
+            p.smile=Ease.Limit(p.smile+.45+.45*excited+(action=="sit"?.28:0)+(fishToy?.22:0));
+            p.blush=Ease.Limit(p.blush+.20+.62*excited+(p.happy>.4?.35:0)+(fishToy?.18:0));
         }
         else if(action=="sleep")
         {
@@ -842,6 +855,7 @@ internal sealed partial class Kitten
             dt=.016;
         }
         step+=dt;
+        activeToy=(!f.fastRest&&f.toyReaction)?f.toy:CursorToys.Default;
         path.Observe(point,f.time);
         Direct(ref f,pixels,point,dt);
         age+=dt;

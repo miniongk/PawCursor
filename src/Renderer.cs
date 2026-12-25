@@ -38,10 +38,12 @@ partial class DesktopCat
             press = input.press,
             scroll = input.scroll,
             volume = input.volume,
+            toy = input.toy,
             grab = input.grab,
             busy = input.busy,
             reset = input.reset,
             fastRest = test,
+            toyReaction = input.toyReaction,
             demo = input.demo
         };
 

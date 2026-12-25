@@ -23,12 +23,17 @@ sealed class StudioWindow : Form
 
     public sealed class State
     {
-        public int Coat, Size, VolumeIndex, Lang;
-        public bool Yarn, HideFromCapture, Paused;
+        public int Coat, Size, VolumeIndex, Lang, CursorToy;
+        public bool Yarn, HideFromCapture, Paused, LaserTrail, ToyReaction;
+        public string CustomCursorPath;
         public float Dpi;
     }
 
     public event Action<int> CoatPicked;
+    public event Action<int> CursorPicked;
+    public event Action CustomCursorRequested;
+    public event Action LaserTrailToggled;
+    public event Action ToyReactionToggled;
     public event Action<string> ActionPicked;
     public event Action<int> SizePicked;
     public event Action<int> VolumePicked;
@@ -58,11 +63,13 @@ sealed class StudioWindow : Form
     readonly Kitten previewKitten = new Kitten();
     readonly List<HitZone> zones = new List<HitZone>();
     Cat previewCat;
-    State current = new State { Dpi = 1f };
+    Bitmap customThumb;
+    string customThumbPath = "";
+    State current = new State { Dpi = 1f, LaserTrail = true, ToyReaction = true };
 
     float dpi = 1f;
     bool dark;
-    int activeTab; // 0 = Appearance, 1 = Actions, 2 = Audio & Language
+    int activeTab; // 0 = Coats, 1 = Cursor, 2 = Actions, 3 = Settings
     string hoverTag = "";
     int hoverIndex = -1;
     double lastTick;
@@ -130,19 +137,32 @@ sealed class StudioWindow : Form
             stageTimer.Stop();
             stageTimer.Dispose();
             if (previewCat != null) { previewCat.Dispose(); previewCat = null; }
+            if (customThumb != null) { customThumb.Dispose(); customThumb = null; }
         }
         base.Dispose(disposing);
+    }
+
+    void RefreshCustomThumb()
+    {
+        string p = current.CustomCursorPath ?? "";
+        if (String.Equals(p, customThumbPath, StringComparison.OrdinalIgnoreCase)) return;
+        customThumbPath = p;
+        if (customThumb != null) { customThumb.Dispose(); customThumb = null; }
+        if (!String.IsNullOrEmpty(p))
+            customThumb = CursorToys.LoadCustomBitmap(p, 48);
     }
 
     public void SyncState(State s)
     {
         current = s;
+        RefreshCustomThumb();
         if (Visible) Invalidate();
     }
 
     public void OpenNear(Point cursorScreen, Rectangle workArea, State s)
     {
         current = s;
+        RefreshCustomThumb();
         dark = DetectDarkTheme();
         dpi = Math.Max(1f, s.Dpi);
         int w = (int)Math.Ceiling(LogicalW * dpi);
@@ -207,6 +227,8 @@ sealed class StudioWindow : Form
             height = 240,
             unit = 1.16,
             press = queuedPreviewPress,
+            toy = current.CursorToy,
+            toyReaction = current.ToyReaction,
             demo = queuedPreviewDemo,
             reset = stageReset
         };
@@ -490,9 +512,9 @@ sealed class StudioWindow : Form
             var tabBarR = new RectangleF(rx, TitleH + 18, rw, 40);
             FillRound(g, tabBarR, 13f, stagePane, border, 1f);
 
-            string[] tabLabels = { loc.TabLook, loc.TabActions, loc.TabSettings };
-            float tabW = (rw - 8) / 3f;
-            for (int i = 0; i < 3; i++)
+            string[] tabLabels = { loc.TabLook, loc.TabCursor, loc.TabActions, loc.TabSettings };
+            float tabW = (rw - 8) / 4f;
+            for (int i = 0; i < 4; i++)
             {
                 var tr = new RectangleF(tabBarR.X + 4 + i * tabW, tabBarR.Y + 4, tabW, 32);
                 bool active = activeTab == i, hov = IsHover("tab", i);
@@ -564,7 +586,69 @@ sealed class StudioWindow : Form
             }
             else if (activeTab == 1)
             {
-                // Tab 1: 12 Action Preview Buttons (2 cols x 6 rows)
+                // Tab 1: 7 Toy Cursors + Import Custom Image (2x4 symmetric grid) + 2 compact bottom toggles
+                g.DrawString(loc.CursorSection, secFont, mutedB, new RectangleF(rx, contentY, rw * 0.5f, 20), fmtL);
+                g.DrawString(loc.CursorSafeNote, noteFont, mutedB, new RectangleF(rx + rw * 0.45f, contentY, rw * 0.55f, 20), fmtR);
+
+                float cy = contentY + 26, cGap = 12f, rGap = 11f;
+                float cw = (rw - cGap) / 2f, ch = 53f;
+                for (int i = 0; i < CursorToys.Count; i++)
+                {
+                    int col = i % 2, row = i / 2;
+                    var cr = new RectangleF(rx + col * (cw + cGap), cy + row * (ch + rGap), cw, ch);
+                    bool sel = current.CursorToy == i, hov = IsHover("cursor", i);
+                    FillRound(g, cr, 13f, sel ? accentSoft : hov ? cardHover : card, sel ? accent : hov ? accent : border, sel ? 1.8f : 1.05f);
+                    CursorToys.DrawToyIcon(g, new RectangleF(cr.X + 10, cr.Y + (ch - 32f) * .5f, 32f, 32f), i, darkMode, customThumb);
+                    string label = loc.Cursors[i];
+                    if (i == CursorToys.Custom && !String.IsNullOrEmpty(current.CustomCursorPath))
+                        label = System.IO.Path.GetFileNameWithoutExtension(current.CustomCursorPath);
+                    using (var tb = new SolidBrush(sel ? (darkMode ? Color.White : Color.FromArgb(148, 66, 18)) : ink))
+                        g.DrawString(label, itemFont, tb, new RectangleF(cr.X + 48, cr.Y, cr.Width - 56, ch), fmtL);
+                    if (recordZones) AddZone(cr, "cursor", i);
+                }
+
+                // 8th symmetric slot: Import custom .cur / .ico / .png file
+                var impR = new RectangleF(rx + (cw + cGap), cy + 3 * (ch + rGap), cw, ch);
+                bool iHov = IsHover("cursorImport", 0);
+                FillRound(g, impR, 13f, iHov ? accentSoft : stagePane, iHov ? accent : border, iHov ? 1.5f : 1.05f);
+                float ix = impR.X + 26, iy = impR.Y + ch * .5f;
+                Color iCol = iHov ? accent : muted;
+                using (var ip = new Pen(iCol, 1.7f) { StartCap = LineCap.Round, LineJoin = LineJoin.Round })
+                using (var ir = RoundedRect(new RectangleF(ix - 9.5f, iy - 7.5f, 19, 15), 3.5f))
+                {
+                    g.DrawPath(ip, ir);
+                    g.DrawLine(ip, ix, iy + 3.5f, ix, iy - 3.5f);
+                    g.DrawLine(ip, ix - 3.5f, iy - 0.5f, ix, iy - 3.8f);
+                    g.DrawLine(ip, ix + 3.5f, iy - 0.5f, ix, iy - 3.8f);
+                }
+                using (var tb = new SolidBrush(iHov ? accent : muted))
+                    g.DrawString(loc.CursorImport, itemFont, tb, new RectangleF(impR.X + 48, impR.Y, impR.Width - 56, ch), fmtL);
+                if (recordZones) AddZone(impR, "cursorImport", 0);
+
+                // Bottom separator + 2 clean side-by-side toggle pills (Laser Trail + Cat Reaction)
+                float sy = LogicalH - 84;
+                using (var sep = new Pen(border, 1f)) g.DrawLine(sep, rx, sy - 14, rx + rw, sy - 14);
+                float tw = (rw - 12f) / 2f;
+                string[] tLabels = { loc.LaserTrailLabel, loc.ToyReactionLabel };
+                string[] tTags = { "laserTrail", "toyReaction" };
+                bool[] tVals = { current.LaserTrail, current.ToyReaction };
+                for (int i = 0; i < 2; i++)
+                {
+                    var tr = new RectangleF(rx + i * (tw + 12f), sy + 4, tw, 46f);
+                    bool hov = IsHover(tTags[i], 0);
+                    FillRound(g, tr, 13f, hov ? cardHover : card, hov ? accent : border, 1.05f);
+                    g.DrawString(tLabels[i], chipFont, inkB, new RectangleF(tr.X + 14, tr.Y, tr.Width - 68, tr.Height), fmtL);
+                    var tog = new RectangleF(tr.Right - 48, tr.Y + 12, 38, 22);
+                    FillRound(g, tog, 11f, tVals[i] ? accent : border, Color.Transparent, 0);
+                    float kx = tVals[i] ? tog.Right - 19 : tog.X + 3;
+                    using (var kb = new SolidBrush(Color.White))
+                        g.FillEllipse(kb, kx, tog.Y + 3, 16, 16);
+                    if (recordZones) AddZone(tr, tTags[i], 0);
+                }
+            }
+            else if (activeTab == 2)
+            {
+                // Tab 2: 12 Action Preview Buttons (2 cols x 6 rows)
                 float ay = contentY, cGap = 12f, rGap = 11f;
                 float aw = (rw - cGap) / 2f, ah = 51f;
                 for (int i = 0; i < ActionKeys.Length; i++)
@@ -752,6 +836,18 @@ sealed class StudioWindow : Form
             return;
         }
         if (tag == "size") { if (SizePicked != null) SizePicked(idx); return; }
+        if (tag == "cursor")
+        {
+            if (idx == CursorToys.Custom && String.IsNullOrEmpty(current.CustomCursorPath))
+            {
+                if (CustomCursorRequested != null) CustomCursorRequested();
+            }
+            else if (CursorPicked != null) CursorPicked(idx);
+            return;
+        }
+        if (tag == "cursorImport") { if (CustomCursorRequested != null) CustomCursorRequested(); return; }
+        if (tag == "laserTrail") { if (LaserTrailToggled != null) LaserTrailToggled(); return; }
+        if (tag == "toyReaction") { if (ToyReactionToggled != null) ToyReactionToggled(); return; }
         if (tag == "vol") { if (VolumePicked != null) VolumePicked(idx); return; }
         if (tag == "yarn") { if (YarnToggled != null) YarnToggled(); return; }
         if (tag == "captureHide") { if (CaptureHideToggled != null) CaptureHideToggled(); return; }
@@ -772,6 +868,7 @@ sealed class StudioWindow : Form
     public Bitmap Snapshot(State s, int tab, bool darkMode)
     {
         current = s;
+        RefreshCustomThumb();
         activeTab = tab;
         hoverTag = ""; hoverIndex = -1;
         if (previewCat == null) previewCat = new Cat(2);

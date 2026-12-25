@@ -90,6 +90,7 @@ partial class DesktopCat : Form
     readonly EventWaitHandle quit;
     readonly NotifyIcon tray = new NotifyIcon();
     readonly StudioWindow studio = new StudioWindow();
+    readonly LaserOverlay laserOverlay = new LaserOverlay();
     readonly Icon icon;
     readonly bool test;
     bool hotkeyRegistered, firstRun;
@@ -121,8 +122,9 @@ partial class DesktopCat : Form
     readonly HashSet<string> seen = new HashSet<string>();
     readonly string config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PawCursor", "settings.txt");
     static readonly int TestFrames = 512 + 24 * coats.Length;
-    bool paused, ready, drawing, started, yarn = true, hideFromCapture = true;
-    int coat, lang, wheel, count, priorButtons, priorVol;
+    bool paused, ready, drawing, started, yarn = true, hideFromCapture = true, laserTrail = true, toyReaction = true;
+    int coat, lang, cursorToy, wheel, count, priorButtons, priorVol;
+    string customCursorPath = "";
     double last, raise, lastVolume = -1;
     Point anchor;
     bool dragging;
@@ -132,8 +134,8 @@ partial class DesktopCat : Form
     class Input
     {
         public Point pointer;
-        public int press, scroll, volume;
-        public bool grab, busy, reset;
+        public int press, scroll, volume, toy;
+        public bool grab, busy, reset, toyReaction;
         public string demo;
         public double time, dt;
     }
@@ -153,8 +155,12 @@ partial class DesktopCat : Form
             Size = selected,
             VolumeIndex = Math.Max(0, Array.IndexOf(levels, effects.Volume)),
             Lang = lang,
+            CursorToy = cursorToy,
             Yarn = yarn,
             HideFromCapture = hideFromCapture,
+            LaserTrail = laserTrail,
+            ToyReaction = toyReaction,
+            CustomCursorPath = customCursorPath,
             Paused = paused,
             Dpi = monitorDpi
         };
@@ -165,6 +171,56 @@ partial class DesktopCat : Form
         // WDA_EXCLUDEFROMCAPTURE (0x11) hides the overlay from screenshots/recordings on Win10 2004+ & Win11.
         // Never fall back to WDA_MONITOR (0x01) which would paint a black box in captures.
         SetWindowDisplayAffinity(Handle, hideFromCapture ? 0x11u : 0x00u);
+        laserOverlay.SetCaptureHide(hideFromCapture);
+    }
+    void ApplyCursorToy()
+    {
+        if (test) return;
+        if (paused || cursorToy == CursorToys.Default)
+        {
+            CursorToys.Restore();
+            laserOverlay.HideOverlay();
+            return;
+        }
+        if (!CursorToys.Apply(cursorToy, customCursorPath, test))
+        {
+            cursorToy = CursorToys.Default;
+            CursorToys.Restore();
+            laserOverlay.HideOverlay();
+        }
+        else if (cursorToy != CursorToys.Laser || !laserTrail)
+        {
+            laserOverlay.HideOverlay();
+        }
+    }
+    void PickCustomCursor()
+    {
+        if (test) return;
+        bool wasTop = studio.TopMost;
+        try
+        {
+            studio.TopMost = false;
+            using (var dlg = new OpenFileDialog())
+            {
+                dlg.Title = Locale.Get(lang).CursorDialogTitle;
+                dlg.Filter = "Cursor / Image (*.cur;*.ico;*.png)|*.cur;*.ico;*.png|All Files (*.*)|*.*";
+                dlg.CheckFileExists = true;
+                if (!String.IsNullOrEmpty(customCursorPath) && Directory.Exists(Path.GetDirectoryName(customCursorPath)))
+                    dlg.InitialDirectory = Path.GetDirectoryName(customCursorPath);
+                if (dlg.ShowDialog(studio) == DialogResult.OK)
+                {
+                    customCursorPath = dlg.FileName;
+                    cursorToy = CursorToys.Custom;
+                    ApplyCursorToy();
+                    SaveOptions();
+                    SyncStudio();
+                }
+            }
+        }
+        finally
+        {
+            if (!studio.IsDisposed) studio.TopMost = wasTop;
+        }
     }
     void SyncStudio()
     {
@@ -193,7 +249,9 @@ partial class DesktopCat : Form
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(config));
-            File.WriteAllText(config, String.Join(",", coat, selected, effects.Volume, yarn ? 1 : 0, lang, hideFromCapture ? 1 : 0));
+            string line1 = String.Join(",", coat, selected, effects.Volume, yarn ? 1 : 0, lang, hideFromCapture ? 1 : 0, cursorToy, laserTrail ? 1 : 0, toyReaction ? 1 : 0);
+            string body = String.IsNullOrEmpty(customCursorPath) ? line1 : line1 + Environment.NewLine + customCursorPath;
+            File.WriteAllText(config, body);
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
@@ -218,17 +276,37 @@ partial class DesktopCat : Form
         {
             try
             {
-                int[] values = Array.ConvertAll(File.ReadAllText(source).Split(','), int.Parse);
-                if (values.Length >= 4 && values[0] >= 0 && values[0] < coats.Length && values[1] >= 0 && values[1] < 3 && Array.IndexOf(levels, values[2]) >= 0)
+                string[] lines = File.ReadAllLines(source);
+                if (lines.Length > 0)
                 {
-                    coat = values[0];
-                    selected = values[1];
-                    volume = values[2];
-                    yarn = values[3] != 0;
-                    if (source == config && values.Length >= 5 && values[4] >= 0 && values[4] < Locale.Count)
-                        lang = values[4];
-                    if (source == config && values.Length >= 6)
-                        hideFromCapture = values[5] != 0;
+                    int[] values = Array.ConvertAll(lines[0].Split(','), int.Parse);
+                    if (values.Length >= 4 && values[0] >= 0 && values[0] < coats.Length && values[1] >= 0 && values[1] < 3 && Array.IndexOf(levels, values[2]) >= 0)
+                    {
+                        coat = values[0];
+                        selected = values[1];
+                        volume = values[2];
+                        yarn = values[3] != 0;
+                        if (source == config && values.Length >= 5 && values[4] >= 0 && values[4] < Locale.Count)
+                            lang = values[4];
+                        if (source == config && values.Length >= 6)
+                            hideFromCapture = values[5] != 0;
+                        if (source == config && values.Length >= 7 && values[6] >= 0 && values[6] < CursorToys.Count)
+                            cursorToy = values[6];
+                        if (source == config && values.Length >= 8)
+                            laserTrail = values[7] != 0;
+                        if (source == config && values.Length >= 9)
+                            toyReaction = values[8] != 0;
+                    }
+                    if (source == config && lines.Length >= 2)
+                    {
+                        string p = lines[1].Trim();
+                        if (File.Exists(p)) customCursorPath = p;
+                        else if (cursorToy == CursorToys.Custom) cursorToy = CursorToys.Default;
+                    }
+                    else if (cursorToy == CursorToys.Custom)
+                    {
+                        cursorToy = CursorToys.Default;
+                    }
                 }
             }
             catch (Exception) {/* Invalid or unavailable settings use defaults. */}
@@ -263,6 +341,30 @@ partial class DesktopCat : Form
         studio.CoatPicked += id =>
         {
             coat = id;
+            SaveOptions();
+            SyncStudio();
+        };
+        studio.CursorPicked += id =>
+        {
+            cursorToy = id;
+            ApplyCursorToy();
+            SaveOptions();
+            SyncStudio();
+        };
+        studio.CustomCursorRequested += delegate
+        {
+            PickCustomCursor();
+        };
+        studio.LaserTrailToggled += delegate
+        {
+            laserTrail = !laserTrail;
+            if (!laserTrail) laserOverlay.HideOverlay();
+            SaveOptions();
+            SyncStudio();
+        };
+        studio.ToyReactionToggled += delegate
+        {
+            toyReaction = !toyReaction;
             SaveOptions();
             SyncStudio();
         };
@@ -324,6 +426,7 @@ partial class DesktopCat : Form
                 effects.Stop();
                 wheel = 0;
             }
+            ApplyCursorToy();
             timer.Interval = paused ? 160 : 10;
             SyncStudio();
         };
@@ -338,6 +441,8 @@ partial class DesktopCat : Form
         Shown += Start;
         FormClosed += delegate
         {
+            CursorToys.Restore();
+            laserOverlay.HideOverlay();
             EndRenderer();
         };
     }
@@ -350,6 +455,7 @@ partial class DesktopCat : Form
                 RegisterRawInputDevices(new[] { new Device { page = 1, usage = 2, flags = 0x100, target = Handle } }, 1, (uint)Marshal.SizeOf(typeof(Device)));
                 hotkeyRegistered = RegisterHotKey(Handle, 1, 0x0001, 0x50); // Alt + P
                 ApplyCaptureAffinity();
+                ApplyCursorToy();
             }
             timer.Start();
             await BeginRenderer();
@@ -398,6 +504,7 @@ partial class DesktopCat : Form
     {
         if (disposing)
         {
+            CursorToys.Restore();
             if (hotkeyRegistered && IsHandleCreated)
             {
                 UnregisterHotKey(Handle, 1);
@@ -408,6 +515,7 @@ partial class DesktopCat : Form
             tray.Visible = false;
             tray.Dispose();
             studio.Dispose();
+            laserOverlay.Dispose();
             icon.Dispose();
             Release();
         }
@@ -457,7 +565,7 @@ partial class DesktopCat : Form
     Input Sample(CursorState cursor)
     {
         double now = clock.Elapsed.TotalSeconds;
-        var input = new Input { pointer = cursor.pos, time = now, dt = Math.Max(.001, Math.Min(now - last, .06)), demo = demo };
+        var input = new Input { pointer = cursor.pos, time = now, dt = Math.Max(.001, Math.Min(now - last, .06)), demo = demo, toy = cursorToy, toyReaction = toyReaction };
         demo = "";
         last = now;
         if (test)
@@ -557,6 +665,7 @@ partial class DesktopCat : Form
             {
                 if (Visible)
                     Hide();
+                laserOverlay.HideOverlay();
                 ready = false;
                 effects.Stop();
                 timer.Interval = 80;
@@ -578,8 +687,11 @@ partial class DesktopCat : Form
             if (IsDisposed || paused || !ready)
                 return;
             effects.Step(pose.state, input.time, coat == 1, pose.hit, pose.voice);
+            bool laserActive = !test && !paused && cursorToy == CursorToys.Laser && laserTrail;
+            if (!test)
+                laserOverlay.Step(input.pointer, input.time, dpi, laserActive, hideFromCapture);
             bool calm = (pose.state == "idle" || pose.state == "sit") && input.press == 0 && input.scroll == 0 && !input.grab;
-            timer.Interval = test ? 1 : pose.state == "sleep" ? 48 : calm ? 22 : 10;
+            timer.Interval = test ? 1 : laserActive ? 10 : pose.state == "sleep" ? 48 : calm ? 22 : 10;
             if (!test && input.time > raise && !studio.Visible && pose.state != "roll")
             {
                 SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13);
@@ -609,10 +721,23 @@ partial class DesktopCat : Form
                 foreach (int level in levels)
                     effects.SetVolume(level);
                 Locale.VerifyAll(coats.Length, 12);
+                for (int toyId = 0; toyId < CursorToys.Custom; toyId++)
+                {
+                    int hx, hy;
+                    using (var cb = CursorToys.RenderCursorBitmap(toyId, 48, out hx, out hy))
+                    {
+                        int alphaCount = 0;
+                        for (int px = 0; px < cb.Width; px += 2)
+                            for (int py = 0; py < cb.Height; py += 2)
+                                if (cb.GetPixel(px, py).A > 120) alphaCount++;
+                        if (alphaCount < 16 || hx < 0 || hx >= cb.Width || hy < 0 || hy >= cb.Height)
+                            throw new InvalidDataException("Cursor toy bitmap invalid: " + toyId);
+                    }
+                }
                 float[] testDpis = { 1f, 1.25f, 1.5f, 1.75f, 2f };
                 for (int id = 0; id < Locale.Count; id++)
                 {
-                    using (var snap = studio.Snapshot(new StudioWindow.State { Coat = id % coats.Length, Size = 1, VolumeIndex = 2, Lang = id, Yarn = true, HideFromCapture = true, Dpi = testDpis[id] }, id % 3, id % 2 == 1))
+                    using (var snap = studio.Snapshot(new StudioWindow.State { Coat = id % coats.Length, Size = 1, VolumeIndex = 2, Lang = id, CursorToy = (id + 1) % CursorToys.Custom, Yarn = true, HideFromCapture = true, LaserTrail = true, ToyReaction = true, Dpi = testDpis[id] }, id % 4, id % 2 == 1))
                     {
                         if (snap.Width < 700 || snap.GetPixel(snap.Width / 2, snap.Height / 2).A < 200)
                             throw new InvalidDataException("StudioWindow render failed for locale " + id);
@@ -688,6 +813,10 @@ partial class DesktopCat : Form
             else
                 MessageBox.Show(ex.Message, "PawCursor");
             return 1;
+        }
+        finally
+        {
+            CursorToys.Restore();
         }
     }
 }
