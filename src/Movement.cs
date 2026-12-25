@@ -16,45 +16,52 @@ internal static partial class Moves
     {
         double t=Ease.Fraction(time*.25),wave=S(t),breath=.5-.5*C(t*2);
         Posture p=Posture.Stand();
-        p.hips.x=p.chest.x=.7*wave;
-        p.hips.y+=.5*breath;p.chest.y+=.9*breath;
-        double glance=Hold(t,.40,.61,.62,.835);
-        p.head=new V(.9*wave,53.7-.7*C(2*t-.087),23);
-        p.look=new V(.105*glance,0,.07*glance);
+        p.hips.x=p.chest.x=.85*wave;
+        p.hips.y+=.65*breath;p.chest.y+=1.15*breath;
+        p.scale=1+.016*breath;
+        double glance=Hold(t,.38,.58,.64,.84);
+        p.head=new V(1.1*wave,53.75-.82*C(2*t-.09),23.2+.35*breath);
+        p.look=new V(.13*glance,.025*S(t*2-.15),.095*glance);
         p.open=1-Hold(t,.265,.293,.311,.35);
-        p.earL=.18*Bump(t,.596,.052)-.07*Bump(t,.648,.043);
+        p.earL=.20*Bump(t,.596,.052)-.08*Bump(t,.648,.043)+.04*breath;
         p.spreadL=1.7*p.earL;
-        p.earR=.17*Bump(t,.66,.05);
+        p.earR=.18*Bump(t,.66,.05)+.04*breath;
         p.spreadR=1.45*p.earR;
-        p.Tail(.873,.245*wave,.96-.14*C(t*2+.07),.524*S(t-.136));
+        p.Tail(.90,.28*wave,.96-.16*C(t*2+.07),.58*S(t-.14));
+        p.ripple=.08;p.wave=Ease.Tau*t;
+        p.tiltTip=.22*S(t-.22);
         return p;
     }
     public static Posture Sit(double time,bool busy)
     {
         double t=Ease.Fraction(time/(busy?3.2:4)),w=S(t),breath=.5-.5*C(2*t);
         Posture p=Posture.Stand();
-        p.hips=new V(0,14,-6);p.chest=new V(0,33+breath*.9,3.5);
-        p.head=new V(.5*w,63.15-.65*C(2*t-.09),12);
-        p.look=new V(.471,-.035,.15+(busy?.158:.052)*w);
+        p.hips=new V(0,14,-6);p.chest=new V(0,33.1+breath*1.05,3.5);
+        p.scale=1+.014*breath;
+        p.head=new V(.6*w,63.2-.75*C(2*t-.09),12.2);
+        p.look=new V(.471,-.035+.025*breath,.15+(busy?.17:.075)*w);
         p.fl=new V(7.5,0,18);p.fr=new V(-7.5,0,18);
         p.bl=new V(16,0,8);p.br=new V(-16,0,8);
-        p.Tail(0,2.35+.07*w,.22*Bump(t,.55,.135),-2.1+.28*S(t-.10));
+        p.Tail(.03,2.35+.09*w,.25*Bump(t,.55,.135),-2.1+.34*S(t-.10));
+        p.tiltTip=.28*S(t-.25);
         p.open=1-Hold(t,.366,.392,.411,.448);
-        if(busy){p.Ears(.08*w,.09*w);p.spinner=1;}
+        if(busy){p.Ears(.11*w,.12*w);p.spinner=1;}
         return p;
     }
     public static Posture Sleep(double time)
     {
         Posture p=Posture.Stand();
         double t=Ease.Fraction(time/3.6),breath=.5-.5*C(t);
-        p.hips=new V(6,12+breath,-15);p.chest=new V(-2,12+1.3*breath,5);
-        p.head=new V(4,14.32-.36*C(t-.09),22);p.look=new V(.91,.17,.244);
+        p.hips=new V(6,12+1.25*breath,-15);p.chest=new V(-2,12+1.55*breath,5);
+        p.head=new V(4,14.32-.48*C(t-.10),22);p.look=new V(.91,.17+.03*breath,.244);
         p.fl=new V(13,0,9);p.fr=new V(-4,0,16);
         p.bl=new V(17,0,1);p.br=new V(-9,0,-10);
         p.curlFL=p.curlFR=1;p.curlBL=p.curlBR=.6;
-        p.scale=1+.026*breath;
-        p.Tail(-.174,1.47,0,2.44+.09*breath);
-        p.Ears(.14,.07);p.spreadL=.1;
+        p.scale=1+.038*breath;
+        p.Tail(-.174,1.47,0,2.44+.12*breath);
+        // Subtle dream ear twitch once per sleep breath cycle.
+        double dream=.24*Bump(t,.72,.042)-.09*Bump(t,.77,.035);
+        p.Ears(.14,.07);p.earL+=dream;p.spreadL=.1+dream*.8;
         p.open=0;p.snooze=1;
         return p;
     }
@@ -109,25 +116,35 @@ internal static partial class Moves
         Posture p=Posture.Stand();
         if(run)
         {
-            // Spine contracts on landing and extends through the flight phase.
-            double arch=C(t-.36),bob=2*C(2*t+.26);
-            p.hips=new V(0,28+4.5*C(t+.14)+bob,-16-4.5*arch);
-            p.chest=new V(0,29+4*C(t-.3)+bob,14+5*arch);
-            p.head=new V(0,49+2.6*arch+bob,27+5*arch);
-            p.look.y=.122+.105*C(t+.08);
-            p.Tail(.349+.227*C(t-.16),.087*S(t),.209+.489*C(t-.42),.174*S(t-.147));
-            p.ripple=.1;p.wave=-Ease.Tau*t;
-            p.Ears(.12+.09*C(t+.06),.09+.07*S(t+.07));
+            // Spine contracts on landing and extends through the flight phase,
+            // with elastic volume stretch, trailing ear flap and flowing S-wave tail.
+            double arch=C(t-.36),bob=2.3*C(2*t+.26);
+            p.hips=new V(0,28+4.8*C(t+.14)+bob,-16-5.2*arch);
+            p.chest=new V(0,29+4.3*C(t-.3)+bob,14+5.6*arch);
+            p.head=new V(0,49.2+2.9*arch+bob*.85,27.2+5.4*arch);
+            p.scale=1+.048*C(t-.30);
+            p.look.y=.122+.125*C(t+.04);
+            p.Tail(.52+.22*C(t-.18),.12*S(t),.62+.36*C(t-.42),.30*S(t-.16));
+            p.ripple=.36;p.wave=-Ease.Tau*t;
+            p.tiltTip=.32*S(t-.25);
+            double earLag=.15+.14*C(t-.08);
+            p.earL=earLag;p.earR=earLag+.03*S(t);
+            p.spreadL=p.spreadR=.11+.08*S(t-.06);
         }
         else
         {
             double back=S(t-.06),lead=-C(t-.06);
-            p.hips=new V(1.6*back,27.4+1.3*C(t*2+.38),-16.5);
-            p.chest=new V(1.4*lead,29+1.3*C(t*2-.12),14);
-            p.head=new V(-C(t-.12),52+1.2*C(t*2-.28),24.5+.8*C(t*2-.3));
-            p.hipTilt=.106*back;p.chestTilt=.086*lead;
-            p.look=new V(0,.052+.038*C(t*2-.2),.035*C(t-.06));
-            p.Tail(.838+.07*C(t*2+.2),.208*S(t-.204),1.082+.157*C(t*2-.05),-.524*S(t+.069));
+            p.hips=new V(1.9*back,27.4+1.55*C(t*2+.38),-16.5);
+            p.chest=new V(1.65*lead,29.1+1.5*C(t*2-.12),14);
+            p.head=new V(-1.1*C(t-.12),52.1+1.35*C(t*2-.28),24.6+.9*C(t*2-.3));
+            p.scale=1+.018*C(t*2-.15);
+            p.hipTilt=.13*back;p.chestTilt=.105*lead;
+            p.look=new V(0,.052+.048*C(t*2-.22),.048*C(t-.08));
+            p.Tail(.86+.09*C(t*2+.2),.24*S(t-.20),1.06+.18*C(t*2-.05),-.56*S(t+.07));
+            p.ripple=.14;p.wave=-Ease.Tau*t;
+            p.tiltTip=.24*S(t-.15);
+            double earBob=.055*C(t*2-.38);
+            p.earL+=earBob;p.earR+=earBob;
         }
         for(int i=0;i<4;i++)
         {

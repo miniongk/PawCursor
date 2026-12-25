@@ -27,6 +27,7 @@ internal sealed partial class Kitten
     double rest,age,blend,stride,fast,slow,look,blink,pause,lookX,lookY;
     double busyAge,hold,heldTime,releaseTime,quietWheel,rollSpeed,rollPhase,step;
     double swatTime,tapDelay,calling=-1,queued,volume,stillTime;
+    double earSpring,earVel,prevSpeed;
     int paw,pending,wheelSign;
     string action,manual;
     double duration;
@@ -43,6 +44,7 @@ internal sealed partial class Kitten
         rest=age=stride=fast=slow=look=blink=pause=lookX=lookY=0;
         busyAge=hold=heldTime=releaseTime=quietWheel=rollSpeed=rollPhase=step=0;
         swatTime=tapDelay=queued=volume=duration=stillTime=0;calling=-1;
+        earSpring=earVel=prevSpeed=0;
         paw=pending=0;
         blend=1;
         standing=fastWake=ball=voice=false;
@@ -325,7 +327,19 @@ internal sealed partial class Kitten
     void Enliven(ref Posture p,double dt)
     {
         bool busy=action=="spinFall"||action=="roll"||action=="sleep"||action=="wake";
-        // Natural gentle blink cadence when eyes are open and calm.
+        // Second-order ear spring driven by acceleration, turns and paw impacts.
+        double accel=(path.speed-prevSpeed)/Math.Max(.008,dt);
+        prevSpeed=path.speed;
+        double impulse=Ease.Bound(accel*.00045,-.28,.28)+(hit!=0?.26:0);
+        int steps=Math.Max(1,(int)Math.Ceiling(dt/.012));
+        double h=dt/steps;
+        for(int i=0;i<steps;i++)
+        {
+            earVel+=((-earSpring)*260-earVel*16+impulse*42)*h;
+            earSpring=Ease.Bound(earSpring+earVel*h,-.35,.35);
+            impulse=0;
+        }
+        // Natural gentle blink cadence (including occasional playful double-blink).
         blink+=dt;
         if(blink>4.4)blink-=4.4;
         if(!busy && p.open>.6 && p.happy<.3 && p.dizzy<.1)
@@ -333,32 +347,33 @@ internal sealed partial class Kitten
             double dip=Ease.Window(blink,3.82,3.90,3.95,4.06);
             p.open=Math.Min(p.open,1-.95*dip);
         }
-        // Subtle ear micro-rebound and curiosity head-tilt.
+        // Organic ear rebound, curiosity head-tilt and expressive tail tip wag.
         double pace=Ease.Ramp(path.screenSpeed,15,240);
-        double excited=Ease.Limit(pace*.45+(paw!=0?.85:0)+(calling>=0?.7:0)+(hold>0?.65:0)+
-            (action=="purr360"?.95:0)+(action=="knead"?.7:0)+(action=="wash"?.55:0));
+        double excited=Ease.Limit(pace*.45+(paw!=0?.85:0)+(calling>=0?.7:0)+(hold>0?.75:0)+
+            (action=="purr360"?.95:0)+(action=="knead"?.78:0)+(action=="wash"?.62:0));
         if(!busy)
         {
             double sway=Math.Sin(step*2.1);
             double twitch=Ease.Pulse(Ease.Fraction(step*.22),.68,.045);
-            p.earL+=.045*Math.Sin(step*3.4)+.11*twitch;
-            p.earR+=.045*Math.Sin(step*3.4+.9);
-            p.spreadL+=.06*twitch+.05*excited;
-            p.spreadR+=.05*excited;
+            double turnEar=Ease.Bound(path.turnRate*.022,-.12,.12);
+            p.earL+=.04*Math.Sin(step*3.4)+.11*twitch+earSpring+turnEar;
+            p.earR+=.04*Math.Sin(step*3.4+.9)+earSpring-turnEar;
+            p.spreadL+=.06*twitch+.05*excited+Math.Abs(earSpring)*.45;
+            p.spreadR+=.05*excited+Math.Abs(earSpring)*.45;
             if(action=="idle"||action=="sit")
             {
-                double tilt=Ease.Bound(look*.22,-.16,.16)+.045*sway;
+                double tilt=Ease.Bound(look*.28,-.20,.20)+.05*sway;
                 p.look.z+=tilt;
             }
-            p.tiltTip+=.26*Math.Sin(step*3.1)+.32*excited*Math.Sin(step*5.8);
+            p.tiltTip+=.26*Math.Sin(step*3.1)+.35*excited*Math.Sin(step*5.8);
             p.spark=Ease.Limit(p.spark+excited*.85+.25*Ease.Ramp(path.speed,12,180));
-            p.smile=Ease.Limit(p.smile+.42+.45*excited+(action=="sit"?.25:0));
-            p.blush=Ease.Limit(p.blush+.18+.62*excited+(p.happy>.4?.35:0));
+            p.smile=Ease.Limit(p.smile+.45+.45*excited+(action=="sit"?.28:0));
+            p.blush=Ease.Limit(p.blush+.20+.62*excited+(p.happy>.4?.35:0));
         }
         else if(action=="sleep")
         {
-            p.blush=Math.Max(p.blush,.32);
-            p.smile=Math.Max(p.smile,.35);
+            p.blush=Math.Max(p.blush,.34);
+            p.smile=Math.Max(p.smile,.38);
         }
     }
 

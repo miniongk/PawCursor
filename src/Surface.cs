@@ -164,6 +164,7 @@ internal sealed partial class Cat
         Outline(border);
         float k=1f/samples;
         int gap=Math.Max(1,(int)Math.Round(.6*samples));
+        float nz=2f*k;
         for(int row=yMin;row<=yMax;row++)
         {
             double y=(row+.5)*k-Y0;
@@ -171,7 +172,16 @@ internal sealed partial class Cat
             {
                 int id=parts[i];
                 if(id==0) continue;
-                int color=Pigment(new V((x+.5)*k-X0,y,depth[i]),id);
+                float zc=depth[i];
+                float zl=(parts[i-1]!=0&&Math.Abs(depth[i-1]-zc)<3.5f)?depth[i-1]:zc;
+                float zr=(parts[i+1]!=0&&Math.Abs(depth[i+1]-zc)<3.5f)?depth[i+1]:zc;
+                float zu=(parts[i-w]!=0&&Math.Abs(depth[i-w]-zc)<3.5f)?depth[i-w]:zc;
+                float zd=(parts[i+w]!=0&&Math.Abs(depth[i+w]-zc)<3.5f)?depth[i+w]:zc;
+                float dzx=zr-zl, dzy=zd-zu;
+                float inv=(float)(1.0/Math.Sqrt(dzx*dzx+dzy*dzy+nz*nz));
+                // Soft top-front-left studio key light (positive on crown/cheeks, negative under chin/belly).
+                double shade=(.24*dzx+.62*dzy+.74*nz)*inv-.58;
+                int color=Pigment(new V((x+.5)*k-X0,y,zc),id,shade);
                 if(id!=Trunk && id!=Ear && (Crease(i,i+gap)||Crease(i,i-gap)||Crease(i,i+gap*w)||Crease(i,i-gap*w)))
                     color=seam;
                 pixels[i]=color;

@@ -16,7 +16,7 @@ internal sealed partial class Cat
     static readonly int[] Marks={0x050505,0xc15b27,0x868a94,0x322b37,0x424855,0x4d3027,0x422d32};
     static readonly int[] Irises={0xffcc53,0xffedaf,0x55c8c5,0xe6ba50,0xc1df74,0xcfde78,0x5dcafa};
     static readonly int[] Rims={0x3d364b,0xb4520f,0x716f78,0x844b32,0x384354,0x55301f,0x825f55};
-    int fur,stripe,seam,iris,lid,border,pupil,muzzle,peach,apricot;
+    int fur,stripe,seam,iris,lid,border,pupil,muzzle,peach,apricot,shadeLo,shadeHi;
     V leftEye,rightEye,brow;
     double eyeSize;
     void Palette()
@@ -27,6 +27,8 @@ internal sealed partial class Cat
         pupil=RGB(coat==0?0x0d0b17:coat==1?0x1d0d04:coat==Siamese?0x191422:0x241f28);
         muzzle=RGB(coat==4?0xf3f4f5:0xffda9e);
         apricot=RGB(0xf48c45);peach=RGB(0xff918b);
+        shadeLo=RGB(coat==0?0x090810:coat==1?0xc96228:coat==2?0xd7d6e6:coat==3?0xd4b6a4:coat==4?0x8f9aad:coat==5?0x8d6347:0xc7a387);
+        shadeHi=RGB(coat==0?0x3a3552:coat==2?0xffffff:0xfff9ee);
         lid=coat==0?iris:coat==Siamese?RGB(0xa5dbfd):RGB(0x36222b);
         eyeSize=5.32+.25*p.spark;
         double turn=p.gazeX*.12;
@@ -36,9 +38,14 @@ internal sealed partial class Cat
         rightEye=new V(20.8*h*Math.Sin(turn-.485),eyeY,17.2*h*Math.Cos(turn-.485));
         brow=body.Transform(back);
     }
-    int Pigment(V q,int id)
+    int Velvet(int color,double shade)
     {
-        if(id==Skull)return Mask(face.Inverse(q-head)/headSize);
+        if(shade>0)return Blend(color,shadeHi,Ease.Limit(shade*(coat==0?.46:coat==2?0:.22)));
+        return Blend(color,shadeLo,Ease.Limit(-shade*(coat==0?.18:coat==2?.30:.24)));
+    }
+    int Pigment(V q,int id,double shade)
+    {
+        if(id==Skull)return Mask(face.Inverse(q-head)/headSize,shade);
         if(id==Ear)
         {
             V t=face.Inverse(q-head)/headSize;
@@ -46,15 +53,15 @@ internal sealed partial class Cat
             if(coat==Siamese)baseColor=Blend(fur,stripe,Ease.Ramp(t.y,7,19));
             if(t.y>16 && t.y<28.5 && t.z>1.7 && Math.Abs(Math.Abs(t.x)-12.4)<(28.6-t.y)*.34 && (Math.Abs(t.x)-12.4)*(Math.Abs(t.x)-12.4)+(t.y-20)*(t.y-20)*.23<13)
                 return Blend(baseColor,peach,coat==0?.7:.64);
-            return baseColor;
+            return Velvet(baseColor,shade);
         }
         if(id>=Tail)
         {
-            if(coat==0 || coat==2)return fur;
+            if(coat==0 || coat==2)return Velvet(fur,shade);
             double f=(double)(id-Tail)/Segments;
-            if(coat==Siamese)return Blend(RGB(0x916650),stripe,Ease.Ramp(f,0,.56));
-            if(coat==3)return f<.32?fur:f<.68?apricot:stripe;
-            return f>.855 || Ease.Fraction(f*4.6+.11)<.33?stripe:fur;
+            if(coat==Siamese)return Velvet(Blend(RGB(0x916650),stripe,Ease.Ramp(f,0,.56)),shade);
+            if(coat==3)return Velvet(f<.32?fur:f<.68?apricot:stripe,shade);
+            return Velvet(f>.855 || Ease.Fraction(f*4.6+.11)<.33?stripe:fur,shade);
         }
         if(id>=Leg)
         {
@@ -104,14 +111,14 @@ internal sealed partial class Cat
                         if(mainPad<1||toeC<1||toeL<1||toeR<1)
                         {
                             int pad=coat==0?RGB(0x664e5f):coat==Siamese?RGB(0x7c4e53):RGB(0xff9ea7);
-                            return Blend(baseColor,pad,Ease.Ramp(sole,.12,.45));
+                            return Blend(Velvet(baseColor,shade),pad,Ease.Ramp(sole,.12,.45));
                         }
                     }
                 }
             }
-            return baseColor;
+            return Velvet(baseColor,shade);
         }
-        if(coat==0 || coat==2)return fur;
+        if(coat==0 || coat==2)return Velvet(fur,shade);
         V rel=q-hips;
         double u=rel.Dot(body.Transform(forward))/length;
         double high=rel.Dot(brow);
@@ -119,30 +126,30 @@ internal sealed partial class Cat
         if(coat==Siamese)
         {
             double saddle=Ease.Ramp(high,-6,16)*Ease.Ramp(u,1.2,-.3);
-            return Blend(fur,RGB(0xc99f77),saddle*.68);
+            return Velvet(Blend(fur,RGB(0xc99f77),saddle*.68),shade);
         }
         if(coat==3)
         {
-            if(u<.31+.12*Math.Sin(side*.25)&&high>-.33*side-3)return stripe;
-            if(u>.42-.14*Math.Cos(high*.4)&&u<1.24&&high>.33*side-2.2)return apricot;
-            if(800*(u-.19)*(u-.19)+(high+6)*(high+6)<32&&side>0)return apricot;
-            return fur;
+            if(u<.31+.12*Math.Sin(side*.25)&&high>-.33*side-3)return Velvet(stripe,shade);
+            if(u>.42-.14*Math.Cos(high*.4)&&u<1.24&&high>.33*side-2.2)return Velvet(apricot,shade);
+            if(800*(u-.19)*(u-.19)+(high+6)*(high+6)<32&&side>0)return Velvet(apricot,shade);
+            return Velvet(fur,shade);
         }
-        if(u>1.08)return fur;
+        if(u>1.08)return Velvet(fur,shade);
         double whorl=(u-.03)*length;
         if(coat==4&&u<.47&&Math.Abs(side)>8)
         {
             double r=whorl*whorl+(high-1)*(high-1);
-            if(r<143)return r<19||r>58&&r<126?stripe:fur;
+            if(r<143)return Velvet(r<19||r>58&&r<126?stripe:fur,shade);
         }
         if(coat==1)
         {
             double s=(u+.16)*4.25+.06*Math.Sin(high*.36+u*5);
             double t=Ease.Limit((high+1.5)/15);
-            return u>-.17 && u<.94 && high>-1.5 && Math.Abs(s-Math.Round(s))<.18*Math.Sqrt(t)?stripe:fur;
+            return Velvet(u>-.17 && u<.94 && high>-1.5 && Math.Abs(s-Math.Round(s))<.18*Math.Sqrt(t)?stripe:fur,shade);
         }
         double mark=u*(coat==4?3:4)+.09*Math.Sin(high*.25);
-        return high>-5&&Math.Abs(mark-Math.Round(mark))<.038+.16*Ease.Limit((high+5)/16)?stripe:fur;
+        return Velvet(high>-5&&Math.Abs(mark-Math.Round(mark))<.038+.16*Ease.Limit((high+5)/16)?stripe:fur,shade);
     }
     int Markings(V t)
     {
@@ -178,9 +185,9 @@ internal sealed partial class Cat
         }
         return fur;
     }
-    int Mask(V t)
+    int Mask(V t,double shade)
     {
-        int baseColor=Markings(t);
+        int baseColor=Velvet(Markings(t),shade);
         if(t.z<4.5)return baseColor;
         double ax=Math.Abs(t.x);
         V eye=t.x>0?leftEye:rightEye;
