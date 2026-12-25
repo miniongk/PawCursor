@@ -1,69 +1,150 @@
-# PawCursor 🐾
+<div align="center">
+
+# 🐾 PawCursor
+
+**一只住在你 Windows 桌面上的纯 C# 3D 实时小猫**  
+离线单文件 · 零外部依赖 · 透明置顶 · 点击穿透 · 截图录屏自动隐身
 
 **简体中文** · [English](README.en.md)
 
-纯 C# 编写的 Windows 桌面小猫。离线运行、透明置顶、点击穿透、无第三方依赖，单文件解压即用。小猫会跟着鼠标跑，点击时举爪划弧拍击光标，拖动时抱住毛线球，停下来一会儿就坐下打盹。
+[![Release](https://img.shields.io/badge/Release-v1.3.0-E87A2E?style=for-the-badge)](https://github.com/miniongk/PawCursor/releases/latest)
+[![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6?style=for-the-badge&logo=windows)](https://github.com/miniongk/PawCursor/releases/latest)
+[![Runtime](https://img.shields.io/badge/Pure%20C%23-Zero%20Deps-512BD4?style=for-the-badge)](src/)
+[![Languages](https://img.shields.io/badge/i18n-5%20Languages-2EA043?style=for-the-badge)](src/Locale.cs)
+[![License](https://img.shields.io/badge/License-MIT-6E7681?style=for-the-badge)](LICENSE)
 
-**[下载 Windows x64 正式版 (v1.3.0)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** · [发布版本](https://github.com/miniongk/PawCursor/releases) · [MIT 许可](LICENSE)
+<br/>
 
-![模拟鼠标轨迹下的实际动画，小猫追赶、拍击、抱毛线球、打盹与暹罗猫展示](docs/actions.gif)
+**[⬇️ 立即下载 Windows x64 正式版 (v1.3.0)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** &nbsp;·&nbsp; [📦 历史版本](https://github.com/miniongk/PawCursor/releases) &nbsp;·&nbsp; [🐞 反馈建议](https://github.com/miniongk/PawCursor/issues)
 
-![黑猫、橘猫、额头有灰色爱心的白猫、三花、银虎斑美短、狸花与暹罗猫](docs/coats.png)
+<br/>
 
-## 特性一览
+<img src="docs/actions.gif" alt="PawCursor 实机演示：分级追逐、助跑飞扑、撸猫呼噜、双爪拍击与仰头扑隐形蝴蝶" width="740"/>
 
-- **纯 C# 3D 实时绘制与无缝毛绒融合**：三维关节投影、多项式平滑深度融合（消除肩胯关节折痕，毛纹跨肩臀无缝延续）与细腻绒感柔光，无需 WebView2 或额外运行库，单文件离线运行，原生支持多屏与高 DPI。
-- **7 种花色**：黑猫、橘猫、白猫 · 灰色爱心、三花、美短 · 银虎斑、狸花、暹罗猫。毛纹与色块直接映射在 3D 表面，转身、翻滚、抬腿不透视、不脱离身体。
-- **真猫微表情与灵动力学**：猎手瞳孔动态缩放（放松竖椭圆 / 捕猎波霸大圆眼）、随机不规则眨眼与猫语“温柔慢眨眼”、独立耳尖轻抖、二阶耳部弹簧、“头先转→肩带转→腰跟上→尾甩舵”波浪掉头、高速急停微刹、拍击挤压回弹、角度感应肉垫，以及落爪光线、`MEOW!` 气泡、睡眠 `Zzz`、爱心、晕星与额头加载环。
-- **撸猫呼噜与分级自主追逐**：把光标放到小猫头上或背上轻柔来回抚摸，它会闭眼眯成月牙、歪头蹭手、翘起问号尾发出呼噜并飘爱心；追赶鼠标采用连续步态混合（近距离慢走 → 轻快小跑 → 舒展奔跑），鼠标拉得很远时先助跑一段，进入范围后随机触发「顿一下俯身 → 抛物线飞扑」到光标旁。
-- **自然待机、坐姿盯光标与睡前彩蛋**：停下后保持自然朝向；端坐时光标在附近晃动会“光转头不挪窝”盯着你看；睡着后轻碰几像素仅耳尖微动偷瞄一眼不惊醒；端坐陪伴时偶尔触发洗脸、踩奶、好奇轻拍光标，以及 **翘后脚挠耳朵+甩头**、**仰头直立扑隐形蝴蝶**、**突袭受惊小弓背跳** 等拟真彩蛋。
-- **完整交互与预览动作**：支持实时分级追逐、助跑飞扑、睡前彩蛋与 16 种经典交互动作，外加 Studio 内置的 **洗脸**、**踩奶**、**飞扑跳跃** 与 **三连拍** 动作预览。
-- **PawCursor Studio 独立控制中心**：告别粗糙的任务栏右键菜单！按全局快捷键 **`Alt + P`**（或 `Alt + 中键`、单击托盘猫头）即可打开无边框圆角控制面板，左侧内置 **60fps 真实 3D 互动舞台**（可随视线互动与点击拍击），右侧分栏管理 7 花色卡片（含随机换猫）、体型大小、12 项动作预览、音量、毛线球与 5 国语言，支持 Windows 深浅主题自动适配。
-- **截图 / 录屏 / 投屏自动隐身**：基于 Windows 原生 `WDA_EXCLUDEFROMCAPTURE` 接口，默认在截图、录屏、会议投屏中自动隐藏小猫（本机屏幕依然正常显示），可在 PawCursor Studio 面板随时一键开关。
-- **内置 5 国语言**：支持 **简体中文、繁體中文、English、日本語、한국어**，首次启动自动匹配系统语言，在面板内即时切换无需重启。
+</div>
 
-## 开始使用
+---
 
-支持 Windows 10 / 11 x64（依赖系统自带 .NET Framework 4.8）。解压下载包后双击 `PawCursor.exe` 即可运行，无需管理员权限。
+## 🎬 真猫姿态与灵动反应
 
-随时按 **`Alt + P`**（或 `Alt + 中键`、单击任务栏猫头）即可打开/隐藏 **PawCursor Studio** 控制面板：在左侧实时舞台试看花色与动作，右侧切换全部设置；点击窗口右上角 `×` 或按 `Esc` 仅隐藏面板，小猫继续在桌面陪伴；点击左下角 **退出 PawCursor**（或双击托盘图标）即可退出程序。
+不只是机械跟着鼠标跑——小猫有自己的速度节奏、视线焦点、情绪瞳孔与睡前小习惯：
 
-| 操作 | 小猫的反应 |
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/demo_pounce.gif" alt="连续步态与助跑飞扑" width="270"/><br/>
+      <b>🐾 连续步态 & 助跑飞扑</b><br/>
+      <sub>慢走 → 轻快小跑 → 舒展奔跑无级过渡；鼠标拉远时先助跑一段，随机俯身蓄力并抛物线飞扑到光标旁。</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/demo_pet.gif" alt="坐姿盯光标与撸猫呼噜" width="270"/><br/>
+      <b>💗 坐姿活眼神 & 撸猫呼噜</b><br/>
+      <sub>坐下后“光转头不挪窝”盯光标、瞳孔随情绪放大；鼠标轻柔抚摸猫头，它会闭眼歪头蹭手、呼噜并飘爱心！</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/demo_eggs.gif" alt="睡前小动作与隐藏彩蛋" width="270"/><br/>
+      <b>✨ 睡前仪式 & 隐藏彩蛋</b><br/>
+      <sub>入睡前偶尔随机触发洗脸、踩奶、轻拍光标，以及「直立扑隐形蝴蝶」「翘后脚挠耳朵 + 甩头」等真猫彩蛋。</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🐱 7 种 3D 无缝毛绒花色
+
+纯 C# 实时 3D 关节投影 + **多项式平滑深度融合（Smooth-Max）**，彻底消除肩部与大腿根折痕，毛纹跨肩臀自然延续，转身、翻滚、抬爪绝不穿模、不脱色：
+
+<div align="center">
+  <img src="docs/coats.png" alt="7 种花色：黑猫、橘猫、白猫·灰色爱心、三花、美短·银虎斑、狸花与暹罗猫" width="900"/>
+</div>
+
+---
+
+## 🎛️ PawCursor Studio 独立控制中心
+
+告别粗糙的任务栏右键菜单！随时按全局快捷键 **`Alt + P`**（或 `Alt + 中键`、单击托盘猫头）即可呼出无边框圆角控制面板：
+
+- 左侧内置 **60fps 真实 3D 互动舞台**，切花色、点预览、视线跟随实时可见
+- 右侧三大分区管理 **7 花色（含随机换猫） / 体型大小 / 12 项动作预览 / 音量 / 毛线球 / 截图隐身 / 5 国语言**
+- 原生自动适配 **Windows 浅色 / 深色主题** 与 **100% ~ 200% 多屏高 DPI**
+
+<div align="center">
+  <img src="docs/studio.png" alt="PawCursor Studio 浅色中文与深色英文界面对比" width="900"/>
+</div>
+
+---
+
+## ✨ 核心亮点
+
+| 维度 | 特性说明 |
 | --- | --- |
-| 移到猫头/背上轻柔来回抚摸 | 原地停住、眯眼歪头蹭手、翘问号尾呼噜并飘爱心（撸猫交互） |
-| 移动鼠标 | 连续步态混合：近距离悠闲慢走、中远距离畅快奔跑，波浪掉头与急停微刹 |
-| 鼠标拉得很远 | 先助跑一段，进入范围后随机触发「顿一下俯身 → 抛物线飞扑」到光标旁 |
-| 停下鼠标片刻 | 保持自然朝向站立 → 端坐（随机触发洗脸 / 踩奶 / 轻拍 / 挠耳朵 / 扑空气蝴蝶彩蛋）→ 趴下入睡（飘 `Zzz`） |
-| 按左键、右键或中键 | 左爪、右爪或双爪举到脸旁蓄力划弧拍下，落爪时播放音效与冲击线 |
-| 按住左键拖动 | 伸手抱住毛线球并交替轻拍，松手放开 |
-| 滚动滚轮 | 团身翻滚 |
-| 按音量键 | 张嘴喵叫并弹出 `MEOW!` 气泡 |
-| 左右轻晃、快速晃动 | 开心转圈（飘爱心）、晕头跌倒（绕晕星） |
-| Windows 显示忙碌指针 | 额头出现旋转加载环 |
-| 停下再移动 | 入睡后移动鼠标会大伸懒腰醒来 |
+| 🎨 **纯 C# 3D 引擎** | 单文件离线运行，无需 WebView2 或额外运行库；无缝毛绒融合 + 绒感柔光 + 抬爪/翻肚角度感应 3D 小肉垫 |
+| 👀 **真猫微表情** | **猎手瞳孔动态缩放**（放松竖椭圆 / 捕猎波霸大圆眼）、不规则自然眨眼与猫语“温柔慢眨眼”、双耳独立轻抖、二阶耳部弹簧 |
+| 🏃 **液体猫动力学** | 连续 Walk → Trot → Gallop 步态混合、**“头先转 → 肩带转 → 腰跟上 → 尾甩舵”**波浪掉头、高速骤停前爪微刹、自然浮动停步距 |
+| 🙈 **录屏截图自动隐身** | 基于 Windows 原生 `WDA_EXCLUDEFROMCAPTURE`，默认截图、录屏、会议投屏中自动隐身（本机桌面照常显示），Studio 内一键开关 |
+| 🌐 **内置 5 国语言** | 原生支持 **简体中文、繁體中文、English、日本語、한국어**，自动匹配系统语言并在面板内即时切换 |
 
-动画在无焦点、鼠标穿透的透明置顶层绘制，不影响系统指针与点击。毛线球仅作视觉反馈，不会操作文件，可在托盘菜单关闭。独占全屏、隐藏鼠标或自定义光标的应用可能影响显示与忙碌检测。
+---
 
-## 音效与隐私
+## 🎮 互动玩法速查
 
-默认音量为 35%，可随时静音。程序仅响应本机鼠标、滚轮、音量键与指针状态，所有画面与声音均在本地处理，不记录轨迹、不读取文件、不发起任何网络请求，也不修改系统鼠标方案或开机启动项。
+| 你的操作 | 小猫的真实反应 |
+| --- | --- |
+| **移到猫头/背上轻柔来回抚摸** | 原地停住、闭眼眯成月牙、歪头蹭手、翘起问号尾发出呼噜并飘暖色爱心 |
+| **慢速 / 中速移动鼠标** | 悠闲慢走或轻快小跑，支撑脚贴地防滑，不会动不动乱跑乱跳 |
+| **鼠标拉得很远** | 加速助跑进入扑击距离，按自然概率顿一下俯身蓄力 → 抛物线飞扑到光标旁 |
+| **极高速直冲安静的小猫** | 触发稀有彩蛋：瞬间小弓背轻跳半步 + 飞机耳 + 炸毛竖尾 + 瞳孔放大 |
+| **点击左键 / 右键 / 中键** | 左爪、右爪或双爪举到脸旁蓄力划弧拍下，落爪时播放音效与冲击线 |
+| **按住左键拖动** | 压低身子抱住粉色毛线球并交替轻拍，松手放开（可在 Studio 关闭） |
+| **滚动鼠标滚轮** | 团成一球优雅前滚翻 |
+| **按键盘音量键** | 抬头张嘴喵叫并弹出 `MEOW!` 漫画气泡 |
+| **左右轻晃 / 快速狂晃鼠标** | 开心转圈飘爱心 / 转晕跌倒仰肚绕晕星 |
+| **停下鼠标片刻** | 保持自然朝向站立 → 端坐（近处晃鼠标会光转头盯着看，偶尔洗脸/踩奶/轻拍/挠耳朵/扑蝴蝶）→ 趴下入睡飘 `Zzz` |
+| **睡着后轻碰几像素 / 大幅移动** | 轻碰仅耳尖微动、睁条眼缝偷瞄一眼继续睡；明显移动后大伸懒腰打哈欠醒来 |
 
-偏好设置保存在 `%LOCALAPPDATA%\PawCursor\settings.txt`。
+---
 
-## 本地构建与测试
+## 🚀 快速开始
 
-在 Windows 64 位 PowerShell 中进入仓库根目录执行以下命令，使用系统自带的 .NET Framework 64 位 C# 编译器构建：
+1. 下载最新压缩包 [**`PawCursor-win-x64.zip`**](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)（支持 Windows 10 / 11 x64，依赖系统自带 .NET Framework 4.8）。
+2. 解压后直接双击 **`PawCursor.exe`**，无需安装、无需管理员权限。
+3. 随时按 **`Alt + P`**（或 **`Alt + 鼠标中键`**、单击托盘猫头）呼出 **PawCursor Studio** 控制面板：
+   - 点击右上角 `×` 或按 `Esc` 仅隐藏面板，小猫继续在桌面陪伴；
+   - 点击左下角 **退出 PawCursor**（或双击托盘图标）完全退出程序。
+
+> 💡 动画在无焦点、鼠标穿透的透明置顶层绘制，不影响任何点击与办公操作。独占全屏游戏或隐藏系统光标的应用可能会遮挡小猫。
+
+---
+
+## 🔒 音效与隐私
+
+默认音量为 `35%`，可随时静音。程序仅响应本机鼠标、滚轮、音量键与系统光标状态，所有 3D 渲染与音效均 100% 本地完成——**不记录轨迹、不读取文件、不发起任何网络请求、不修改系统鼠标方案或开机启动项**。
+
+偏好设置仅保存在 `%LOCALAPPDATA%\PawCursor\settings.txt`。
+
+---
+
+<details>
+<summary><b>🛠️ 本地构建、自动化回归测试与代码架构（点击展开）</b></summary>
+
+### 本地构建与自测
+
+在 64 位 Windows PowerShell 中进入仓库根目录，使用系统自带的 64 位 `.NET Framework` 编译器即可零依赖构建：
 
 ```powershell
 .\build.ps1 -Test
 .\bin\PawCursor.exe
 ```
 
-自测使用固定轨迹在隐藏窗口中渲染 680 帧，自动校验 7 种花色、16 种基础动作、左/右/双爪触地时刻、拖动毛线球、延迟喵叫、11 个音效事件与全部 5 种界面语言，不向扬声器发声。设置环境变量 `PAWCURSOR_TEST_FRAMES` 指向已有空目录即可导出逐帧 PNG。
+自测会在隐藏窗口中按固定轨迹渲染 **680 帧**，静默自动校验：7 种花色、16 种核心状态、左/右/双爪精确触地帧、拖动毛线球、跌倒期间延迟喵叫、11 个本地音效事件，以及全部 5 种语言与 `100% ~ 200%` 物理 DPI 下的 Studio 界面渲染。设置环境变量 `PAWCURSOR_TEST_FRAMES` 指向已有空目录即可导出逐帧 PNG。
 
-## 代码结构与许可
+### 代码结构
 
-- [Desktop.cs](src/Desktop.cs)、[StudioWindow.cs](src/StudioWindow.cs) 与 [Locale.cs](src/Locale.cs) 管理分层透明窗口、多屏 DPI、PawCursor Studio 独立控制面板、五语本地化与回放自测；[Effects.cs](src/Effects.cs) 负责本地音效播放。
-- [Posture.cs](src/Posture.cs)、[Cat.cs](src/Cat.cs)、[Surface.cs](src/Surface.cs)、[Fur.cs](src/Fur.cs)、[Accents.cs](src/Accents.cs) 实现 3D 关节投影、软融合轮廓与绒感柔光、7 种花色、肉垫与漫画特效。
-- [Movement.cs](src/Movement.cs)、[Gestures.cs](src/Gestures.cs)、[Pursuit.cs](src/Pursuit.cs)、[Footwork.cs](src/Footwork.cs)、[Kitten.cs](src/Kitten.cs) 与 [Renderer.cs](src/Renderer.cs) 实现跟随转向、支撑脚防滑与完整动作状态机。
-- 本项目采用纯 C# 实现，遵循 [MIT 许可](LICENSE)。
+- **窗口、控制中心与本地化**：[Desktop.cs](src/Desktop.cs)、[StudioWindow.cs](src/StudioWindow.cs)、[Locale.cs](src/Locale.cs)、[Effects.cs](src/Effects.cs)
+- **纯 C# 3D 表面与毛色渲染**：[Posture.cs](src/Posture.cs)、[Cat.cs](src/Cat.cs)、[Surface.cs](src/Surface.cs)、[Fur.cs](src/Fur.cs)、[Accents.cs](src/Accents.cs)
+- **物理追踪、步态与状态机**：[Movement.cs](src/Movement.cs)、[Gestures.cs](src/Gestures.cs)、[Pursuit.cs](src/Pursuit.cs)、[Footwork.cs](src/Footwork.cs)、[Kitten.cs](src/Kitten.cs)、[Renderer.cs](src/Renderer.cs)
+
+本项目采用纯 C# 实现，遵循 [MIT 许可](LICENSE)。
+
+</details>
