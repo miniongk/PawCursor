@@ -16,13 +16,14 @@ A pure C# desktop kitten for Windows. Completely offline, transparent, click-thr
 - **7 Distinct Coats**: Black Cat, Orange Tabby, White · Grey Heart, Calico, Silver Tabby, Mackerel Tabby, and Siamese. All markings are evaluated directly on the 3D surface so they never bleed through or detach while turning, rolling, or raising paws.
 - **Expressive Motion & Comic Effects**: Spring-driven ear physics, squash-and-stretch paw swats, sparkling eyes, rosy blush, natural blinking, angle-aware 3D toe beans, impact rays, `MEOW!` bubbles, floating `Zzz`s, hearts, dizzy stars, and a forehead loading spinner.
 - **Interactive Gestures & Previews**: 16 live reactive actions plus **Wash face**, **Knead**, and **Demo all three swats** previews from the tray menu.
-- **Built-in 5 Languages**: Supports **简体中文, 繁體中文, English, 日本語, 한국어** — auto-detects your Windows UI language on first launch and switches live without restarting.
+- **Cursor Radial Pie Menu**: No more hunting in the taskbar! Press **`Alt + P`** (or `Alt + Middle-Click`, or click the tray icon) to bloom a translucent anti-aliased radial wheel right around your cursor, adapting automatically to Windows Light/Dark themes with expandable outer sub-rings for coats, actions, and languages.
+- **Built-in 5 Languages**: Supports **简体中文, 繁體中文, English, 日本語, 한국어** — auto-detects your Windows UI language on first launch and switches live inside the radial wheel without restarting.
 
 ## Getting Started
 
 Requires Windows 10 / 11 x64 (uses built-in .NET Framework 4.8). Extract the ZIP and double-click `PawCursor.exe` — no administrator privileges needed.
 
-Right-click the cat icon in the taskbar notification area to switch coat, size, volume, yarn ball toggle, language, or preview any action. Double-click the tray icon or run `PawCursor.exe` again to quit.
+Press **`Alt + P`** anytime (or `Alt + Middle-Click`, or click the tray cat icon) to open the **Radial Wheel** right at your cursor. Hover **Coat**, **Play**, or **Language** to expand the outer ring, click the center kitten medallion to pause/resume, or click the bottom **Quit** pill (or double-click the tray icon) to exit.
 
 | Input | Kitten Reaction |
 | --- | --- |
@@ -54,7 +55,7 @@ The automated test renders 680 deterministic frames in a hidden window and verif
 
 ## Project Layout & License
 
-- [Desktop.cs](src/Desktop.cs) & [Locale.cs](src/Locale.cs): Layered transparent window, multi-monitor DPI, localized tray UI, and deterministic test runner; [Effects.cs](src/Effects.cs): local PCM audio playback.
+- [Desktop.cs](src/Desktop.cs), [RadialMenu.cs](src/RadialMenu.cs) & [Locale.cs](src/Locale.cs): Layered transparent window, multi-monitor DPI, cursor radial wheel menu, 5-language localization, and deterministic test runner; [Effects.cs](src/Effects.cs): local PCM audio playback.
 - [Posture.cs](src/Posture.cs), [Cat.cs](src/Cat.cs), [Surface.cs](src/Surface.cs), [Fur.cs](src/Fur.cs), [Accents.cs](src/Accents.cs): 3D projection, soft-blended velvet shading, 7 coats, toe beans, and comic accents.
 - [Movement.cs](src/Movement.cs), [Gestures.cs](src/Gestures.cs), [Pursuit.cs](src/Pursuit.cs), [Footwork.cs](src/Footwork.cs), [Kitten.cs](src/Kitten.cs), [Renderer.cs](src/Renderer.cs): Path steering, anti-slip footwork, and full animation state machine.
 - Pure C# implementation released under the [MIT License](LICENSE).

@@ -43,6 +43,8 @@ partial class DesktopCat : Form
     [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
     [DllImport("user32.dll", SetLastError = true)] static extern bool UpdateLayeredWindow(IntPtr window, IntPtr target, ref Point topLeft, ref Size size, IntPtr dc, ref Point source, uint key, ref Blend blend, uint mode);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr z, int x, int y, int w, int h, uint flags);
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hWnd, int id);
     protected override CreateParams CreateParams
     {
         get
@@ -63,6 +65,11 @@ partial class DesktopCat : Form
     {
         if (m.Msg == 0xff)
             ReadWheel(m.LParam);
+        if (m.Msg == 0x0312 && m.WParam.ToInt32() == 1)
+        {
+            ToggleWheelAtCursor();
+            return;
+        }
         if (m.Msg == 0x84)
         {
             m.Result = new IntPtr(-1);
@@ -79,9 +86,10 @@ partial class DesktopCat : Form
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
     readonly EventWaitHandle quit;
     readonly NotifyIcon tray = new NotifyIcon();
-    readonly ContextMenuStrip menu = new ContextMenuStrip();
+    readonly RadialMenu wheelMenu = new RadialMenu();
     readonly Icon icon;
     readonly bool test;
+    bool hotkeyRegistered;
     [StructLayout(LayoutKind.Sequential)]
     struct Device
     {
@@ -108,7 +116,6 @@ partial class DesktopCat : Form
     readonly HashSet<string> seen = new HashSet<string>();
     readonly string config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PawCursor", "settings.txt");
     static readonly int TestFrames = 512 + 24 * coats.Length;
-    ToolStripMenuItem coatMenu, sizeMenu, soundMenu, pause, yarnMenu, showcase, langMenu, washItem, kneadItem, swatDemoItem, quitItem;
     bool paused, ready, drawing, started, yarn = true;
     int coat, lang, wheel, count, priorButtons, priorVol;
     double last, raise, lastVolume = -1;
@@ -133,25 +140,38 @@ partial class DesktopCat : Form
         public bool voice;
         public PointF? ball;
     }
-    static void Check(ToolStripMenuItem parent, int id)
+    RadialMenu.State BuildWheelState(float monitorDpi)
     {
-        for (int i = 0; i < parent.DropDownItems.Count; i++)
-            ((ToolStripMenuItem)parent.DropDownItems[i]).Checked = i == id;
-    }
-    ToolStripMenuItem Options(string title, string[] names, Action<int> change)
-    {
-        var parent = new ToolStripMenuItem(title);
-        for (int i = 0; i < names.Length; i++)
+        return new RadialMenu.State
         {
-            int id = i;
-            parent.DropDownItems.Add(names[i], null, delegate
-            {
-                change(id);
-                SaveOptions();
-            });
+            Coat = coat,
+            Size = selected,
+            VolumeIndex = Math.Max(0, Array.IndexOf(levels, effects.Volume)),
+            Lang = lang,
+            Yarn = yarn,
+            Paused = paused,
+            Dpi = monitorDpi
+        };
+    }
+    void SyncWheel()
+    {
+        tray.Text = Locale.Get(lang).TrayText;
+        wheelMenu.SyncState(BuildWheelState(dpi));
+    }
+    void ToggleWheelAtCursor()
+    {
+        if (test || IsDisposed) return;
+        if (wheelMenu.Visible)
+        {
+            wheelMenu.Dismiss();
+            return;
         }
-        menu.Items.Add(parent);
-        return parent;
+        Point pt = Cursor.Position;
+        IntPtr mon = MonitorFromPoint(pt, 2);
+        uint dx, dy;
+        float monDpi = GetDpiForMonitor(mon, 0, out dx, out dy) == 0 ? dx / 96f : 1f;
+        Rectangle work = Screen.FromPoint(pt).WorkingArea;
+        wheelMenu.OpenAt(pt, work, BuildWheelState(monDpi));
     }
     void SaveOptions()
     {
@@ -198,35 +218,7 @@ partial class DesktopCat : Form
             catch (Exception) {/* Invalid or unavailable settings use defaults. */}
         }
         effects.SetVolume(volume);
-        Check(coatMenu, coat);
-        Check(sizeMenu, selected);
-        Check(soundMenu, Array.IndexOf(levels, volume));
-        Check(langMenu, lang);
-        yarnMenu.Checked = yarn;
-        ApplyLanguage();
-    }
-    void ApplyLanguage()
-    {
-        Locale t = Locale.Get(lang);
-        tray.Text = t.TrayText;
-        coatMenu.Text = t.CoatMenu;
-        for (int i = 0; i < t.Coats.Length; i++)
-            coatMenu.DropDownItems[i].Text = t.Coats[i];
-        sizeMenu.Text = t.SizeMenu;
-        for (int i = 0; i < t.Sizes.Length; i++)
-            sizeMenu.DropDownItems[i].Text = t.Sizes[i];
-        soundMenu.Text = t.SoundMenu;
-        soundMenu.DropDownItems[0].Text = t.Mute;
-        yarnMenu.Text = t.YarnMenu;
-        showcase.Text = t.ShowcaseMenu;
-        for (int i = 0; i < t.Actions.Length; i++)
-            showcase.DropDownItems[i].Text = t.Actions[i];
-        washItem.Text = t.Wash;
-        kneadItem.Text = t.Knead;
-        swatDemoItem.Text = t.DemoThreeSwats;
-        langMenu.Text = t.LanguageMenu;
-        pause.Text = paused ? t.Resume : t.Pause;
-        quitItem.Text = t.Quit;
+        tray.Text = Locale.Get(lang).TrayText;
     }
     DesktopCat(EventWaitHandle stop, bool testing)
     {
@@ -241,59 +233,68 @@ partial class DesktopCat : Form
         Text = "PawCursor";
         icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         tray.Icon = icon;
-        tray.Text = "PawCursor  ·  右键设置，双击退出";
+        tray.MouseUp += delegate(object s, MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left || e.Button == MouseButtons.Right)
+                ToggleWheelAtCursor();
+        };
         tray.DoubleClick += delegate
         {
             Close();
         };
-        tray.ContextMenuStrip = menu;
 
         effects = new Effects(test);
-        Locale def = Locale.Get(0);
-        coatMenu = Options(def.CoatMenu, def.Coats, id => { coat = id; Check(coatMenu, id); });
-        sizeMenu = Options(def.SizeMenu, def.Sizes, id => { selected = id; ready = false; Check(sizeMenu, id); });
-        soundMenu = Options(def.SoundMenu, new[] { def.Mute, "15%", "35%", "65%", "100%" }, id =>
+        wheelMenu.CoatPicked += id =>
         {
-            effects.SetVolume(levels[id]);
-            Check(soundMenu, id);
-            if (!paused && id != 0)
-                demo = "meow";
-        });
-        yarnMenu = new ToolStripMenuItem(def.YarnMenu);
-        yarnMenu.Click += delegate
-        {
-            yarnMenu.Checked = yarn = !yarn;
+            coat = id;
             SaveOptions();
+            SyncWheel();
         };
-        menu.Items.Add(yarnMenu);
-        showcase = Options(def.ShowcaseMenu, def.Actions, id => demo = actions[id]);
-        showcase.DropDownItems.Add(new ToolStripSeparator());
-        washItem = new ToolStripMenuItem(def.Wash, null, delegate { demo = "wash"; });
-        kneadItem = new ToolStripMenuItem(def.Knead, null, delegate { demo = "knead"; });
-        showcase.DropDownItems.Add(washItem);
-        showcase.DropDownItems.Add(kneadItem);
-        showcase.DropDownItems.Add(new ToolStripSeparator());
-        swatDemoItem = new ToolStripMenuItem(def.DemoThreeSwats, null, delegate
+        wheelMenu.ActionPicked += act =>
         {
-            previewPaw = 1;
-            previewAt = clock.Elapsed.TotalSeconds + .45;
-        });
-        showcase.DropDownItems.Add(swatDemoItem);
-        langMenu = Options(def.LanguageMenu, Locale.NativeNames, id =>
+            if (paused) return;
+            if (act == "swats3")
+            {
+                previewPaw = 1;
+                previewAt = clock.Elapsed.TotalSeconds + .35;
+            }
+            else
+            {
+                demo = act;
+            }
+        };
+        wheelMenu.SizeCycled += delegate
+        {
+            selected = (selected + 1) % 3;
+            ready = false;
+            SaveOptions();
+            SyncWheel();
+        };
+        wheelMenu.VolumeCycled += delegate
+        {
+            int idx = (Math.Max(0, Array.IndexOf(levels, effects.Volume)) + 1) % levels.Length;
+            effects.SetVolume(levels[idx]);
+            SaveOptions();
+            SyncWheel();
+            if (!paused && idx != 0)
+                demo = "meow";
+        };
+        wheelMenu.YarnToggled += delegate
+        {
+            yarn = !yarn;
+            SaveOptions();
+            SyncWheel();
+        };
+        wheelMenu.LangPicked += id =>
         {
             lang = id;
-            Check(langMenu, id);
-            ApplyLanguage();
-        });
-        menu.Items.Add(new ToolStripSeparator());
-        pause = new ToolStripMenuItem(def.Pause);
-        pause.Click += delegate
+            SaveOptions();
+            SyncWheel();
+        };
+        wheelMenu.PauseToggled += delegate
         {
             paused = !paused;
             ready = false;
-            showcase.Enabled = !paused;
-            Locale cur = Locale.Get(lang);
-            pause.Text = paused ? cur.Resume : cur.Pause;
             if (paused)
             {
                 previewPaw = 0;
@@ -302,13 +303,12 @@ partial class DesktopCat : Form
                 wheel = 0;
             }
             timer.Interval = paused ? 160 : 15;
+            SyncWheel();
         };
-        menu.Items.Add(pause);
-        quitItem = new ToolStripMenuItem(def.Quit, null, delegate
+        wheelMenu.QuitRequested += delegate
         {
             Close();
-        });
-        menu.Items.Add(quitItem);
+        };
         LoadOptions();
         tray.Visible = !test;
         timer.Interval = 15;
@@ -324,7 +324,10 @@ partial class DesktopCat : Form
         try
         {
             if (!test)
+            {
                 RegisterRawInputDevices(new[] { new Device { page = 1, usage = 2, flags = 0x100, target = Handle } }, 1, (uint)Marshal.SizeOf(typeof(Device)));
+                hotkeyRegistered = RegisterHotKey(Handle, 1, 0x0001, 0x50); // Alt + P
+            }
             timer.Start();
             await BeginRenderer();
             started = true;
@@ -362,11 +365,16 @@ partial class DesktopCat : Form
     {
         if (disposing)
         {
+            if (hotkeyRegistered && IsHandleCreated)
+            {
+                UnregisterHotKey(Handle, 1);
+                hotkeyRegistered = false;
+            }
             timer.Dispose();
             effects.Dispose();
             tray.Visible = false;
             tray.Dispose();
-            menu.Dispose();
+            wheelMenu.Dispose();
             icon.Dispose();
             Release();
         }
@@ -431,13 +439,19 @@ partial class DesktopCat : Form
         int buttons = (Down(1) ? 1 : 0) | (Down(2) ? 2 : 0) | (Down(4) ? 4 : 0);
         int edge = buttons & ~priorButtons;
         priorButtons = buttons;
+        if ((edge & 4) != 0 && Down(0x12)) // Alt + Middle-Click opens radial wheel at cursor
+        {
+            ToggleWheelAtCursor();
+            wheel = 0;
+            return input;
+        }
         if ((edge & 1) != 0)
             anchor = cursor.pos;
         if ((buttons & 1) == 0)
             dragging = false;
         else if (Math.Abs(cursor.pos.X - anchor.X) + Math.Abs(cursor.pos.Y - anchor.Y) > 9 * dpi)
             dragging = true;
-        if (!menu.Visible)
+        if (!wheelMenu.Visible)
         {
             input.press = edge >= 3 ? 3 : edge;
             input.grab = dragging && yarn;
@@ -455,7 +469,7 @@ partial class DesktopCat : Form
         // Use the animation input only. No synthetic Windows clicks.
         if (previewPaw != 0)
         {
-            if (input.press != 0 || input.grab || input.scroll != 0 || input.volume != 0 || input.demo != "" || menu.Visible)
+            if (input.press != 0 || input.grab || input.scroll != 0 || input.volume != 0 || input.demo != "" || wheelMenu.Visible)
                 previewPaw = 0;
             else if (now >= previewAt)
             {
@@ -536,7 +550,7 @@ partial class DesktopCat : Form
                 DrawYarn(pose.ball.Value, input.time);
             effects.Step(pose.state, input.time, coat == 1, pose.hit, pose.voice);
             timer.Interval = test ? 1 : pose.state == "sleep" ? 36 : 15;
-            if (!test && input.time > raise && !menu.Visible)
+            if (!test && input.time > raise && !wheelMenu.Visible)
             {
                 SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13);
                 raise = input.time + 1.5;
@@ -564,11 +578,14 @@ partial class DesktopCat : Form
                     throw new InvalidDataException("Missing cue " + name);
                 foreach (int level in levels)
                     effects.SetVolume(level);
-                Locale.VerifyAll(coats.Length, actions.Length);
+                Locale.VerifyAll(coats.Length, 8);
                 for (int id = 0; id < Locale.Count; id++)
                 {
-                    lang = id;
-                    ApplyLanguage();
+                    using (var snap = wheelMenu.Snapshot(new RadialMenu.State { Coat = id % coats.Length, Size = 1, VolumeIndex = 2, Lang = id, Yarn = true, Dpi = 1f }, id == 0 ? 0 : id == 1 ? 4 : 2, id % 2 == 1))
+                    {
+                        if (snap.Width < 400 || snap.GetPixel(snap.Width / 2, snap.Height / 2).A < 200)
+                            throw new InvalidDataException("RadialMenu render failed for locale " + id);
+                    }
                 }
                 Close();
             }

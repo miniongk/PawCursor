@@ -16,13 +16,14 @@
 - **7 种花色**：黑猫、橘猫、白猫 · 灰色爱心、三花、美短 · 银虎斑、狸花、暹罗猫。毛纹与色块直接映射在 3D 表面，转身、翻滚、抬腿不透视、不脱离身体。
 - **自然灵动与漫画特效**：二阶耳部弹簧惯性、拍击挤压回弹、高光大眼、腮红、粉嫩耳廓、自然眨眼、抬爪/翻肚角度感应肉垫，以及落爪光线、`MEOW!` 气泡、睡眠 `Zzz`、爱心、晕星与额头加载环。
 - **完整交互与预览动作**：支持 16 种实时跟随与交互动作，外加 **洗脸**、**踩奶** 与 **依次演示三种拍击** 动作预览。
-- **内置 5 国语言**：支持 **简体中文、繁體中文、English、日本語、한국어**，首次启动自动匹配系统语言，右键托盘菜单即时切换无需重启。
+- **光标环形猫爪轮盘**：告别传统任务栏右键菜单！按全局快捷键 **`Alt + P`**（或 `Alt + 中键`、单击托盘猫头）即可在当前鼠标处原地绽放透明抗锯齿环形轮盘，支持 Windows 深浅主题自适应，一划切换 7 花色、播动作、调大小/音量/毛线球、切语言与暂停/退出。
+- **内置 5 国语言**：支持 **简体中文、繁體中文、English、日本語、한국어**，首次启动自动匹配系统语言，在轮盘中即时切换无需重启。
 
 ## 开始使用
 
 支持 Windows 10 / 11 x64（依赖系统自带 .NET Framework 4.8）。解压下载包后双击 `PawCursor.exe` 即可运行，无需管理员权限。
 
-右键任务栏通知区域的猫头图标，可切换花色、大小、音效音量、开关毛线球、切换界面语言，或在 **动作预览** 中试看任意动作。双击托盘图标或再次运行程序即可退出。如果未看到图标，请展开任务栏隐藏图标区域。
+随时按 **`Alt + P`**（或 `Alt + 中键`、单击任务栏猫头）即可在鼠标处展开**猫爪环形轮盘**：悬停「花色 / 动作 / 语言」展开外圈子环，点击中心小猫头像一键暂停/继续，点击底部 `退出` 胶囊或双击托盘图标退出。
 
 | 操作 | 小猫的反应 |
 | --- | --- |
@@ -56,7 +57,7 @@
 
 ## 代码结构与许可
 
-- [Desktop.cs](src/Desktop.cs) 与 [Locale.cs](src/Locale.cs) 管理分层透明窗口、多屏 DPI、多语言托盘菜单与回放自测；[Effects.cs](src/Effects.cs) 负责本地音效播放。
+- [Desktop.cs](src/Desktop.cs)、[RadialMenu.cs](src/RadialMenu.cs) 与 [Locale.cs](src/Locale.cs) 管理分层透明窗口、多屏 DPI、光标环形轮盘、五语本地化与回放自测；[Effects.cs](src/Effects.cs) 负责本地音效播放。
 - [Posture.cs](src/Posture.cs)、[Cat.cs](src/Cat.cs)、[Surface.cs](src/Surface.cs)、[Fur.cs](src/Fur.cs)、[Accents.cs](src/Accents.cs) 实现 3D 关节投影、软融合轮廓与绒感柔光、7 种花色、肉垫与漫画特效。
 - [Movement.cs](src/Movement.cs)、[Gestures.cs](src/Gestures.cs)、[Pursuit.cs](src/Pursuit.cs)、[Footwork.cs](src/Footwork.cs)、[Kitten.cs](src/Kitten.cs) 与 [Renderer.cs](src/Renderer.cs) 实现跟随转向、支撑脚防滑与完整动作状态机。
 - 本项目采用纯 C# 实现，遵循 [MIT 许可](LICENSE)。
