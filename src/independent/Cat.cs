@@ -6,10 +6,12 @@ sealed partial class Cat
 {
     public sealed class Motion
     {
+        public double windup, strike, burst;
         public double yaw, look, time, phase, speed, sit, nap, turn, tumble, reach, voice, joy, dazed;
         public int paw;
         public bool loading, yarn, sleeping;
     }
+    public const double Target = 44;
     static readonly int[] coats = { 0x08080a, 0xf19437, 0xfffef9, 0xfff3d8, 0xb8c4cf, 0xb98554 };
     static readonly int[] marks = { 0x08080a, 0xbf5a19, 0x868994, 0x28232a, 0x465061, 0x503128 };
     static readonly int[] eyes = { 0xf2bd39, 0xfff6db, 0x50a8a7, 0xf3c247, 0xb2d758, 0xb7d765 };
@@ -178,21 +180,32 @@ sealed partial class Cat
             length = Blend(length, 10, crouch);
         length = Blend(length, front ? 20 : -2, m.nap);
         double lift = 4.7 + rise - (front ? 0 : 1.5 * crouch);
-        bool active = front && (m.paw == 3 || (sign < 0 ? m.paw == 1 : m.paw == 2));
-        double extension = active ? m.reach : 0;
-        length += extension * (m.yarn ? 16 : 22);
-        lift += extension * (m.yarn ? 7 : 1) + 5 * extension * (1 - extension);
+        bool active = front && (m.paw == 3 || (sign > 0 ? m.paw == 1 : m.paw == 2));
         if (m.yarn && active)
+        {
             spread = 10;
+            length += 16;
+            lift += 7;
+        }
         V end = pivot + body.At(sign * spread, lift, length);
+        if (active && !m.yarn)
+        {
+            // Lead with the wrist. The elbow follows below it as the arm fans out.
+            V raised = shoulder + new V(sign * 36, -14, 11);
+            V target = pivot + body.At(m.paw == 3 ? sign * 5.2 : 0, 4.6, Target);
+            end += (raised - end) * m.windup + (target - end) * m.strike;
+            end += new V(sign * 15, 18, 26) * (m.windup * m.strike);
+        }
         V baseJoint = (front ? shoulder : hips) + body.At(sign * 8, -1, 0);
         if (!front && crouch > .01)
             Oval(baseJoint + body.At(0, 0, 3), body, 8 + 2 * crouch, 9 + 4 * crouch, 9 + 3 * crouch, Leg);
         V mid = V.Mix(baseJoint, end, .48) + body.At(0, -3, front ? -6 : 6);
+        if (active && !m.yarn)
+            mid += new V(sign * 4, 6, 14) * m.windup + body.At(0, -2, 6) * m.strike;
         Limb(baseJoint, mid, end, front ? 7.8f : 8.5f, 5.1f, Leg);
         Oval(end, body, 5.25, 4.9, 6.4, Foot);
         if (active)
-            Contact = end;
+            Contact = m.paw == 3 && !m.yarn ? pivot + body.At(0, 4.6, Target) : end;
     }
     void TailCurve(Motion m)
     {
@@ -205,6 +218,7 @@ sealed partial class Cat
         V b = pivot + body.At(Blend(side, 28 * curl, flat), Blend(53 - 32 * m.speed, 2, flat), Blend(-43 - 9 * m.speed, -17, flat));
         V tip = pivot + body.At(Blend(side + 7 * S(m.time * 3.8), (46 + 4 * wag) * curl, flat),
             Blend(66 - 49 * m.speed + 5 * wag, 3 + wag, flat), Blend(-34 - 32 * m.speed, -20 + 4 * wag, flat));
+        tip += new V((m.paw == 2 ? 10 : -18) * m.windup, -6 * m.strike, 0);
         for (int i = 0; i <= 24; i++)
         {
             double k = i / 24.0;
@@ -223,16 +237,22 @@ sealed partial class Cat
         body = new Basis(yaw, 0, tilt);
         pivot = new Basis(0, 0, 0).At(0, 26 * (1 - C(tilt)), 0);
         double lounge = Math.Max(slump, m.reach * .58);
+        double side = m.paw == 1 ? 1 : m.paw == 2 ? -1 : 0;
+        double raise = m.windup * (m.paw == 3 ? 11 : 5);
+        V lean = new V(-side * 2 * m.windup, -raise, 0) + body.At(0, -12, 5) * m.strike;
         hips = pivot + body.At(0, Blend(24 + lift - 11 * sit, 13, slump), -13);
         shoulder = pivot + body.At(0, Blend(26 + lift + breath + 6 * sit, 11 + breath, lounge), 12 - 9 * sit);
+        shoulder += lean;
         double pitch = Blend(.17 + .07 * S(m.phase) * speed + .27 * m.voice, .18, slump);
         double roll = .035 * S(m.time * 2.4) + .08 * speed * S(m.phase) - .17 * slump;
-        face = new Basis(m.look + m.turn, pitch, tilt + roll);
+        face = new Basis(m.look * (1 - .65 * m.windup) + m.turn, pitch - .15 * m.strike, tilt + roll + side * .11 * m.windup);
         head = pivot + body.At(0, Blend(47 + lift + breath - 8 * speed + 5 * sit + 4 * m.voice, 18 + breath, lounge),
             21 - 9 * sit + speed * 6 + 3 * m.reach);
+        head += lean + body.At(0, -4, 1) * m.strike;
         double k = Math.Abs(m.time % 3.8 - 2.3);
         blink = Math.Max(slump, Math.Max(0, 1 - k / .125));
         blink = Math.Max(blink, Math.Max(m.voice, m.joy));
+        blink *= 1 - Math.Max(m.windup, m.strike);
         TailCurve(m);
         Limb(hips, V.Mix(hips, shoulder, .5) + body.At(0, 4, 0), shoulder, (float)(15.8 + 3 * sit), (float)(15 + 2 * sit), Body);
         Limb(shoulder, V.Mix(shoulder, head, .5), head, 14, 11, Body);

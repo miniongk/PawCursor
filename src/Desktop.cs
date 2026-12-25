@@ -103,7 +103,7 @@ partial class DesktopCat : Form
 
     static readonly string[] coats = { "黑猫", "橘猫", "白猫 · 灰色爱心", "三花", "美短 · 银虎斑", "狸花" };
     static readonly string[] actions = { "idle", "walk", "run", "pawLeft", "pawRight", "pawBoth", "stretch", "loading", "roll", "meow", "purr360", "spinFall", "sit", "lieDown", "sleep", "wake" };
-    static readonly string[] labels = { "待机", "散步", "奔跑", "左爪", "右爪", "双爪", "抓毛线球", "加载中", "翻滚", "喵一声", "开心转圈", "转晕跌倒", "坐下", "趴下", "睡觉", "醒来" };
+    static readonly string[] labels = { "待机", "散步", "奔跑", "左爪拍击", "右爪拍击", "双爪拍击", "抓毛线球", "加载中", "翻滚", "喵一声", "开心转圈", "转晕跌倒", "坐下", "趴下", "睡觉", "醒来" };
     static readonly int[] levels = { 0, 15, 35, 65, 100 };
     readonly Effects effects;
     readonly HashSet<string> seen = new HashSet<string>();
@@ -115,6 +115,8 @@ partial class DesktopCat : Form
     Point anchor;
     bool dragging;
     string demo = "";
+    int previewPaw;
+    double previewAt;
     class Input
     {
         public Point pointer;
@@ -225,6 +227,12 @@ partial class DesktopCat : Form
         };
         menu.Items.Add(yarnMenu);
         showcase = Options("动作预览", labels, id => demo = actions[id]);
+        showcase.DropDownItems.Add(new ToolStripSeparator());
+        showcase.DropDownItems.Add("依次演示三种拍击", null, delegate
+        {
+            previewPaw = 1;
+            previewAt = clock.Elapsed.TotalSeconds + .45;
+        });
         menu.Items.Add(new ToolStripSeparator());
         pause = new ToolStripMenuItem("暂停跟随");
         pause.Click += delegate
@@ -235,6 +243,7 @@ partial class DesktopCat : Form
             pause.Text = paused ? "继续跟随" : "暂停跟随";
             if (paused)
             {
+                previewPaw = 0;
                 Hide();
                 effects.Stop();
                 wheel = 0;
@@ -389,6 +398,18 @@ partial class DesktopCat : Form
             lastVolume = now;
         }
         priorVol = vol;
+        // Use the animation input only. No synthetic Windows clicks.
+        if (previewPaw != 0)
+        {
+            if (input.press != 0 || input.grab || input.scroll != 0 || input.volume != 0 || input.demo != "" || menu.Visible)
+                previewPaw = 0;
+            else if (now >= previewAt)
+            {
+                input.press = previewPaw;
+                previewPaw = previewPaw == 3 ? 0 : previewPaw + 1;
+                previewAt = now + .95;
+            }
+        }
         return input;
     }
     void DrawYarn(PointF at, double now)
@@ -497,6 +518,9 @@ partial class DesktopCat : Form
     }
     void VerifyFrame(Pose pose)
     {
+        int expected = count == 69 ? 1 : count == 88 ? 2 : count == 110 ? 3 : 0;
+        if (count >= 65 && count < 126 && pose.hit != expected)
+            throw new InvalidDataException("Unexpected paw contact at frame " + count + ", got " + pose.hit);
         if (seen.Add(pose.state))
             Console.WriteLine(count + " " + pose.state);
         if (pose.ball.HasValue)

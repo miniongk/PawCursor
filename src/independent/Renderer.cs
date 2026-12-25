@@ -19,6 +19,12 @@ partial class DesktopCat
     Point old;
     int direction;
     bool pendingMeow;
+    bool hitPlayed;
+    int queuedPaw;
+    static bool IsPat(string name)
+    {
+        return name == "pawLeft" || name == "pawRight" || name == "pawBoth";
+    }
     double x, y, activity, reversed = -10, energy, nextShake, until, start;
     double phase, gait, rest, sit, yaw, look, heading, facing;
     string trick = "";
@@ -42,6 +48,8 @@ partial class DesktopCat
     }
     void Act(string name, double t)
     {
+        hitPlayed = false;
+        queuedPaw = 0;
         trick = name;
         start = t;
         double duration = .8;
@@ -50,7 +58,7 @@ partial class DesktopCat
             case "pawLeft":
             case "pawRight":
             case "pawBoth":
-                duration = .4;
+                duration = name == "pawBoth" ? .42 : .36;
                 break;
             case "roll":
                 duration = .64;
@@ -93,6 +101,7 @@ partial class DesktopCat
             energy = 0;
             direction = 0;
             pendingMeow = false;
+            queuedPaw = 0;
             facing = -1;
             yaw = heading = -.72;
             look = -.46;
@@ -126,8 +135,16 @@ partial class DesktopCat
         }
         if (input.scroll != 0 && trick != "roll")
             Act("roll", t);
-        if (input.press > 0)
-            Act(actions[2 + input.press], t);
+        // A second click must not rewind the paw just before the first impact.
+        if (input.grab && IsPat(trick))
+        {
+            trick = "";
+            queuedPaw = 0;
+        }
+        if (input.press > 0 && !input.grab)
+            queuedPaw = input.press;
+        if (queuedPaw > 0 && (!IsPat(trick) || hitPlayed))
+            Act(actions[2 + queuedPaw], t);
         if (input.volume != 0)
             pendingMeow = true;
         bool vocal = pendingMeow && trick != "spinFall";
@@ -184,11 +201,11 @@ partial class DesktopCat
             gait > .63 ? "run" : gait > .035 ? "walk" : "idle";
         if (trick != "")
             state = trick;
-        if (input.busy)
+        if (input.busy && !IsPat(trick))
             state = "loading";
         if (input.grab)
             state = "stretch";
-        if (rest > .08 && moved && state != "stretch")
+        if (rest > .08 && moved && state != "stretch" && !IsPat(state))
             state = "wake";
         if (input.demo == "wake")
             rest = 1;
@@ -197,6 +214,14 @@ partial class DesktopCat
         sit = Limit(sit + (state == "sit" || down ? 2.45 : -3.3) * dt);
         double age = t - start, cycle = Limit(age / Math.Max(.001, until - start));
         int hit = state == "pawLeft" ? 1 : state == "pawRight" ? 2 : state == "pawBoth" ? 3 : 0;
+        // The two-paw lift takes longer. Sound and ink rays start at contact.
+        double impact = hit == 3 ? .198 : .158;
+        bool landed = hit != 0 && !hitPlayed && age >= impact;
+        if (landed)
+            hitPlayed = true;
+        double strike = Ease((age - impact + .07) / .07);
+        double up = hit == 0 ? 0 : Ease(age / (impact - .088)) * (1 - strike);
+        double downstroke = hit == 0 ? 0 : strike * (1 - Ease((age - impact - .046) / .144));
         bool grab = state == "stretch", fall = state == "spinFall", rolling = state == "roll", happy = state == "purr360";
         double running = state == "run" ? Math.Max(.8, gait) : state == "walk" ? Math.Max(.22, gait) : 0;
         if (happy)
@@ -225,7 +250,10 @@ partial class DesktopCat
             loading = state == "loading",
             paw = grab ? 3 : hit,
             yarn = grab,
-            reach = grab ? 1 : hit != 0 ? Ease(cycle / .4) * Ease((1 - cycle) / .42) : 0
+            reach = grab ? 1 : 0,
+            windup = up,
+            strike = downstroke,
+            burst = hit != 0 && age >= impact ? Limit(1 - (age - impact) / .106) : 0
         };
         int need = unit > 1.85 ? 3 : 2;
         if (model == null || need != density)
@@ -246,7 +274,7 @@ partial class DesktopCat
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             model.Draw(g, coat, m);
         }
-        double anchor = grab ? 37 : 21 + 11 * m.reach;
+        double anchor = grab ? 37 : Cat.Target;
         double cx = x - unit * anchor * Math.Sin(yaw), cy = y - unit * (anchor * .36 * Math.Cos(yaw) + 3);
         if (p.Y < area.Top + 105 * unit)
             cy += Math.Max(0, area.Top + 105 * unit - p.Y);
@@ -254,7 +282,7 @@ partial class DesktopCat
         {
             origin = new Point((int)Math.Round(cx - ox), (int)Math.Round(cy - oy)),
             state = state,
-            hit = hit > 0 && age >= .12 && age - dt < .12 ? hit : 0,
+            hit = landed ? hit : 0,
             voice = vocal
         };
         if (grab)

@@ -28,13 +28,17 @@ sealed partial class Cat
         {
             pen.StartCap = pen.EndCap = white.StartCap = white.EndCap = LineCap.Round;
             pen.LineJoin = white.LineJoin = LineJoin.Round;
-            if (m.reach > .79 && !m.yarn)
+            if (m.burst > 0)
             {
-                for (int n = -1; n <= 1; n++)
+                float x = Contact.x, y = Contact.y + 4;
+                float radius = (float)(14 - 6 * m.burst) + (m.paw == 3 ? 5 : 0);
+                for (int n = -2; n <= 2; n++)
                 {
-                    float x = Contact.x, y = Contact.y + 4;
-                    g.DrawLine(white, x + n * 7, y + 5, x + n * 11, y + 9);
-                    g.DrawLine(pen, x + n * 7, y + 5, x + n * 11, y + 9);
+                    double a = n * .65 + m.yaw * .72;
+                    float dx = (float)S(a), dy = (float)C(a) * .68f;
+                    float r = radius + (float)m.burst * (n % 2 == 0 ? 8 : 5);
+                    g.DrawLine(white, x + dx * radius, y + dy * radius, x + dx * r, y + dy * r);
+                    g.DrawLine(pen, x + dx * radius, y + dy * radius, x + dx * r, y + dy * r);
                 }
             }
             if (m.sleeping && m.nap > .85)
