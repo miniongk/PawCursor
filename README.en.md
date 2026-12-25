@@ -4,7 +4,7 @@
 
 A pure C# desktop kitten for Windows. Completely offline, transparent, click-through, single-file executable with zero external runtime dependencies. Your kitten chases your cursor, winds up and swats clicks with its paws, bats a yarn ball while you drag, and curls up for a nap when you pause.
 
-**[Download Windows x64 (v1.0.1)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** · [Releases](https://github.com/miniongk/PawCursor/releases) · [MIT License](LICENSE)
+**[Download Windows x64 (v1.0.2)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** · [Releases](https://github.com/miniongk/PawCursor/releases) · [MIT License](LICENSE)
 
 ![Live animated kitten chasing, swatting, playing with yarn, napping, and Siamese showcase](docs/actions.gif)
 

@@ -43,6 +43,24 @@ internal sealed partial class Cat
         if(shade>0)return Blend(color,shadeHi,Ease.Limit(shade*(coat==0?.46:coat==2?0:.22)));
         return Blend(color,shadeLo,Ease.Limit(-shade*(coat==0?.18:coat==2?.30:.24)));
     }
+    int CalicoBody(V q)
+    {
+        V rel=q-hips;
+        double u=rel.Dot(body.Transform(forward))/length;
+        double high=rel.Dot(brow);
+        double side=rel.Dot(body.Transform(across));
+        double wave=.05*Math.Sin(side*.22)+.04*Math.Cos(high*.25);
+        // Smooth organic 3D saddle patches on back & flanks; chest & belly stay creamy white.
+        double backClip=Ease.Ramp(high,-5.5,4.5);
+        double g1=((u-.66+wave)*(u-.66+wave))/.18+((high-7.5)*(high-7.5))/210+((side-5.5)*(side-5.5))/260;
+        double ginger=backClip*Ease.Ramp(g1,1.42,.54);
+        double g2=((u-.10)*(u-.10))/.09+((high-2.5)*(high-2.5))/115+((side-9.0)*(side-9.0))/135;
+        ginger=Math.Max(ginger,Ease.Ramp(high,-6.0,2.5)*Ease.Ramp(g2,1.30,.48));
+        double c1=((u-.18-wave)*(u-.18-wave))/.19+((high-8.0)*(high-8.0))/215+((side+5.0)*(side+5.0))/260;
+        double charcoal=backClip*Ease.Ramp(c1,1.42,.54);
+        int col=Blend(fur,apricot,ginger);
+        return Blend(col,stripe,charcoal);
+    }
     int Pigment(V q,int id,double shade)
     {
         if(id==Skull)return Mask(face.Inverse(q-head)/headSize,shade);
@@ -60,7 +78,11 @@ internal sealed partial class Cat
             if(coat==0 || coat==2)return Velvet(fur,shade);
             double f=(double)(id-Tail)/Segments;
             if(coat==Siamese)return Velvet(Blend(RGB(0x916650),stripe,Ease.Ramp(f,0,.56)),shade);
-            if(coat==3)return Velvet(f<.32?fur:f<.68?apricot:stripe,shade);
+            if(coat==3)
+            {
+                int tailCol=Blend(fur,apricot,Ease.Ramp(f,.14,.36));
+                return Velvet(Blend(tailCol,stripe,Ease.Ramp(f,.54,.78)),shade);
+            }
             return Velvet(f>.855 || Ease.Fraction(f*4.6+.11)<.33?stripe:fur,shade);
         }
         if(id>=Leg)
@@ -77,11 +99,10 @@ internal sealed partial class Cat
             }
             else if(coat==3)
             {
-                if(leg!=0)
-                {
-                    int color=leg==2?stripe:apricot;
-                    if((q-mounts[leg]).Squared<(leg==1?76:leg==2?98:147))baseColor=color;
-                }
+                // Flow torso patches smoothly onto upper shoulder/hip, fading into creamy paws.
+                double dist=(q-mounts[leg]).Length;
+                double keep=Ease.Ramp(dist,15.5,5.5);
+                if(keep>0)baseColor=Blend(fur,CalicoBody(q),keep);
             }
             else if(coat==1)
             {
@@ -128,13 +149,7 @@ internal sealed partial class Cat
             double saddle=Ease.Ramp(high,-6,16)*Ease.Ramp(u,1.2,-.3);
             return Velvet(Blend(fur,RGB(0xc99f77),saddle*.68),shade);
         }
-        if(coat==3)
-        {
-            if(u<.31+.12*Math.Sin(side*.25)&&high>-.33*side-3)return Velvet(stripe,shade);
-            if(u>.42-.14*Math.Cos(high*.4)&&u<1.24&&high>.33*side-2.2)return Velvet(apricot,shade);
-            if(800*(u-.19)*(u-.19)+(high+6)*(high+6)<32&&side>0)return Velvet(apricot,shade);
-            return Velvet(fur,shade);
-        }
+        if(coat==3)return Velvet(CalicoBody(q),shade);
         if(u>1.08)return Velvet(fur,shade);
         double whorl=(u-.03)*length;
         if(coat==4&&u<.47&&Math.Abs(side)>8)
@@ -173,9 +188,15 @@ internal sealed partial class Cat
         }
         if(coat==3)
         {
-            double offset=2.4*Math.Sin(.175*z)+.12*y;
-            if(t.x<offset-1.6 && y>3.28+.01375*z*z-.27*x)return stripe;
-            if(t.x>offset+.8 && y>4+.01*z*z-.35*x)return apricot;
+            // Soft feathered two-tone calico hood over crown & temples,
+            // leaving a sweet creamy forehead blaze, nose bridge and cheeks.
+            double w=1.4*Math.Sin(.18*z);
+            double dChar=((t.x+11.5-w)*(t.x+11.5-w))/185+((y-10.2)*(y-10.2))/115+((z+1.5)*(z+1.5))/320;
+            double dGing=((t.x-11.8-w)*(t.x-11.8-w))/195+((y-9.6)*(y-9.6))/125+((z+.5)*(z+.5))/320;
+            double kChar=Ease.Ramp(dChar,1.28,.62)*Ease.Ramp(t.x,1.5,-3.0);
+            double kGing=Ease.Ramp(dGing,1.28,.62)*Ease.Ramp(t.x,-1.5,3.0);
+            int col=Blend(fur,apricot,kGing);
+            return Blend(col,stripe,kChar);
         }
         if((coat==1||coat>=4)&&z>5.6)
         {

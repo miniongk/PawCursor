@@ -4,7 +4,7 @@
 
 纯 C# 编写的 Windows 桌面小猫。离线运行、透明置顶、点击穿透、无第三方依赖，单文件解压即用。小猫会跟着鼠标跑，点击时举爪划弧拍击光标，拖动时抱住毛线球，停下来一会儿就坐下打盹。
 
-**[下载 Windows x64 正式版 (v1.0.1)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** · [发布版本](https://github.com/miniongk/PawCursor/releases) · [MIT 许可](LICENSE)
+**[下载 Windows x64 正式版 (v1.0.2)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** · [发布版本](https://github.com/miniongk/PawCursor/releases) · [MIT 许可](LICENSE)
 
 ![模拟鼠标轨迹下的实际动画，小猫追赶、拍击、抱毛线球、打盹与暹罗猫展示](docs/actions.gif)
 
