@@ -1,25 +1,44 @@
 ﻿using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Threading.Tasks;
 
 partial class DesktopCat
 {
+    Cat model;
+    int density;
     Task BeginRenderer()
     {
         return Task.FromResult(0);
     }
     void EndRenderer()
     {
+        if (model != null)
+            model.Dispose();
     }
     Point old;
-    int travel, direction;
-    bool flip, below, pendingMeow;
+    int direction;
+    bool pendingMeow;
     double x, y, activity, reversed = -10, energy, nextShake, until, start;
+    double phase, gait, rest, sit, yaw, look, heading, facing;
     string trick = "";
-    float phase, gait, rest, sit;
-    static float Unit(double value)
+    const double Circle = 2 * Math.PI;
+    static double Limit(double value)
     {
-        return (float)Math.Max(0, Math.Min(1, value));
+        return Math.Max(0, Math.Min(1, value));
+    }
+    static double Ease(double x)
+    {
+        x = Limit(x);
+        return x * x * (3 - 2 * x);
+    }
+    static double Delta(double angle)
+    {
+        return Math.IEEERemainder(angle, Circle);
+    }
+    static double Approach(double current, double goal, double factor)
+    {
+        return current + (goal - current) * factor;
     }
     void Act(string name, double t)
     {
@@ -31,19 +50,19 @@ partial class DesktopCat
             case "pawLeft":
             case "pawRight":
             case "pawBoth":
-                duration = .29;
+                duration = .4;
                 break;
             case "roll":
-                duration = .56;
+                duration = .64;
                 break;
             case "meow":
                 duration = .77;
                 break;
             case "spinFall":
-                duration = 1.65;
+                duration = 2.45;
                 break;
             case "purr360":
-                duration = 1.48;
+                duration = 2.12;
                 break;
             case "sleep":
                 duration = 5;
@@ -59,21 +78,26 @@ partial class DesktopCat
         until = t + duration;
         activity = t;
     }
+
     Task<Pose> Render(Input input)
     {
         Point p = input.pointer;
         double t = input.time, dt = input.dt;
-        float unit = scale * dpi * .86f;
+        float unit = scale * dpi;
         if (input.reset)
         {
             old = p;
             activity = t;
-            flip = false;
-            below = false;
-            gait = sit = rest = 0;
+            gait = sit = rest = phase = 0;
             trick = "";
-            travel = direction = 0;
             energy = 0;
+            direction = 0;
+            pendingMeow = false;
+            facing = -1;
+            yaw = heading = -.72;
+            look = -.46;
+            x = p.X;
+            y = p.Y;
         }
         int dx = p.X - old.X, dy = p.Y - old.Y;
         bool moved = old != p;
@@ -114,95 +138,127 @@ partial class DesktopCat
         }
         if (input.demo != "")
             Act(input.demo, t);
-        if (dx != 0)
-            travel = Math.Sign(travel) == Math.Sign(dx) ? travel + dx : dx;
-        if (Math.Abs(travel) > 66 * unit)
+
+        // Follow the contact point rather than the centre of a rectangular sprite.
+        // The head changes direction first. Angular damping takes the shortest arc.
+        double vx = (p.X - x) / unit, vy = (p.Y - y) / unit;
+        double distance = Math.Sqrt(vx * vx + vy * vy);
+        if (distance > 780)
         {
-            flip = travel > 0;
-            travel = 0;
+            x = p.X;
+            y = p.Y;
+            distance = 0;
         }
-        if (p.X > area.Right - 132 * unit)
-            flip = true;
-        if (p.X < area.Left + 132 * unit)
-            flip = false;
-        if (p.Y < area.Top + 110 * unit)
-            below = true;
-        if (p.Y > area.Top + 160 * unit)
-            below = false;
-        double tx = p.X - (flip ? 127 : 17) * unit, ty = p.Y - (below ? -13 : 101) * unit;
-        double vx = tx - x, vy = ty - y, dist = Math.Sqrt(vx * vx + vy * vy);
-        if (input.reset || dist > 900 * dpi)
+        double speed = distance * (1 - Math.Exp(-dt * 13)) / dt;
+        double lastMove = t - activity;
+        if (distance > 3 && lastMove < .22)
         {
-            x = tx;
-            y = ty;
-            dist = 0;
+            heading = Math.Atan2(vx, vy);
+            if (Math.Abs(vx) > 4)
+                facing = Math.Sign(vx);
         }
-        double gain = 1 - Math.Exp(-dt * (input.grab ? 32 : 16));
-        if (dist > 0)
+        else if (lastMove > .36 || input.press != 0 || input.volume != 0)
         {
-            x += vx * gain;
-            y += vy * gain;
+            heading = facing * .69;
         }
-        gait += (Unit(dist / (48 * unit)) - gait) * (float)(1 - Math.Exp(-dt * 14));
-        double idle = t - activity;
-        string state = idle > 4.72 ? "sleep" : idle > 4.15 ? "lieDown" : idle > 2 ? "sit" :
-            gait > .68f ? "run" : gait > .04f ? "walk" : "idle";
+        if (p.X < area.Left + 45 * unit)
+            heading = -1.05;
+        if (p.X > area.Right - 45 * unit)
+            heading = 1.05;
+        if (p.Y < area.Top + 55 * unit && distance > 2)
+            heading = Math.PI;
+        if (input.grab)
+            heading = facing * .66;
+        // Keep the near eye readable in profile without flattening a rear view.
+        double neck = heading - .26 * Math.Sin(heading);
+        if (lastMove > .34 || input.press != 0 || input.grab || trick == "meow")
+            neck = facing * .45;
+        yaw += Delta(heading - yaw) * (1 - Math.Exp(-dt * 10));
+        look += Delta(neck - look) * (1 - Math.Exp(-dt * 18));
+        look = yaw + Math.Max(-.84, Math.Min(.84, Delta(look - yaw)));
+        double follow = 1 - Math.Exp(-dt * (input.grab || input.press > 0 ? 38 : 13));
+        x = Approach(x, p.X, follow);
+        y = Approach(y, p.Y, follow);
+        gait = Approach(gait, Limit(speed / 302), 1 - Math.Exp(-dt * 16));
+        string state = lastMove > 5.2 ? "sleep" : lastMove > 4.08 ? "lieDown" : lastMove > 1.9 ? "sit" :
+            gait > .63 ? "run" : gait > .035 ? "walk" : "idle";
         if (trick != "")
             state = trick;
         if (input.busy)
             state = "loading";
         if (input.grab)
             state = "stretch";
-        if (rest > .1f && moved && state != "stretch")
+        if (rest > .08 && moved && state != "stretch")
             state = "wake";
         if (input.demo == "wake")
             rest = 1;
         bool down = state == "sleep" || state == "lieDown";
-        rest = Unit(rest + (down ? 1.9 : -4.8) * dt);
-        sit = Unit(sit + (state == "sit" ? 3 : -4) * dt);
-        float run = state == "run" ? 1 : state == "walk" ? .57f : 0;
-        phase += (float)dt * run * 22;
-        float age = (float)(t - start);
-        float cycle = Unit(age / (until - start + 1e-8));
-        float spin = state == "roll" ? cycle : state == "spinFall" ? Unit(age / .86) * 2 : 0;
-        float nap = state == "spinFall" ? Unit((age - .72) * 5) * Unit((1.65 - age) * 4) * .95f : rest;
-        float love = state == "purr360" ? 1 - cycle : 0;
-        float voice = state == "meow" ? (float)Math.Sin(Math.PI * cycle) : 0;
+        rest = Limit(rest + (down ? 1.12 : -3.68) * dt);
+        sit = Limit(sit + (state == "sit" || down ? 2.45 : -3.3) * dt);
+        double age = t - start, cycle = Limit(age / Math.Max(.001, until - start));
         int hit = state == "pawLeft" ? 1 : state == "pawRight" ? 2 : state == "pawBoth" ? 3 : 0;
-        float paw = Cat.PawAmount(age, false);
-        bool grab = state == "stretch";
-        bool faceRight = flip;
-        if (love > 0)
+        bool grab = state == "stretch", fall = state == "spinFall", rolling = state == "roll", happy = state == "purr360";
+        double running = state == "run" ? Math.Max(.8, gait) : state == "walk" ? Math.Max(.22, gait) : 0;
+        if (happy)
+            running = .45;
+        double crouch = Ease(rest);
+        if (fall)
+            crouch = Ease((age - .84) / .32) * Ease((2.45 - age) / .4);
+        if (rolling)
+            crouch = .88 * Math.Sin(cycle * Math.PI);
+        phase = (phase + dt * (8 + 17 * running) * (running > 0 ? 1 : 0)) % Circle;
+        var m = new Cat.Motion
         {
-            faceRight ^= cycle > .26 && cycle < .75;
-            phase += (float)dt * 16;
-            run = .52f;
+            time = t,
+            phase = phase,
+            yaw = yaw,
+            look = look,
+            speed = running,
+            sit = Ease(sit),
+            nap = crouch,
+            sleeping = state == "sleep",
+            turn = happy ? Circle * Ease(cycle) : fall ? 2 * Circle * Ease(age / 1.07) : 0,
+            tumble = rolling ? Circle * Ease(cycle) : fall ? 1.04 * crouch : 0,
+            joy = happy ? Math.Sin(Math.PI * cycle) : 0,
+            voice = state == "meow" ? Math.Sin(Math.PI * cycle) : 0,
+            dazed = fall ? crouch : 0,
+            loading = state == "loading",
+            paw = grab ? 3 : hit,
+            yarn = grab,
+            reach = grab ? 1 : hit != 0 ? Ease(cycle / .4) * Ease((1 - cycle) / .42) : 0
+        };
+        int need = unit > 1.85 ? 3 : 2;
+        if (model == null || need != density)
+        {
+            if (model != null)
+                model.Dispose();
+            model = new Cat(need);
+            density = need;
         }
-        int pad = (int)((side - 144 * unit) * .5f);
+        float ox = side * .5f, oy = side * .68f;
         using (var g = Graphics.FromImage(bitmap))
         {
             g.Clear(Color.Transparent);
-            g.TranslateTransform(pad, pad);
+            g.TranslateTransform(ox, oy);
             g.ScaleTransform(unit, unit);
-            if (faceRight)
-            {
-                g.TranslateTransform(144, 0);
-                g.ScaleTransform(-1, 1);
-            }
-            if (love > 0)
-                g.TranslateTransform(12 * (float)Math.Sin(cycle * Math.PI * 2), 0);
-            new Cat(g, coat).Body(t, phase, run, nap, (hit & 1) != 0 ? paw : grab ? .8f : 0,
-                (hit & 2) != 0 ? paw : 0, spin, love, sit, voice, grab ? 1 : 0, state == "loading", state == "spinFall");
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            model.Draw(g, coat, m);
         }
+        double anchor = grab ? 37 : 21 + 11 * m.reach;
+        double cx = x - unit * anchor * Math.Sin(yaw), cy = y - unit * (anchor * .36 * Math.Cos(yaw) + 3);
+        if (p.Y < area.Top + 105 * unit)
+            cy += Math.Max(0, area.Top + 105 * unit - p.Y);
         var pose = new Pose
         {
-            origin = new Point((int)Math.Round(x) - pad, (int)Math.Round(y) - pad),
+            origin = new Point((int)Math.Round(cx - ox), (int)Math.Round(cy - oy)),
             state = state,
-            hit = age < dt + .001 ? hit : 0,
+            hit = hit > 0 && age >= .12 && age - dt < .12 ? hit : 0,
             voice = vocal
         };
         if (grab)
-            pose.ball = new PointF(pad + (flip ? 126 : 18) * unit, pad + 100 * unit);
+            pose.ball = new PointF(ox + unit * (model.Contact.x - (float)Math.Cos(yaw) * 10), oy + unit * (model.Contact.y + 6));
         return Task.FromResult(pose);
     }
 }

@@ -1,304 +1,272 @@
 ﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 
-class Cat
+sealed partial class Cat
 {
-    readonly Graphics g;
-    readonly int coat;
-    readonly bool ginger;
-    readonly Color border;
-    float speak;
-    readonly Color fur, stripe, deep, eye, nose;
-    static readonly Color white = Color.White, ink = Color.FromArgb(25, 21, 31);
-    public Cat(Graphics target, int id)
+    public sealed class Motion
     {
-        g = target;
-        coat = id;
-        ginger = id == 1 || id >= 4;
-        fur = C(new[] { 0x18161F, 0xF89939, 0xFFFDFC, 0xFFF1D3, 0xB9C7D4, 0xAF8050 }[id]);
-        stripe = C(new[] { 0x34303D, 0xB94D1D, 0x91939B, 0x252434, 0x424955, 0x4A3026 }[id]);
-        deep = C(new[] { 0x282531, 0xD66C23, 0xE4E1E3, 0xE9CE9F, 0x8896AD, 0x886144 }[id]);
-        eye = C(new[] { 0xFFCD41, 0x56301F, 0x42B5AF, 0xF6BC44, 0xAECE70, 0xC0CE6C }[id]);
-        nose = C(id == 0 ? 0xFF9B9F : id == 1 ? 0x743320 : 0xB85560);
-        border = id == 2 ? C(0x777582) : id == 3 ? C(0x845940) : white;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        public double yaw, look, time, phase, speed, sit, nap, turn, tumble, reach, voice, joy, dazed;
+        public int paw;
+        public bool loading, yarn, sleeping;
     }
-    static Color C(int n)
+    static readonly int[] coats = { 0x08080a, 0xf19437, 0xfffef9, 0xfff3d8, 0xb8c4cf, 0xb98554 };
+    static readonly int[] marks = { 0x08080a, 0xbf5a19, 0x868994, 0x28232a, 0x465061, 0x503128 };
+    static readonly int[] eyes = { 0xf2bd39, 0xfff6db, 0x50a8a7, 0xf3c247, 0xb2d758, 0xb7d765 };
+    static readonly int[] inner = { 0x38383b, 0xa94e12, 0x95929a, 0x835c42, 0x626e7c, 0x714a32 };
+    static int RGB(int color)
     {
-        return Color.FromArgb(255, Color.FromArgb(n));
+        return color | unchecked((int)0xff000000);
     }
-    void Dot(Color c, float x, float y, float rx, float ry)
+    static double S(double t)
     {
-        using (var b = new SolidBrush(c))
-            g.FillEllipse(b, x - rx, y - ry, 2 * rx, 2 * ry);
+        return Math.Sin(t);
     }
-    void Stroke(Color c, float w, params float[] coords)
+    static double C(double t)
     {
-        using (var p = new GraphicsPath())
+        return Math.Cos(t);
+    }
+    static double Blend(double a, double b, double f)
+    {
+        return a + (b - a) * f;
+    }
+    int coat, fur, stripe, iris, border, seam;
+    Basis body, face;
+    V hips, shoulder, head, pivot;
+    double blink;
+    Motion motion;
+    public V Contact
+    {
+        get; private set;
+    }
+
+    int Pigment(V point, int id)
+    {
+        if (id == Head)
+            return Mask(face.Local(point - head));
+        if (coat == 0 || coat == 2)
+            return fur;
+        if (id == Ear)
+            return coat == 3 ? (V.Dot(point - head, face.right) < 0 ? stripe : RGB(0xee8738)) : fur;
+        if (id >= FirstTailSegment)
         {
-            if (coords.Length == 8)
-                p.AddBezier(coords[0], coords[1], coords[2], coords[3], coords[4], coords[5], coords[6], coords[7]);
-            else
-            for (int i = 2; i < coords.Length; i += 2)
-                p.AddLine(coords[i - 2], coords[i - 1], coords[i], coords[i + 1]);
-            Outline(p, c, w);
-        }
-    }
-    void Outline(GraphicsPath p, Color c, float w)
-    {
-        using (var pen = new Pen(c, w))
-        {
-            pen.StartCap = pen.EndCap = LineCap.Round;
-            pen.LineJoin = LineJoin.Round;
-            g.DrawPath(pen, p);
-        }
-    }
-    void Fill(GraphicsPath p, Color c)
-    {
-        using (var b = new SolidBrush(c))
-            g.FillPath(b, p);
-    }
-    static float Sin(double d)
-    {
-        return (float)Math.Sin(d);
-    }
-    public static float PawAmount(double age, bool down)
-    {
-        // At pi, floating-point sine is still positive. Stop the animation explicitly.
-        if (age < 0 || age >= .29)
-            return down ? .7f : 0f;
-        return Math.Max(down ? .7f : 0f, Sin(Math.PI * age / .29));
-    }
-    public static float Blink(double t)
-    {
-        double d = t % 3.2;
-        return (float)Math.Max(0, 1 - Math.Abs(d - 1.66) / .115);
-    }
-    void Head(bool pointer, float blink, float gaze, float outline, bool asleep)
-    {
-        using (var h = new GraphicsPath())
-        {
-            if (pointer)
-            {
-                h.AddBezier(3, 3, 4, 2, 17, 11, 23, 17);
-                h.AddBezier(23, 17, 27, 16, 31, 16, 34, 17);
-                h.AddBezier(34, 17, 38, 13, 46, 5, 48, 7);
-                h.AddBezier(48, 7, 50, 9, 49, 23, 50, 27);
-            }
-            else
-            {
-                h.AddBezier(3, 7, 5, 3, 15, 12, 20, 16);
-                h.AddBezier(20, 16, 24, 15, 30, 15, 34, 16);
-                h.AddBezier(34, 16, 38, 12, 47, 3, 49, 7);
-                h.AddBezier(49, 7, 51, 11, 49, 22, 51, 27);
-            }
-            h.AddBezier(pointer ? 50 : 51, 27, 59, 48, 43, 55, 27, 55);
-            h.AddBezier(27, 55, 12, 55, 2, 49, 2.5f, 36);
-            h.AddBezier(2.5f, 36, 3, 25, .6f, 12, 3, pointer ? 3 : 7);
-            h.CloseFigure();
-            Outline(h, border, outline);
-            Fill(h, fur);
-            var mask = g.Save();
-            g.SetClip(h);
-            if (coat == 2)
-            {
-                using (var heart = new GraphicsPath())
-                {
-                    heart.AddBezier(26, 19, 22, 13.8f, 15, 18, 21, 23);
-                    heart.AddLine(21, 23, 26, 27);
-                    heart.AddLine(26, 27, 31, 23);
-                    heart.AddBezier(31, 23, 37, 18, 30, 13.8f, 26, 19);
-                    heart.CloseFigure();
-                    Fill(heart, C(0x868A94));
-                }
-            }
+            int segment = id - FirstTailSegment;
             if (coat == 3)
+                return segment < 8 ? fur : segment < 17 ? RGB(0xee8738) : stripe;
+            return segment > 20 || (segment + 2) % 5 < 2 ? stripe : fur;
+        }
+        V p = body.Local(point - hips);
+        if (id == Foot)
+            return coat == 4 ? RGB(0xf3f5f6) : coat == 5 ? RGB(0xf4d293) : fur;
+        if (id == Leg)
+        {
+            if (coat == 3)
+                return p.x > 0 && p.y > 0 ? RGB(0xed8b35) : fur;
+            return p.y < -4 && Math.Abs(p.y + 12) % 7 < 2 ? stripe : fur;
+        }
+        V spine = body.Local(shoulder - hips);
+        double length = Math.Max(1, Math.Sqrt(V.Dot(spine, spine)));
+        double u = V.Dot(p, spine) / length;
+        double v = (p.y * spine.z - p.z * spine.y) / length;
+        if (coat == 3)
+        {
+            if (u < 8 + 3 * S(.2 * v) && v > -.38 * p.x - 3)
+                return stripe;
+            if (u > length * .48 + 2 * C(v * .32) && v > .26 * p.x - 3 && u < length + 8)
+                return RGB(0xef8832);
+            if ((u - 6) * (u - 6) + (v + 9) * (v + 9) < 34 && p.x < 0)
+                return RGB(0xec8434);
+            return fur;
+        }
+        if (coat == 4 && Math.Abs(p.x) > 9 && u < 11)
+        {
+            double r = (u - 1) * (u - 1) + (v - 1) * (v - 1);
+            if (r < 18 || (r > 55 && r < 127))
+                return stripe;
+            if (r < 166)
+                return fur;
+        }
+        if (v < -6 || u > length + 4)
+            return fur;
+        double spacing = coat == 4 ? 10 : 7.5;
+        double s = (u + 2.5 * S(v * .15) + 1.6) / spacing;
+        return Math.Abs(s - Math.Round(s)) < Math.Min(.23, (v + 6) * .013) ? stripe : fur;
+    }
+    int Mask(V p)
+    {
+        double ax = Math.Abs(p.x), y = p.y, z = p.z;
+        if (coat == 3)
+        {
+            double divide = 3 * S(z * .15) + y * .12;
+            if (p.x < divide - 2 && y > 5 + .01 * z * z - .3 * ax)
+                return Eyes(p, stripe);
+            if (p.x > divide + 1 && y > 4 + .012 * z * z - .26 * ax)
+                return Eyes(p, RGB(0xee8a37));
+        }
+        if (coat == 2 && z > 0 && y > 0)
+        {
+            double u = ax / 9.1, down = z * .72 - y * .70;
+            if (u < 1 && down > -1.7 - 5.8 * Math.Sqrt(4 * u * (1 - u)) && down < 9 - 10.7 * u * Math.Sqrt(u))
+                return stripe;
+        }
+        int tone = fur;
+        if ((coat == 1 || coat >= 4) && z > 5)
+        {
+            if (y > 5 && (ax < (y - 5) * .17 || Math.Abs(ax - 4.7 - .22 * y) < (y - 6) * .15))
+                tone = stripe;
+            if (ax > 15 && Math.Abs(Math.Abs(y + .25 * (ax - 15) + 3.5) - 2.2) < 1.2)
+                tone = stripe;
+            if (coat >= 4 && y < -3 && ax * ax / 91 + (y + 9) * (y + 9) / 22 < 1)
+                tone = coat == 4 ? RGB(0xf0f3f4) : RGB(0xf9dbab);
+        }
+        return Eyes(p, tone);
+    }
+    int Eyes(V p, int tone)
+    {
+        if (p.z < 6)
+            return tone;
+        double u = Math.Abs(p.x) - 8.85, v = p.y + 1.25;
+        if (Math.Abs(u) < 5.6 && Math.Abs(v) < 6)
+        {
+            if (motion.dazed > .05)
             {
-                Dot(stripe, 7, 16, 14, 18);
-                Dot(stripe, 13, 25, 11, 12);
-                Dot(C(0xF18D32), 42, 16, 13, 16);
-                Dot(C(0xF18D32), 44, 27, 9, 12);
+                double a = Math.Atan2(v, u), r = Math.Sqrt(u * u + v * v);
+                if (r < 5.5 && Math.Cos(3.1 * r - a) > .04)
+                    return coat == 0 ? iris : RGB(0x261821);
             }
-            g.Restore(mask);
-        }
-        if (ginger)
-        {
-            Stroke(stripe, 3, 21, 19, 22, 22);
-            Stroke(stripe, 3.7f, 27, 18, 27, 24);
-            Stroke(stripe, 3, 33, 19, 32, 22);
-            Stroke(stripe, 2.7f, 5, 39, 10, 40);
-            Stroke(stripe, 2.7f, 49, 39, 44, 40);
-            Dot(C(coat == 4 ? 0xEAF0F3 : 0xFFDBAD), 26, 44, 10, 6);
-        }
-        Stroke(ginger ? C(0xF26556) : C(0xBE7489), 2.4f, 8, 20, 7.5f, pointer ? 12 : 14, 13, 19);
-        Stroke(ginger ? C(0xF26556) : C(0xBE7489), 2.4f, 40, 19, 45, 14, 44, 20);
-        for (int i = 0; i < 2; i++)
-        {
-            float x = (i == 0 ? 16.5f : 36) + gaze * 2.5f;
-            if (blink > .8f || asleep)
+            else if (blink > .82)
             {
-                float y = asleep ? 38 : 31;
-                Stroke(eye, 2.6f, x - 5, 34, x - 2, y, x + 2, y, x + 5, 34);
+                double line = (motion.nap > .45 ? -1 : 1) * (1.8 - .15 * u * u);
+                if (Math.Abs(v - line) < 1.05 && Math.Abs(u) < 4.65)
+                    return coat == 0 ? iris : RGB(0x341b17);
             }
             else
             {
-                float k = 1 - blink;
-                Dot(eye, x, 34, 6.35f, 7 * k);
-                if (coat != 1)
-                    Dot(ink, x + gaze * 1.15f, 34, 3.4f, 5 * k);
-                Dot(white, x - 1.1f + gaze, 34 - 2.4f * k, 1.45f, 1.45f * k);
+                double f = v / (1 - blink), r = u * u * 1.09 + f * f * .91;
+                if (r < 22.8)
+                    return r > 10.8 ? iris : RGB(coat == 0 ? 0x08080a : 0x231617);
             }
         }
-        float m = 26 + gaze * 3;
-        if (speak > .08f)
+        if (motion.voice > .08 && p.y < -4)
         {
-            Dot(C(0x70283D), m, 46, 4, 5 * speak);
-            Dot(C(0xF36A81), m, 46 + 2 * speak, 2.6f, 2 * speak);
-            Stroke(nose, 2.1f, m - 1.5f, 41, m, 42.2f, m + 1.5f, 41);
-            return;
+            double t = (p.y + 9) / motion.voice;
+            if (p.x * p.x + t * t < 22)
+                return t < -1 ? RGB(0xf88688) : RGB(0x881c2c);
         }
-        Stroke(nose, 2.1f, m - 1.5f, 41, m, 42.2f, m + 1.5f, 41);
-        Stroke(coat != 0 ? C(0x6D4041) : C(0xE4D6C8), 1.5f, m - 4, 44, m - 2, 46, m, 44, m, 43);
-        Stroke(coat != 0 ? C(0x6D4041) : C(0xE4D6C8), 1.5f, m, 43, m, 44, m + 2, 46, m + 4, 44);
+        return tone;
     }
-    public void Body(double t, float phase, float run, float nap, float left, float right, float roll, float love, float sit, float voice, float stretch, bool loading, bool dizzy)
+    void Limb(V start, V joint, V end, float a, float b, int id)
     {
-        speak = voice;
-        float swing = Sin(phase) * run, lift = Math.Abs(swing) * 7, breath = Sin(t * 3.6);
-        float y = 82 - 3 * sit - lift + nap * 8 + breath * 1.3f, wag = Sin(t * 4) * 11;
-        float headY = 53 - 12 * sit - lift + 6 * stretch + nap * 34 + run * 10 + breath * 1.6f;
-        float headX = 44 - run * 10 + nap * 3 + 9 * sit - 6 * stretch;
-        Dot(Color.FromArgb(37, 30, 16, 10), 67, 106, 42 - run * 6, 5);
-        var saved = g.Save();
-        if (roll > 0)
+        for (int i = 0; i <= 10; i++)
         {
-            g.TranslateTransform(67, 70 - 10 * Sin(roll * Math.PI));
-            g.RotateTransform(360 * roll);
-            g.TranslateTransform(-67, -70);
-        }
-        for (int pass = 0; pass < 2; pass++)
-        {
-            bool edge = pass == 0;
-            Color f = edge ? border : fur, d = edge ? border : deep;
-            float w = edge ? 6 : 0;
-            float endY = 65 + wag * (1 - sit) - 15 * run + 25 * nap + 32 * sit;
-            Stroke(f, 10 + w, 81, y + 3, 104, 115 - lift, 135, 87 + wag, 120, endY);
-            if (!edge)
-                Dot(coat == 2 ? fur : coat >= 3 ? stripe : ginger ? C(0xFFF0C3) : C(0xFFCA48), 120, endY, 5, 5);
-            if (!edge && coat >= 3)
-                Stroke(stripe, 10, 120, endY, 122, endY + 5);
-            Stroke(d, 13 + w, 78, y, 83 - 17 * swing, 100 - lift);
-            Stroke(d, 13 + w, 53, y, 58 + 17 * swing, 99 - lift);
-            Dot(f, 73, y, 26 + run * 7 + w / 2, 22 - nap * 6 + w / 2);
-            Stroke(f, 36 + w, 51, y - 12 + nap * 12 - 14 * sit, 75, y + 1);
-            Dot(f, 87, y + 6, 15 + w / 2, 16 - nap * 4 + w / 2);
-            // A marking belongs to the torso. Limit its paint to the visible
-            // body shapes, then draw the near legs and face over it.
-            var bodyMask = g.Save();
-            if (!edge && (coat == 3 || ginger))
-            {
-                using (var body = new GraphicsPath(FillMode.Winding))
-                {
-                    float rx = 26 + run * 7, ry = 22 - nap * 6;
-                    body.AddEllipse(73 - rx, y - ry, 2 * rx, 2 * ry);
-                    body.AddEllipse(72, y + 6 - (16 - nap * 4), 30, 32 - nap * 8);
-                    g.SetClip(body, CombineMode.Intersect);
-                }
-            }
-            if (!edge && coat == 3)
-            {
-                Dot(stripe, 86, y + 2, 13, 14);
-                Dot(C(0xED8A3D), 68, y - 7, 12, 10);
-                Dot(C(0xED8A3D), 77, y - 10, 8, 7);
-                Dot(stripe, 93, y + 8, 7, 8);
-            }
-            if (!edge && ginger)
-            {
-                for (int k = 0; k < 3; k++)
-                    Stroke(stripe, coat == 4 ? 5 : 3, 69 + k * 8, y - 17 + nap * 6 + k, 67 + k * 8, y - 10 + nap * 6 + k);
-                if (coat == 4)
-                {
-                    Stroke(stripe, 4, 79, y + 9, 68, y - 8, 94, y - 11, 91, y + 4);
-                    Dot(stripe, 83, y + 3, 4, 4);
-                }
-                if (coat == 5)
-                    for (int k = 0; k < 3; k++)
-                        Stroke(stripe, 2.8f, 75 + k * 7, y - 5, 71 + k * 7, y + 5);
-            }
-            g.Restore(bodyMask);
-            Stroke(f, 14 + w, 86, y + 5, 91 + 16 * swing, 99 - 10 * Math.Max(0, -swing));
-            if (!edge && nap < .2f)
-                Stroke(C(0xEF5546), 5, 39 - run * 4, 71 - lift + run * 5, 49, 78 - lift, 63, 73 - lift, 67, 66 - lift + run * 3);
-            if (!edge && nap < .2f)
-                Dot(C(0xFFCA48), 55, 75 - lift, 4, 4);
-            Stroke(f, 14 + w, 43, y - 3, 40 - 17 * swing - 17 * stretch, 99 - 10 * Math.Max(0, swing));
-        }
-        var face = g.Save();
-        g.TranslateTransform(headX, headY);
-        g.RotateTransform(-6 + nap * 15 - 6 * run + breath * 2);
-        g.ScaleTransform(1.1f, 1.1f - .22f * nap);
-        g.TranslateTransform(-27, -31);
-        Head(false, Math.Max(nap, Blink(t)), -.58f, 4, nap > .7f);
-        g.Restore(face);
-        if (left > 0)
-            Paw(left, 42, 12);
-        if (right > 0)
-            Paw(right, 62, 31);
-        g.Restore(saved);
-        if (loading || dizzy)
-        {
-            float cx = headX + 25, cy = Math.Max(10, headY - 32);
-            for (int j = 0; j < 8; j++)
-            {
-                double a = t * 7 + j * Math.PI / 4;
-                Dot(Color.FromArgb(55 + 28 * j, dizzy ? C(0xEF9841) : C(0x2689C7)),
-                   cx + Sin(a) * 9, cy + Sin(a + 1.57) * 9, 2.9f, 2.9f);
-            }
-        }
-        if (nap > .7f && !dizzy)
-        {
-            var zState = g.Save();
-            using (var mat = g.Transform)
-            if (mat.Elements[0] < 0)
-            {
-                g.TranslateTransform(85, 0);
-                g.ScaleTransform(-1, 1);
-            }
-            for (int i = 0; i < 2; i++)
-            {
-                float xx = 33 + i * 12, yy = 48 - i * 14 + breath * 3;
-                Stroke(white, 6, xx, yy, xx + 8, yy, xx + 1, yy + 8);
-                Stroke(white, 6, xx + 1, yy + 8, xx + 9, yy + 8);
-                Stroke(C(0x77738C), 2.8f, xx, yy, xx + 8, yy, xx + 1, yy + 8);
-                Stroke(C(0x77738C), 2.8f, xx + 1, yy + 8, xx + 9, yy + 8);
-            }
-            g.Restore(zState);
-        }
-        if (love > 0)
-        {
-            var heart = g.Save();
-            g.TranslateTransform(87, 14 + love * 17);
-            using (var p = new GraphicsPath())
-            {
-                p.AddBezier(0, 8, -19, -3, -6, -13, 0, -5);
-                p.AddBezier(0, -5, 6, -13, 19, -3, 0, 8);
-                Outline(p, white, 4);
-                Fill(p, C(0xF14B61));
-            }
-            g.Restore(heart);
+            double f = i * .1;
+            Ball(V.Curve(start, joint, end, f), (float)Blend(a, b, f), id);
         }
     }
-    void Paw(float a, float x, float dest)
+    void PoseLeg(int sign, bool front, Motion m)
     {
-        float tx = x + (dest - x) * a, ty = 99 - 14 * Sin(a * 3.14);
-        Stroke(border, 19, x, 89, tx, ty);
-        Stroke(deep, 14, x, 89, tx, ty);
-        Dot(fur, tx, ty, 8, 8);
-        Dot(C(0xFF9B9F), tx, ty + 1, 3.8f, 3);
-        for (int j = -1; j <= 1; j++)
-            Dot(C(0xFF9B9F), tx + j * 4, ty - 4 + Math.Abs(j), 1.35f, 1.35f);
+        double cycle = m.phase + (sign < 0 ? Math.PI : 0) + (front ? 0 : Math.PI * .88);
+        double stride = 16 * m.speed * (.83 + .17 * m.speed);
+        double rise = Math.Max(0, C(cycle)) * 9 * m.speed;
+        double length = (front ? 16 : -15) + stride * S(cycle);
+        double spread = front ? 8.3 : 9.4;
+        double crouch = m.sit;
+        spread -= crouch * (front ? .25 : .4);
+        if (!front)
+            length = Blend(length, -1, crouch);
+        else
+            length = Blend(length, 10, crouch);
+        length = Blend(length, front ? 20 : -2, m.nap);
+        double lift = 4.7 + rise - (front ? 0 : 1.5 * crouch);
+        bool active = front && (m.paw == 3 || (sign < 0 ? m.paw == 1 : m.paw == 2));
+        double extension = active ? m.reach : 0;
+        length += extension * (m.yarn ? 16 : 22);
+        lift += extension * (m.yarn ? 7 : 1) + 5 * extension * (1 - extension);
+        if (m.yarn && active)
+            spread = 10;
+        V end = pivot + body.At(sign * spread, lift, length);
+        V baseJoint = (front ? shoulder : hips) + body.At(sign * 8, -1, 0);
+        if (!front && crouch > .01)
+            Oval(baseJoint + body.At(0, 0, 3), body, 8 + 2 * crouch, 9 + 4 * crouch, 9 + 3 * crouch, Leg);
+        V mid = V.Mix(baseJoint, end, .48) + body.At(0, -3, front ? -6 : 6);
+        Limb(baseJoint, mid, end, front ? 7.8f : 8.5f, 5.1f, Leg);
+        Oval(end, body, 5.25, 4.9, 6.4, Foot);
+        if (active)
+            Contact = end;
+    }
+    void TailCurve(Motion m)
+    {
+        double flat = Math.Max(m.sit, m.nap);
+        double wag = S(m.time * 2.7 - .7) * .7 + S(m.time * 1.3) * .3;
+        double side = 12 * wag + 9;
+        double curl = -Math.Tanh(S(m.yaw) * 5 - 1.25);
+        V root = hips + body.At(0, 1, -7);
+        V a = root + body.At(2, Blend(0, -10, flat), -11);
+        V b = pivot + body.At(Blend(side, 28 * curl, flat), Blend(53 - 32 * m.speed, 2, flat), Blend(-43 - 9 * m.speed, -17, flat));
+        V tip = pivot + body.At(Blend(side + 7 * S(m.time * 3.8), (46 + 4 * wag) * curl, flat),
+            Blend(66 - 49 * m.speed + 5 * wag, 3 + wag, flat), Blend(-34 - 32 * m.speed, -20 + 4 * wag, flat));
+        for (int i = 0; i <= 24; i++)
+        {
+            double k = i / 24.0;
+            V p = V.Mix(V.Curve(root, a, b, k), V.Curve(a, b, tip, k), k);
+            Ball(p, (float)(4.6 - 2.22 * k), FirstTailSegment + i);
+        }
+    }
+    void Build(Motion m)
+    {
+        motion = m;
+        double speed = m.speed, slump = m.nap, sit = m.sit * (1 - slump);
+        double breath = S(m.time * 3.1) * .83;
+        double lift = speed * (1 - C(2 * m.phase)) * 1.65;
+        double yaw = m.yaw + m.turn;
+        double tilt = m.tumble;
+        body = new Basis(yaw, 0, tilt);
+        pivot = new Basis(0, 0, 0).At(0, 26 * (1 - C(tilt)), 0);
+        double lounge = Math.Max(slump, m.reach * .58);
+        hips = pivot + body.At(0, Blend(24 + lift - 11 * sit, 13, slump), -13);
+        shoulder = pivot + body.At(0, Blend(26 + lift + breath + 6 * sit, 11 + breath, lounge), 12 - 9 * sit);
+        double pitch = Blend(.17 + .07 * S(m.phase) * speed + .27 * m.voice, .18, slump);
+        double roll = .035 * S(m.time * 2.4) + .08 * speed * S(m.phase) - .17 * slump;
+        face = new Basis(m.look + m.turn, pitch, tilt + roll);
+        head = pivot + body.At(0, Blend(47 + lift + breath - 8 * speed + 5 * sit + 4 * m.voice, 18 + breath, lounge),
+            21 - 9 * sit + speed * 6 + 3 * m.reach);
+        double k = Math.Abs(m.time % 3.8 - 2.3);
+        blink = Math.Max(slump, Math.Max(0, 1 - k / .125));
+        blink = Math.Max(blink, Math.Max(m.voice, m.joy));
+        TailCurve(m);
+        Limb(hips, V.Mix(hips, shoulder, .5) + body.At(0, 4, 0), shoulder, (float)(15.8 + 3 * sit), (float)(15 + 2 * sit), Body);
+        Limb(shoulder, V.Mix(shoulder, head, .5), head, 14, 11, Body);
+        Contact = pivot + body.At(0, 5, 15);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            PoseLeg(s, false, m);
+            PoseLeg(s, true, m);
+        }
+        Oval(head, face, 21.3, 19, 18.3, Head);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            double flick = Math.Pow(Math.Max(0, C(3 * m.time + s * 1.7)), 18);
+            V root = head + face.At(s * 9.7, 10, 0);
+            V tip = head + face.At(s * (11.8 + 1.5 * flick + 3 * slump), 30 - 3 * flick - 6 * slump, -1);
+            for (int j = 0; j <= 15; j++)
+            {
+                double f = j / 15.0;
+                Oval(V.Mix(root, tip, f), face, 10.9 - 8.2 * f * (.38 + .62 * f), 8 - 5.3 * f, 8 - 5.9 * f, Ear);
+            }
+        }
+    }
+    public void Draw(Graphics g, int id, Motion m)
+    {
+        coat = id;
+        fur = RGB(coats[id]);
+        stripe = RGB(marks[id]);
+        iris = RGB(eyes[id]);
+        seam = RGB(inner[id]);
+        border = RGB(id == 2 ? 0x84828e : id == 3 ? 0x8c6b5c : 0xfaf9f5);
+        Clear();
+        Build(m);
+        Shadow(g, m);
+        Paint(g);
+        Accents(g, m);
     }
 }
