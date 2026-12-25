@@ -10,15 +10,16 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 // PawCursor Studio — modern frameless control panel with a live 60fps 3D kitten stage.
-// Drawn purely with C# GDI+ (double-buffered, DPI-aware, automatic Light/Dark theme).
+// All fonts use GraphicsUnit.Pixel inside the DPI-scaled world transform so layout
+// stays crisp and identical across 100%, 125%, 150%, 175% and 200% Windows DPI.
 sealed class StudioWindow : Form
 {
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
 
-    const float LogicalW = 668f, LogicalH = 446f;
-    const float TitleH = 48f, LeftW = 260f;
+    const float LogicalW = 732f, LogicalH = 486f;
+    const float TitleH = 54f, LeftW = 280f;
 
     public sealed class State
     {
@@ -150,7 +151,6 @@ sealed class StudioWindow : Form
 
         int x = workArea.Left + (workArea.Width - w) / 2;
         int y = workArea.Top + (workArea.Height - h) / 2;
-        // Position gently near the cursor on large monitors while staying fully inside workArea.
         int cx = cursorScreen.X - w / 2, cy = cursorScreen.Y - h / 2;
         int pad = (int)Math.Round(16 * dpi);
         x = Math.Max(workArea.Left + pad, Math.Min(workArea.Right - w - pad, (x + cx * 2) / 3));
@@ -372,163 +372,161 @@ sealed class StudioWindow : Form
 
         using (var bgB = new SolidBrush(bg)) g.FillRectangle(bgB, 0, 0, LogicalW, LogicalH);
 
-        // 1. Top Title Bar
-        using (var tb = new SolidBrush(titleBg)) g.FillRectangle(tb, 0, 0, LogicalW, TitleH);
-        using (var sep = new Pen(border, 1f)) g.DrawLine(sep, 0, TitleH, LogicalW, TitleH);
-
-        DrawPawIcon(g, 24, TitleH * .5f + 1, accent, 1.05f);
-        using (var titleFont = new Font("Microsoft YaHei UI", 10.5f, FontStyle.Bold, GraphicsUnit.Point))
-        using (var badgeFont = new Font("Segoe UI", 8.0f, FontStyle.Bold, GraphicsUnit.Point))
-        using (var btnFont = new Font("Microsoft YaHei UI", 8.6f, FontStyle.Bold, GraphicsUnit.Point))
+        // IMPORTANT: Every font uses GraphicsUnit.Pixel so it scales strictly once
+        // via g.ScaleTransform(dpi, dpi), preventing GDI+ double-scaling on 125-200% DPI!
+        using (var titleFont = new Font("Microsoft YaHei UI", 15f, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var badgeFont = new Font("Segoe UI", 11f, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var btnFont = new Font("Microsoft YaHei UI", 12.5f, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var secFont = new Font("Microsoft YaHei UI", 12f, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var nameFont = new Font("Microsoft YaHei UI", 15f, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var subFont = new Font("Microsoft YaHei UI", 12f, FontStyle.Regular, GraphicsUnit.Pixel))
+        using (var chipFont = new Font("Microsoft YaHei UI", 12f, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var tabFont = new Font("Microsoft YaHei UI", 13f, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var itemFont = new Font("Microsoft YaHei UI", 13f, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var noteFont = new Font("Microsoft YaHei UI", 11.5f, FontStyle.Regular, GraphicsUnit.Pixel))
         using (var inkB = new SolidBrush(ink))
         using (var mutedB = new SolidBrush(muted))
-        using (var fmtL = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center })
-        using (var fmtC = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+        using (var fmtL = new StringFormat(StringFormatFlags.NoWrap) { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
+        using (var fmtC = new StringFormat(StringFormatFlags.NoWrap) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
+        using (var fmtR = new StringFormat(StringFormatFlags.NoWrap) { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center })
         {
-            g.DrawString(loc.StudioTitle, titleFont, inkB, new RectangleF(40, 0, 180, TitleH), fmtL);
+            // 1. Top Title Bar
+            using (var tb = new SolidBrush(titleBg)) g.FillRectangle(tb, 0, 0, LogicalW, TitleH);
+            using (var sep = new Pen(border, 1f)) g.DrawLine(sep, 0, TitleH, LogicalW, TitleH);
 
-            // Alt+P badge
-            var badgeR = new RectangleF(192, 14, 46, 20);
-            FillRound(g, badgeR, 6f, stagePane, border, 1f);
+            DrawPawIcon(g, 26, TitleH * .5f + 1, accent, 1.1f);
+            SizeF titleSz = g.MeasureString(loc.StudioTitle, titleFont);
+            g.DrawString(loc.StudioTitle, titleFont, inkB, new RectangleF(44, 0, titleSz.Width + 12, TitleH), fmtL);
+
+            // Alt+P badge placed dynamically right after measured title width (never overlaps or clips)
+            float badgeX = 44 + titleSz.Width + 12;
+            var badgeR = new RectangleF(badgeX, (TitleH - 22) * .5f, 52, 22);
+            FillRound(g, badgeR, 7f, stagePane, border, 1f);
             g.DrawString("Alt+P", badgeFont, mutedB, badgeR, fmtC);
 
-            // Pause/Resume pill button
-            var pauseR = new RectangleF(LogicalW - 148, 10, 96, 28);
+            // Pause/Resume pill button (auto-sized with generous padding)
+            string pauseTxt = current.Paused ? loc.Resume : loc.Pause;
+            float pauseW = Math.Max(92f, g.MeasureString(pauseTxt, btnFont).Width + 28f);
+            var pauseR = new RectangleF(LogicalW - 56 - pauseW, (TitleH - 30) * .5f, pauseW, 30);
             bool pHov = IsHover("pause", 0);
-            FillRound(g, pauseR, 14f, current.Paused ? accent : pHov ? cardHover : bg, current.Paused || pHov ? accent : border, 1.1f);
+            FillRound(g, pauseR, 15f, current.Paused ? accent : pHov ? cardHover : bg, current.Paused || pHov ? accent : border, 1.15f);
             using (var pb = new SolidBrush(current.Paused ? Color.White : ink))
-                g.DrawString(current.Paused ? loc.Resume : loc.Pause, btnFont, pb, pauseR, fmtC);
+                g.DrawString(pauseTxt, btnFont, pb, pauseR, fmtC);
             if (recordZones) AddZone(pauseR, "pause", 0);
 
             // Hide (X) button
-            var closeR = new RectangleF(LogicalW - 42, 10, 28, 28);
+            var closeR = new RectangleF(LogicalW - 44, (TitleH - 30) * .5f, 30, 30);
             bool cHov = IsHover("hide", 0);
-            FillRound(g, closeR, 8f, cHov ? cardHover : Color.Transparent, cHov ? border : Color.Transparent, 1f);
-            using (var cp = new Pen(cHov ? ink : muted, 1.6f) { StartCap = LineCap.Round })
+            FillRound(g, closeR, 9f, cHov ? cardHover : Color.Transparent, cHov ? border : Color.Transparent, 1f);
+            using (var cp = new Pen(cHov ? ink : muted, 1.7f) { StartCap = LineCap.Round })
             {
-                g.DrawLine(cp, closeR.X + 9, closeR.Y + 9, closeR.Right - 9, closeR.Bottom - 9);
-                g.DrawLine(cp, closeR.Right - 9, closeR.Y + 9, closeR.X + 9, closeR.Bottom - 9);
+                g.DrawLine(cp, closeR.X + 9.5f, closeR.Y + 9.5f, closeR.Right - 9.5f, closeR.Bottom - 9.5f);
+                g.DrawLine(cp, closeR.Right - 9.5f, closeR.Y + 9.5f, closeR.X + 9.5f, closeR.Bottom - 9.5f);
             }
             if (recordZones) AddZone(closeR, "hide", 0);
-        }
 
-        // 2. Left Live Interactive Stage Pane
-        using (var sp = new SolidBrush(stagePane)) g.FillRectangle(sp, 0, TitleH + 1, LeftW, LogicalH - TitleH - 1);
-        using (var sep = new Pen(border, 1f)) g.DrawLine(sep, LeftW, TitleH, LeftW, LogicalH);
+            // 2. Left Live Interactive Stage Pane
+            using (var sp = new SolidBrush(stagePane)) g.FillRectangle(sp, 0, TitleH + 1, LeftW, LogicalH - TitleH - 1);
+            using (var sep = new Pen(border, 1f)) g.DrawLine(sep, LeftW, TitleH, LeftW, LogicalH);
 
-        using (var secFont = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold, GraphicsUnit.Point))
-        using (var nameFont = new Font("Microsoft YaHei UI", 10.5f, FontStyle.Bold, GraphicsUnit.Point))
-        using (var subFont = new Font("Microsoft YaHei UI", 8.2f, FontStyle.Regular, GraphicsUnit.Point))
-        using (var chipFont = new Font("Microsoft YaHei UI", 8.2f, FontStyle.Bold, GraphicsUnit.Point))
-        using (var inkB = new SolidBrush(ink))
-        using (var mutedB = new SolidBrush(muted))
-        using (var fmtC = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-        {
-            g.DrawString(loc.StageTitle, secFont, mutedB, new RectangleF(18, TitleH + 12, LeftW - 36, 18));
+            float lx = 22, lwPane = LeftW - 44;
+            g.DrawString(loc.StageTitle, secFont, mutedB, new RectangleF(lx, TitleH + 16, lwPane, 20), fmtL);
 
             // Live 3D Cat Stage Card
-            var stageR = new RectangleF(18, TitleH + 36, LeftW - 36, 214);
-            FillRound(g, stageR, 16f, card, border, 1.15f);
+            var stageR = new RectangleF(lx, TitleH + 42, lwPane, 224);
+            FillRound(g, stageR, 18f, card, border, 1.15f);
             if (recordZones) AddZone(stageR, "stage", 0);
 
             if (previewCat == null) previewCat = new Cat(2);
             if (stageReset) StepPreview(1.0, .016);
-            using (var clip = RoundedRect(stageR, 16f))
+            using (var clip = RoundedRect(stageR, 18f))
             {
                 var st = g.Save();
                 g.SetClip(clip, CombineMode.Intersect);
                 g.TranslateTransform(stageR.X + stageR.Width * .5f, stageR.Y + stageR.Height * .73f);
-                g.ScaleTransform(1.22f, 1.22f);
+                g.ScaleTransform(1.24f, 1.24f);
                 previewCat.Draw(g, current.Coat, previewKitten.pose, watch.Elapsed.TotalSeconds);
                 g.Restore(st);
             }
 
             // Current Coat Name & Status
-            g.DrawString(loc.Coats[current.Coat], nameFont, inkB, new RectangleF(16, stageR.Bottom + 10, LeftW - 32, 22), fmtC);
+            g.DrawString(loc.Coats[current.Coat], nameFont, inkB, new RectangleF(lx, stageR.Bottom + 14, lwPane, 22), fmtC);
             string statusLine = !string.IsNullOrEmpty(currentActionLabel) ? currentActionLabel : (current.Paused ? loc.PausedNote : loc.RunningNote);
-            g.DrawString(statusLine, subFont, mutedB, new RectangleF(16, stageR.Bottom + 32, LeftW - 32, 18), fmtC);
+            g.DrawString(statusLine, subFont, mutedB, new RectangleF(lx, stageR.Bottom + 38, lwPane, 18), fmtC);
 
-            // 3 Quick Stage Demo Chips (Wash, Knead, 3 Swats)
-            float chipY = stageR.Bottom + 58, chipW = (LeftW - 36 - 12) / 3f;
-            using (var tinyChipFont = new Font("Microsoft YaHei UI", 7.8f, FontStyle.Bold, GraphicsUnit.Point))
+            // 3 Quick Stage Demo Chips (spacious, crisp short labels)
+            float chipY = stageR.Bottom + 66, chipGap = 8f, chipW = (lwPane - chipGap * 2) / 3f;
             for (int i = 0; i < 3; i++)
             {
-                var cr = new RectangleF(18 + i * (chipW + 6), chipY, chipW, 28);
+                var cr = new RectangleF(lx + i * (chipW + chipGap), chipY, chipW, 32);
                 bool hov = IsHover("quick", i);
-                FillRound(g, cr, 9f, hov ? accentSoft : card, hov ? accent : border, 1.1f);
+                FillRound(g, cr, 10f, hov ? accentSoft : card, hov ? accent : border, 1.1f);
                 using (var cb = new SolidBrush(hov ? accent : ink))
-                    g.DrawString(loc.StudioActions[i], tinyChipFont, cb, cr, fmtC);
+                    g.DrawString(loc.QuickChips[i], chipFont, cb, cr, fmtC);
                 if (recordZones) AddZone(cr, "quick", i);
             }
 
-            // Bottom Quit Button
-            var quitR = new RectangleF(18, LogicalH - 44, LeftW - 36, 30);
+            // Bottom Quit Button (power icon dynamically centered next to measured label)
+            var quitR = new RectangleF(lx, LogicalH - 50, lwPane, 34);
             bool qHov = IsHover("quit", 0);
-            FillRound(g, quitR, 10f, qHov ? danger : card, qHov ? danger : border, 1.1f);
+            FillRound(g, quitR, 11f, qHov ? danger : card, qHov ? danger : border, 1.1f);
             Color qInk = qHov ? Color.White : muted;
-            using (var qp = new Pen(qInk, 1.55f) { StartCap = LineCap.Round })
+            SizeF qTextSz = g.MeasureString(loc.Quit, chipFont);
+            float qGroupW = 18 + qTextSz.Width;
+            float qStartX = quitR.X + (quitR.Width - qGroupW) * .5f;
+            using (var qp = new Pen(qInk, 1.6f) { StartCap = LineCap.Round })
             {
-                float qx = quitR.X + 40, qy = quitR.Y + quitR.Height * .5f;
+                float qx = qStartX + 6, qy = quitR.Y + quitR.Height * .5f;
                 g.DrawArc(qp, qx - 5, qy - 5, 10, 10, -55, 290);
-                g.DrawLine(qp, qx, qy - 6.2f, qx, qy - 1);
+                g.DrawLine(qp, qx, qy - 6.4f, qx, qy - 1);
             }
             using (var qb = new SolidBrush(qInk))
-                g.DrawString(loc.Quit, chipFont, qb, new RectangleF(quitR.X + 16, quitR.Y, quitR.Width - 16, quitR.Height), fmtC);
+                g.DrawString(loc.Quit, chipFont, qb, new RectangleF(qStartX + 18, quitR.Y, qTextSz.Width + 4, quitR.Height), fmtL);
             if (recordZones) AddZone(quitR, "quit", 0);
-        }
 
-        // 3. Right Tabbed Control Area
-        float rx = LeftW + 20, rw = LogicalW - LeftW - 40;
-        var tabBarR = new RectangleF(rx, TitleH + 14, rw, 36);
-        FillRound(g, tabBarR, 12f, stagePane, border, 1f);
+            // 3. Right Tabbed Control Area (generous 24px side padding)
+            float rx = LeftW + 24, rw = LogicalW - LeftW - 48;
+            var tabBarR = new RectangleF(rx, TitleH + 18, rw, 40);
+            FillRound(g, tabBarR, 13f, stagePane, border, 1f);
 
-        string[] tabLabels = { loc.TabLook, loc.TabActions, loc.TabSettings };
-        float tabW = (rw - 8) / 3f;
-        using (var tabFont = new Font("Microsoft YaHei UI", 8.8f, FontStyle.Bold, GraphicsUnit.Point))
-        using (var secFont = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold, GraphicsUnit.Point))
-        using (var itemFont = new Font("Microsoft YaHei UI", 8.8f, FontStyle.Bold, GraphicsUnit.Point))
-        using (var noteFont = new Font("Microsoft YaHei UI", 8.0f, FontStyle.Regular, GraphicsUnit.Point))
-        using (var inkB = new SolidBrush(ink))
-        using (var mutedB = new SolidBrush(muted))
-        using (var fmtC = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-        using (var fmtL = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center })
-        {
+            string[] tabLabels = { loc.TabLook, loc.TabActions, loc.TabSettings };
+            float tabW = (rw - 8) / 3f;
             for (int i = 0; i < 3; i++)
             {
-                var tr = new RectangleF(tabBarR.X + 4 + i * tabW, tabBarR.Y + 4, tabW, 28);
+                var tr = new RectangleF(tabBarR.X + 4 + i * tabW, tabBarR.Y + 4, tabW, 32);
                 bool active = activeTab == i, hov = IsHover("tab", i);
-                if (active) FillRound(g, tr, 9f, accent, accent, 0);
-                else if (hov) FillRound(g, tr, 9f, cardHover, Color.Transparent, 0);
+                if (active) FillRound(g, tr, 10f, accent, accent, 0);
+                else if (hov) FillRound(g, tr, 10f, cardHover, Color.Transparent, 0);
                 using (var tb = new SolidBrush(active ? Color.White : hov ? ink : muted))
                     g.DrawString(tabLabels[i], tabFont, tb, tr, fmtC);
                 if (recordZones) AddZone(tr, "tab", i);
             }
 
-            float contentY = tabBarR.Bottom + 16;
+            float contentY = tabBarR.Bottom + 18;
 
             if (activeTab == 0)
             {
-                // Tab 0: 7 Coats 2-col Grid + Size 3-segment selector
-                g.DrawString(loc.CoatSection, secFont, mutedB, new RectangleF(rx, contentY, rw, 18));
-                float cy = contentY + 24, cw = (rw - 10) / 2f, ch = 46f;
+                // Tab 0: 7 Coats + Random 2x4 Grid + Size 3-segment selector
+                g.DrawString(loc.CoatSection, secFont, mutedB, new RectangleF(rx, contentY, rw, 20), fmtL);
+                float cy = contentY + 26, cGap = 12f, rGap = 10f;
+                float cw = (rw - cGap) / 2f, ch = 50f;
                 for (int i = 0; i < 7; i++)
                 {
                     int col = i % 2, row = i / 2;
-                    var cr = new RectangleF(rx + col * (cw + 10), cy + row * (ch + 8), cw, ch);
+                    var cr = new RectangleF(rx + col * (cw + cGap), cy + row * (ch + rGap), cw, ch);
                     bool sel = current.Coat == i, hov = IsHover("coat", i);
-                    FillRound(g, cr, 12f, sel ? accentSoft : hov ? cardHover : card, sel ? accent : hov ? accent : border, sel ? 1.8f : 1.05f);
-                    DrawMiniCat(g, cr.X + 24, cr.Y + ch * .5f, 32, i);
+                    FillRound(g, cr, 13f, sel ? accentSoft : hov ? cardHover : card, sel ? accent : hov ? accent : border, sel ? 1.8f : 1.05f);
+                    DrawMiniCat(g, cr.X + 26, cr.Y + ch * .5f, 34, i);
                     using (var tb = new SolidBrush(sel ? (darkMode ? Color.White : Color.FromArgb(148, 66, 18)) : ink))
-                        g.DrawString(loc.Coats[i], itemFont, tb, new RectangleF(cr.X + 46, cr.Y, cr.Width - 52, ch), fmtL);
+                        g.DrawString(loc.Coats[i], itemFont, tb, new RectangleF(cr.X + 50, cr.Y, cr.Width - 58, ch), fmtL);
                     if (recordZones) AddZone(cr, "coat", i);
                 }
 
                 // 8th symmetric slot: Surprise / Random Coat button
-                var randR = new RectangleF(rx + (cw + 10), cy + 3 * (ch + 8), cw, ch);
+                var randR = new RectangleF(rx + (cw + cGap), cy + 3 * (ch + rGap), cw, ch);
                 bool rHov = IsHover("randomCoat", 0);
-                FillRound(g, randR, 12f, rHov ? accentSoft : stagePane, rHov ? accent : border, rHov ? 1.5f : 1.05f);
-                // Crisp vector 5-dot die icon
-                float dx = randR.X + 24, dy = randR.Y + ch * .5f;
+                FillRound(g, randR, 13f, rHov ? accentSoft : stagePane, rHov ? accent : border, rHov ? 1.5f : 1.05f);
+                float dx = randR.X + 26, dy = randR.Y + ch * .5f;
                 Color dCol = rHov ? accent : muted;
                 using (var dp = new Pen(dCol, 1.6f))
                 using (var dr = RoundedRect(new RectangleF(dx - 8.5f, dy - 8.5f, 17, 17), 4f))
@@ -542,22 +540,22 @@ sealed class StudioWindow : Form
                     g.FillEllipse(db, dx + 2.4f, dy + 2.4f, 2.8f, 2.8f);
                 }
                 using (var tb = new SolidBrush(rHov ? accent : muted))
-                    g.DrawString(loc.RandomCoat, itemFont, tb, new RectangleF(randR.X + 46, randR.Y, randR.Width - 52, ch), fmtL);
+                    g.DrawString(loc.RandomCoat, itemFont, tb, new RectangleF(randR.X + 50, randR.Y, randR.Width - 58, ch), fmtL);
                 if (recordZones) AddZone(randR, "randomCoat", 0);
 
                 // Size Selector at bottom of Tab 0
-                float sy = LogicalH - 76;
-                using (var sep = new Pen(border, 1f)) g.DrawLine(sep, rx, sy - 10, rx + rw, sy - 10);
-                g.DrawString(loc.SizeSection, secFont, mutedB, new RectangleF(rx, sy, rw, 18));
-                var sizeBarR = new RectangleF(rx, sy + 24, rw, 36);
-                FillRound(g, sizeBarR, 11f, stagePane, border, 1f);
+                float sy = LogicalH - 86;
+                using (var sep = new Pen(border, 1f)) g.DrawLine(sep, rx, sy - 12, rx + rw, sy - 12);
+                g.DrawString(loc.SizeSection, secFont, mutedB, new RectangleF(rx, sy, rw, 20), fmtL);
+                var sizeBarR = new RectangleF(rx, sy + 26, rw, 40);
+                FillRound(g, sizeBarR, 12f, stagePane, border, 1f);
                 float sw = (rw - 8) / 3f;
                 for (int i = 0; i < 3; i++)
                 {
-                    var sr = new RectangleF(sizeBarR.X + 4 + i * sw, sizeBarR.Y + 4, sw, 28);
+                    var sr = new RectangleF(sizeBarR.X + 4 + i * sw, sizeBarR.Y + 4, sw, 32);
                     bool sel = current.Size == i, hov = IsHover("size", i);
-                    if (sel) FillRound(g, sr, 8f, accent, accent, 0);
-                    else if (hov) FillRound(g, sr, 8f, cardHover, Color.Transparent, 0);
+                    if (sel) FillRound(g, sr, 9f, accent, accent, 0);
+                    else if (hov) FillRound(g, sr, 9f, cardHover, Color.Transparent, 0);
                     using (var sb = new SolidBrush(sel ? Color.White : ink))
                         g.DrawString(loc.Sizes[i], itemFont, sb, sr, fmtC);
                     if (recordZones) AddZone(sr, "size", i);
@@ -566,88 +564,86 @@ sealed class StudioWindow : Form
             else if (activeTab == 1)
             {
                 // Tab 1: 12 Action Preview Buttons (2 cols x 6 rows)
-                float ay = contentY, aw = (rw - 10) / 2f, ah = 44f;
+                float ay = contentY, cGap = 12f, rGap = 10f;
+                float aw = (rw - cGap) / 2f, ah = 48f;
                 for (int i = 0; i < ActionKeys.Length; i++)
                 {
                     int col = i % 2, row = i / 2;
-                    var ar = new RectangleF(rx + col * (aw + 10), ay + row * (ah + 8), aw, ah);
+                    var ar = new RectangleF(rx + col * (aw + cGap), ay + row * (ah + rGap), aw, ah);
                     bool hov = IsHover("action", i);
-                    FillRound(g, ar, 12f, hov ? accentSoft : card, hov ? accent : border, hov ? 1.5f : 1.05f);
-                    // Play triangle icon on left
+                    FillRound(g, ar, 13f, hov ? accentSoft : card, hov ? accent : border, hov ? 1.5f : 1.05f);
                     Color pCol = hov ? accent : muted;
                     using (var pb = new SolidBrush(pCol))
-                        g.FillPolygon(pb, new[] { new PointF(ar.X + 16, ar.Y + ah * .5f - 5), new PointF(ar.X + 16, ar.Y + ah * .5f + 5), new PointF(ar.X + 25, ar.Y + ah * .5f) });
+                        g.FillPolygon(pb, new[] { new PointF(ar.X + 18, ar.Y + ah * .5f - 5), new PointF(ar.X + 18, ar.Y + ah * .5f + 5), new PointF(ar.X + 27, ar.Y + ah * .5f) });
                     using (var tb = new SolidBrush(hov ? (darkMode ? Color.White : Color.FromArgb(148, 66, 18)) : ink))
-                        g.DrawString(loc.StudioActions[i], itemFont, tb, new RectangleF(ar.X + 34, ar.Y, ar.Width - 40, ah), fmtL);
+                        g.DrawString(loc.StudioActions[i], itemFont, tb, new RectangleF(ar.X + 38, ar.Y, ar.Width - 46, ah), fmtL);
                     if (recordZones) AddZone(ar, "action", i);
                 }
             }
             else
             {
                 // Tab 2: Volume + Yarn Toggle + 5 Languages + Hotkey Hint
-                // Volume card
-                var volCard = new RectangleF(rx, contentY, rw, 84);
-                FillRound(g, volCard, 13f, card, border, 1.05f);
-                g.DrawString(loc.VolumeSection, secFont, mutedB, new RectangleF(volCard.X + 14, volCard.Y + 10, 160, 18));
+                var volCard = new RectangleF(rx, contentY, rw, 92);
+                FillRound(g, volCard, 14f, card, border, 1.05f);
+                g.DrawString(loc.VolumeSection, secFont, mutedB, new RectangleF(volCard.X + 16, volCard.Y + 12, 180, 20), fmtL);
                 string volText = VolLevels[current.VolumeIndex] == 0 ? loc.Mute : VolLevels[current.VolumeIndex] + "%";
-                using (var fmtR = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center })
-                    g.DrawString(volText, itemFont, inkB, new RectangleF(volCard.Right - 94, volCard.Y + 10, 80, 18), fmtR);
+                g.DrawString(volText, itemFont, inkB, new RectangleF(volCard.Right - 96, volCard.Y + 12, 80, 20), fmtR);
 
-                float vw = (rw - 28 - 24) / 5f;
+                float vw = (rw - 32 - 32) / 5f;
                 for (int i = 0; i < 5; i++)
                 {
-                    var vr = new RectangleF(volCard.X + 14 + i * (vw + 6), volCard.Y + 38, vw, 32);
+                    var vr = new RectangleF(volCard.X + 16 + i * (vw + 8), volCard.Y + 42, vw, 34);
                     bool sel = current.VolumeIndex == i, hov = IsHover("vol", i);
-                    FillRound(g, vr, 9f, sel ? accent : hov ? cardHover : stagePane, sel ? accent : border, 1f);
+                    FillRound(g, vr, 10f, sel ? accent : hov ? cardHover : stagePane, sel ? accent : border, 1f);
                     string lbl = i == 0 ? loc.Mute : VolLevels[i] + "%";
                     using (var vb = new SolidBrush(sel ? Color.White : ink))
-                        g.DrawString(lbl, noteFont, vb, vr, fmtC);
+                        g.DrawString(lbl, chipFont, vb, vr, fmtC);
                     if (recordZones) AddZone(vr, "vol", i);
                 }
 
                 // Yarn toggle card
-                var yarnCard = new RectangleF(rx, volCard.Bottom + 12, rw, 52);
+                var yarnCard = new RectangleF(rx, volCard.Bottom + 14, rw, 56);
                 bool yHov = IsHover("yarn", 0);
-                FillRound(g, yarnCard, 13f, yHov ? cardHover : card, yHov ? accent : border, 1.05f);
-                using (var yp = new Pen(Color.FromArgb(236, 92, 138), 1.8f) { StartCap = LineCap.Round })
+                FillRound(g, yarnCard, 14f, yHov ? cardHover : card, yHov ? accent : border, 1.05f);
+                using (var yp = new Pen(Color.FromArgb(236, 92, 138), 1.9f) { StartCap = LineCap.Round })
                 {
-                    float yx = yarnCard.X + 24, yy = yarnCard.Y + 26;
-                    g.DrawEllipse(yp, yx - 7, yy - 7, 14, 14);
-                    g.DrawArc(yp, yx - 5.5f, yy - 4, 11, 7, 15, 150);
-                    g.DrawBezier(yp, yx + 5, yy + 5, yx + 9, yy + 8, yx + 10, yy + 2, yx + 13, yy + 5);
+                    float yx = yarnCard.X + 26, yy = yarnCard.Y + 28;
+                    g.DrawEllipse(yp, yx - 7.5f, yy - 7.5f, 15, 15);
+                    g.DrawArc(yp, yx - 6, yy - 4.5f, 12, 7.5f, 15, 150);
+                    g.DrawBezier(yp, yx + 5, yy + 5, yx + 9, yy + 8, yx + 10, yy + 2, yx + 13.5f, yy + 5);
                 }
-                g.DrawString(loc.YarnLabel, itemFont, inkB, new RectangleF(yarnCard.X + 46, yarnCard.Y, rw - 110, yarnCard.Height), fmtL);
-                var togR = new RectangleF(yarnCard.Right - 56, yarnCard.Y + 14, 42, 24);
-                FillRound(g, togR, 12f, current.Yarn ? accent : border, Color.Transparent, 0);
-                float knobX = current.Yarn ? togR.Right - 21 : togR.X + 3;
+                g.DrawString(loc.YarnLabel, itemFont, inkB, new RectangleF(yarnCard.X + 50, yarnCard.Y, rw - 118, yarnCard.Height), fmtL);
+                var togR = new RectangleF(yarnCard.Right - 60, yarnCard.Y + 15, 44, 26);
+                FillRound(g, togR, 13f, current.Yarn ? accent : border, Color.Transparent, 0);
+                float knobX = current.Yarn ? togR.Right - 22 : togR.X + 3;
                 using (var kb = new SolidBrush(Color.White))
-                    g.FillEllipse(kb, knobX, togR.Y + 3, 18, 18);
+                    g.FillEllipse(kb, knobX, togR.Y + 3, 20, 20);
                 if (recordZones) AddZone(yarnCard, "yarn", 0);
 
                 // Language card
-                var langCard = new RectangleF(rx, yarnCard.Bottom + 12, rw, 98);
-                FillRound(g, langCard, 13f, card, border, 1.05f);
-                g.DrawString(loc.LanguageSection, secFont, mutedB, new RectangleF(langCard.X + 14, langCard.Y + 10, 200, 18));
-                float lw = (rw - 28 - 12) / 3f;
+                var langCard = new RectangleF(rx, yarnCard.Bottom + 14, rw, 108);
+                FillRound(g, langCard, 14f, card, border, 1.05f);
+                g.DrawString(loc.LanguageSection, secFont, mutedB, new RectangleF(langCard.X + 16, langCard.Y + 12, 220, 20), fmtL);
+                float lw = (rw - 32 - 16) / 3f;
                 for (int i = 0; i < Locale.Count; i++)
                 {
                     int col = i % 3, row = i / 3;
-                    var lr = new RectangleF(langCard.X + 14 + col * (lw + 6), langCard.Y + 34 + row * 30, lw, 25);
+                    var lr = new RectangleF(langCard.X + 16 + col * (lw + 8), langCard.Y + 38 + row * 34, lw, 28);
                     bool sel = current.Lang == i, hov = IsHover("lang", i);
-                    FillRound(g, lr, 8f, sel ? accent : hov ? cardHover : stagePane, sel ? accent : border, 1f);
+                    FillRound(g, lr, 9f, sel ? accent : hov ? cardHover : stagePane, sel ? accent : border, 1f);
                     using (var lb = new SolidBrush(sel ? Color.White : ink))
-                        g.DrawString(Locale.NativeNames[i], noteFont, lb, lr, fmtC);
+                        g.DrawString(Locale.NativeNames[i], chipFont, lb, lr, fmtC);
                     if (recordZones) AddZone(lr, "lang", i);
                 }
 
-                // Hotkey tip note
-                var tipR = new RectangleF(rx, langCard.Bottom + 12, rw, 44);
-                FillRound(g, tipR, 11f, stagePane, border, 1f);
-                g.DrawString(loc.HotkeyHint, noteFont, mutedB, new RectangleF(tipR.X + 12, tipR.Y + 6, tipR.Width - 24, tipR.Height - 10));
+                // Hotkey tip note (wrapping enabled cleanly)
+                var tipR = new RectangleF(rx, langCard.Bottom + 14, rw, 48);
+                FillRound(g, tipR, 12f, stagePane, border, 1f);
+                using (var fmtWrap = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center })
+                    g.DrawString(loc.HotkeyHint, noteFont, mutedB, new RectangleF(tipR.X + 14, tipR.Y + 4, tipR.Width - 28, tipR.Height - 8), fmtWrap);
             }
         }
 
-        // Subtle outer hairline border for Win10 / fallback crispness
         using (var outP = new Pen(border, 1f))
             g.DrawRectangle(outP, 0.5f, 0.5f, LogicalW - 1f, LogicalH - 1f);
     }
@@ -682,7 +678,7 @@ sealed class StudioWindow : Form
         if (tag == "stage")
         {
             float lx = e.X / dpi, ly = e.Y / dpi;
-            stagePointer = new PointF(Math.Max(30, Math.Min(210, (lx - 18) * 1.1f)), Math.Max(40, Math.Min(210, (ly - (TitleH + 36)) * 1.1f)));
+            stagePointer = new PointF(Math.Max(30, Math.Min(210, (lx - 22) * 1.05f)), Math.Max(40, Math.Min(210, (ly - (TitleH + 42)) * 1.05f)));
         }
         if (tag != hoverTag || idx != hoverIndex)
         {
@@ -707,7 +703,7 @@ sealed class StudioWindow : Form
         if (tag == "" && e.Y / dpi <= TitleH)
         {
             ReleaseCapture();
-            SendMessage(Handle, 0xA1, 0x2, 0); // WM_NCLBUTTONDOWN HTCAPTION drag
+            SendMessage(Handle, 0xA1, 0x2, 0);
         }
     }
 
@@ -747,7 +743,8 @@ sealed class StudioWindow : Form
         }
     }
 
-    // Headless render helper for automated verification and visual inspection.
+    // Headless render helper that sets REAL physical DPI on the bitmap (e.g. 144 DPI for 150%)
+    // so automated tests catch any DPI-dependent font scaling glitches!
     public Bitmap Snapshot(State s, int tab, bool darkMode)
     {
         current = s;
@@ -758,6 +755,7 @@ sealed class StudioWindow : Form
         StepPreview(1.0, .016);
         float sc = Math.Max(1f, s.Dpi);
         var bmp = new Bitmap((int)Math.Ceiling(LogicalW * sc), (int)Math.Ceiling(LogicalH * sc), PixelFormat.Format32bppPArgb);
+        bmp.SetResolution(96f * sc, 96f * sc);
         using (var g = Graphics.FromImage(bmp))
         {
             g.ScaleTransform(sc, sc);

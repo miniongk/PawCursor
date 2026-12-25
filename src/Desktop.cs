@@ -585,11 +585,12 @@ partial class DesktopCat : Form
                 foreach (int level in levels)
                     effects.SetVolume(level);
                 Locale.VerifyAll(coats.Length, 12);
+                float[] testDpis = { 1f, 1.25f, 1.5f, 1.75f, 2f };
                 for (int id = 0; id < Locale.Count; id++)
                 {
-                    using (var snap = studio.Snapshot(new StudioWindow.State { Coat = id % coats.Length, Size = 1, VolumeIndex = 2, Lang = id, Yarn = true, Dpi = 1f }, id % 3, id % 2 == 1))
+                    using (var snap = studio.Snapshot(new StudioWindow.State { Coat = id % coats.Length, Size = 1, VolumeIndex = 2, Lang = id, Yarn = true, Dpi = testDpis[id] }, id % 3, id % 2 == 1))
                     {
-                        if (snap.Width < 600 || snap.GetPixel(snap.Width / 2, snap.Height / 2).A < 200)
+                        if (snap.Width < 700 || snap.GetPixel(snap.Width / 2, snap.Height / 2).A < 200)
                             throw new InvalidDataException("StudioWindow render failed for locale " + id);
                     }
                 }

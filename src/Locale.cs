@@ -10,7 +10,7 @@ sealed class Locale
     public string TabLook, TabActions, TabSettings;
     public string CoatSection, RandomCoat, SizeSection, VolumeSection, YarnLabel, LanguageSection;
     public string Pause, Resume, Quit, Mute, Timeout, RunningNote, PausedNote;
-    public string[] Coats, Sizes, StudioActions;
+    public string[] Coats, Sizes, StudioActions, QuickChips;
 
     static readonly Locale[] All =
     {
@@ -39,7 +39,8 @@ sealed class Locale
             PausedNote = "已暂停桌面跟随",
             Coats = new[] { "黑猫", "橘猫", "白猫 · 灰色爱心", "三花", "美短 · 银虎斑", "狸花", "暹罗猫" },
             Sizes = new[] { "小号", "中号", "大号" },
-            StudioActions = new[] { "洗脸", "踩奶", "依次三连拍", "喵一声", "左爪拍击", "右爪拍击", "双爪拍击", "团身翻滚", "开心转圈", "转晕跌倒", "睡觉打盹", "伸懒腰醒来" }
+            StudioActions = new[] { "洗脸", "踩奶", "依次三连拍", "喵一声", "左爪拍击", "右爪拍击", "双爪拍击", "团身翻滚", "开心转圈", "转晕跌倒", "睡觉打盹", "伸懒腰醒来" },
+            QuickChips = new[] { "洗脸", "踩奶", "三连拍" }
         },
         // 1: Traditional Chinese (zh-TW)
         new Locale
@@ -66,7 +67,8 @@ sealed class Locale
             PausedNote = "已暫停桌面跟隨",
             Coats = new[] { "黑貓", "橘貓", "白貓 · 灰色愛心", "三花", "美短 · 銀虎斑", "狸花", "暹羅貓" },
             Sizes = new[] { "小號", "中號", "大號" },
-            StudioActions = new[] { "洗臉", "踩奶", "依序三連拍", "喵一聲", "左爪拍擊", "右爪拍擊", "雙爪拍擊", "團身翻滾", "開心轉圈", "轉暈跌倒", "睡覺打盹", "伸懶腰醒來" }
+            StudioActions = new[] { "洗臉", "踩奶", "依序三連拍", "喵一聲", "左爪拍擊", "右爪拍擊", "雙爪拍擊", "團身翻滾", "開心轉圈", "轉暈跌倒", "睡覺打盹", "伸懶腰醒來" },
+            QuickChips = new[] { "洗臉", "踩奶", "三連拍" }
         },
         // 2: English (en)
         new Locale
@@ -93,7 +95,8 @@ sealed class Locale
             PausedNote = "Paused on desktop",
             Coats = new[] { "Black Cat", "Orange Tabby", "White · Heart", "Calico", "Silver Tabby", "Mackerel Tabby", "Siamese" },
             Sizes = new[] { "Small", "Medium", "Large" },
-            StudioActions = new[] { "Wash Face", "Knead", "All 3 Swats", "Meow", "Left Swat", "Right Swat", "Both Swat", "Roll Over", "Happy Spin", "Dizzy Fall", "Take a Nap", "Stretch Wake" }
+            StudioActions = new[] { "Wash Face", "Knead", "All 3 Swats", "Meow", "Left Swat", "Right Swat", "Both Swat", "Roll Over", "Happy Spin", "Dizzy Fall", "Take a Nap", "Stretch Wake" },
+            QuickChips = new[] { "Wash", "Knead", "3 Swats" }
         },
         // 3: Japanese (ja)
         new Locale
@@ -120,7 +123,8 @@ sealed class Locale
             PausedNote = "一時停止中",
             Coats = new[] { "黒猫", "茶トラ", "白猫・ハート", "三毛猫", "シルバータビー", "キジトラ", "シャム猫" },
             Sizes = new[] { "小", "中", "大" },
-            StudioActions = new[] { "顔洗い", "ふみふみ", "3種パンチ", "にゃー", "左パンチ", "右パンチ", "両手パンチ", "ごろりん", "ハッピー回転", "めまい転び", "おやすみ", "のび〜起床" }
+            StudioActions = new[] { "顔洗い", "ふみふみ", "3種パンチ", "にゃー", "左パンチ", "右パンチ", "両手パンチ", "ごろりん", "ハッピー回転", "めまい転び", "おやすみ", "のび〜起床" },
+            QuickChips = new[] { "顔洗い", "ふみ", "3連打" }
         },
         // 4: Korean (ko)
         new Locale
@@ -147,7 +151,8 @@ sealed class Locale
             PausedNote = "일시정지됨",
             Coats = new[] { "검은 고양이", "치즈 태비", "하얀 하트냥", "삼색 고양이", "실버 태비", "고등어 태비", "샴 고양이" },
             Sizes = new[] { "작게", "보통", "크게" },
-            StudioActions = new[] { "세수하기", "꾹꾹이", "3연타 시연", "야옹", "왼발 펀치", "오른발 펀치", "양발 펀치", "구르기", "신난 회전", "어질 꽈당", "낮잠 자기", "기지개 기상" }
+            StudioActions = new[] { "세수하기", "꾹꾹이", "3연타 시연", "야옹", "왼발 펀치", "오른발 펀치", "양발 펀치", "구르기", "신난 회전", "어질 꽈당", "낮잠 자기", "기지개 기상" },
+            QuickChips = new[] { "세수", "꾹꾹이", "3연타" }
         }
     };
 
