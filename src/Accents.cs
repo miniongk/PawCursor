@@ -221,7 +221,8 @@ internal sealed partial class Cat
     {
         if(alpha<=.02)return;
         float cx=(float)(head.x*.65+chest.x*.35);
-        float cy=(float)(Math.Min(head.y,chest.y)-22);
+        float topY=(float)Math.Min(Math.Min(head.y,chest.y),Math.Min(paws[0].y,paws[1].y));
+        float cy=Math.Min((float)Math.Min(head.y,chest.y)-22f,topY-12f);
         for(int k=0;k<4;k++)
         {
             double ang=p.phase*2.4+k*Math.PI*.5;

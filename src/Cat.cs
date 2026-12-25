@@ -29,7 +29,9 @@ internal sealed partial class Cat : IDisposable
         body=Axes.Camera.Turn(p.yaw,p.pitch,p.roll);
         center=Axes.Camera.Transform(p.offset+V.Y*p.pivot);
         hips=Place(p.hips);chest=Place(p.chest);
-        double lift=Math.Max(0,8+p.offset.y-Math.Min(hips.Dot(Axes.Camera.up),chest.Dot(Axes.Camera.up)));
+        double rolled=Ease.Ramp(Math.Abs(p.roll),.45,1.45);
+        double floorMin=8+5.4*rolled;
+        double lift=Math.Max(0,floorMin+p.offset.y-Math.Min(hips.Dot(Axes.Camera.up),chest.Dot(Axes.Camera.up)));
         center+=Axes.Camera.up*lift;hips+=Axes.Camera.up*lift;chest+=Axes.Camera.up*lift;
         V d=p.chest-p.hips;
         length=Math.Max(1,d.Length);
@@ -38,7 +40,9 @@ internal sealed partial class Cat : IDisposable
         V flat=new V(d.x,0,Math.Max(d.z,10+5*stand)).Unit(V.Z);
         across=V.Y.Cross(flat);
         back=forward.Cross(across).Unit(V.Y);
-        spine=V.Mix(p.hips,p.chest,.5)+back*Ease.Bound(1.2+.13*(29-length),-.8,3.2);
+        // Keep the upturned belly softly rounded instead of curving downward into a dent.
+        double arch=Ease.Mix(Ease.Bound(1.2+.13*(29-length),-.8,3.2),-2.6,rolled);
+        spine=V.Mix(p.hips,p.chest,.5)+back*arch;
         face=body.Turn(p.look.x,p.look.y,p.look.z);
         headSize=1.045+.013*p.spark;
         head=Place(V.Mix(p.chest,p.head,.85));
@@ -124,7 +128,8 @@ internal sealed partial class Cat : IDisposable
     void Spine()
     {
         double width=Ease.Bound(Math.Pow(29/length,.25),.93,1.13);
-        double ha=(14.75+4.2*stand)*width,waist=(14.55+4.55*stand)*width,shoulder=(14.65+1.75*stand)*width;
+        double rolled=Ease.Ramp(Math.Abs(p.roll),.45,1.45);
+        double ha=(14.75+4.2*stand)*width,waist=(14.55+4.55*stand+2.0*rolled)*width,shoulder=(14.65+1.75*stand)*width;
         V ctrl=Place(spine*2-(p.hips+p.chest)*.5);
         for(int i=0;i<=14;i++)
         {
