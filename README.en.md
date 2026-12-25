@@ -4,7 +4,7 @@
 
 A pure C# desktop kitten for Windows. Completely offline, transparent, click-through, single-file executable with zero external runtime dependencies. Your kitten chases your cursor, winds up and swats clicks with its paws, bats a yarn ball while you drag, and curls up for a nap when you pause.
 
-**[Download Windows x64 (v1.0.2)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** · [Releases](https://github.com/miniongk/PawCursor/releases) · [MIT License](LICENSE)
+**[Download Windows x64 (v1.1.0)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** · [Releases](https://github.com/miniongk/PawCursor/releases) · [MIT License](LICENSE)
 
 ![Live animated kitten chasing, swatting, playing with yarn, napping, and Siamese showcase](docs/actions.gif)
 
@@ -17,6 +17,7 @@ A pure C# desktop kitten for Windows. Completely offline, transparent, click-thr
 - **Expressive Motion & Comic Effects**: Spring-driven ear physics, squash-and-stretch paw swats, sparkling eyes, rosy blush, natural blinking, angle-aware 3D toe beans, impact rays, `MEOW!` bubbles, floating `Zzz`s, hearts, dizzy stars, and a forehead loading spinner.
 - **Interactive Gestures & Previews**: 16 live reactive actions plus **Wash face**, **Knead**, and **Demo all three swats** previews from the tray menu.
 - **PawCursor Studio Control Panel**: No more clunky taskbar right-click menus! Press **`Alt + P`** (or `Alt + Middle-Click`, or click the tray cat icon) to open a frameless rounded control window featuring a **live 60fps 3D interactive kitten stage** on the left and clean tabbed controls on the right (7 coats + Surprise Me, size, 12 action previews, volume, yarn ball toggle, and 5 languages), adapting automatically to Windows Light/Dark themes.
+- **Hide from Screenshots & Screen Recording**: Uses native Windows `WDA_EXCLUDEFROMCAPTURE` so your kitten stays visible on your monitor while staying completely invisible in screenshots, recordings, and screen shares (enabled by default; toggleable anytime in PawCursor Studio).
 - **Built-in 5 Languages**: Supports **简体中文, 繁體中文, English, 日本語, 한국어** — auto-detects your Windows UI language on first launch and switches live inside the Studio panel without restarting.
 
 ## Getting Started

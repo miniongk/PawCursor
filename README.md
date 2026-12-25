@@ -4,7 +4,7 @@
 
 纯 C# 编写的 Windows 桌面小猫。离线运行、透明置顶、点击穿透、无第三方依赖，单文件解压即用。小猫会跟着鼠标跑，点击时举爪划弧拍击光标，拖动时抱住毛线球，停下来一会儿就坐下打盹。
 
-**[下载 Windows x64 正式版 (v1.0.2)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** · [发布版本](https://github.com/miniongk/PawCursor/releases) · [MIT 许可](LICENSE)
+**[下载 Windows x64 正式版 (v1.1.0)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** · [发布版本](https://github.com/miniongk/PawCursor/releases) · [MIT 许可](LICENSE)
 
 ![模拟鼠标轨迹下的实际动画，小猫追赶、拍击、抱毛线球、打盹与暹罗猫展示](docs/actions.gif)
 
@@ -17,6 +17,7 @@
 - **自然灵动与漫画特效**：二阶耳部弹簧惯性、拍击挤压回弹、高光大眼、腮红、粉嫩耳廓、自然眨眼、抬爪/翻肚角度感应肉垫，以及落爪光线、`MEOW!` 气泡、睡眠 `Zzz`、爱心、晕星与额头加载环。
 - **完整交互与预览动作**：支持 16 种实时跟随与交互动作，外加 **洗脸**、**踩奶** 与 **依次演示三种拍击** 动作预览。
 - **PawCursor Studio 独立控制中心**：告别粗糙的任务栏右键菜单！按全局快捷键 **`Alt + P`**（或 `Alt + 中键`、单击托盘猫头）即可打开无边框圆角控制面板，左侧内置 **60fps 真实 3D 互动舞台**（可随视线互动与点击拍击），右侧分栏管理 7 花色卡片（含随机换猫）、体型大小、12 项动作预览、音量、毛线球与 5 国语言，支持 Windows 深浅主题自动适配。
+- **截图 / 录屏 / 投屏自动隐身**：基于 Windows 原生 `WDA_EXCLUDEFROMCAPTURE` 接口，默认在截图、录屏、会议投屏中自动隐藏小猫（本机屏幕依然正常显示），可在 PawCursor Studio 面板随时一键开关。
 - **内置 5 国语言**：支持 **简体中文、繁體中文、English、日本語、한국어**，首次启动自动匹配系统语言，在面板内即时切换无需重启。
 
 ## 开始使用

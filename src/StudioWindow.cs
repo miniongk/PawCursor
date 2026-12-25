@@ -18,13 +18,13 @@ sealed class StudioWindow : Form
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
 
-    const float LogicalW = 732f, LogicalH = 486f;
+    const float LogicalW = 732f, LogicalH = 520f;
     const float TitleH = 54f, LeftW = 280f;
 
     public sealed class State
     {
         public int Coat, Size, VolumeIndex, Lang;
-        public bool Yarn, Paused;
+        public bool Yarn, HideFromCapture, Paused;
         public float Dpi;
     }
 
@@ -33,6 +33,7 @@ sealed class StudioWindow : Form
     public event Action<int> SizePicked;
     public event Action<int> VolumePicked;
     public event Action YarnToggled;
+    public event Action CaptureHideToggled;
     public event Action<int> LangPicked;
     public event Action PauseToggled;
     public event Action QuitRequested;
@@ -433,7 +434,7 @@ sealed class StudioWindow : Form
             g.DrawString(loc.StageTitle, secFont, mutedB, new RectangleF(lx, TitleH + 16, lwPane, 20), fmtL);
 
             // Live 3D Cat Stage Card
-            var stageR = new RectangleF(lx, TitleH + 42, lwPane, 224);
+            var stageR = new RectangleF(lx, TitleH + 42, lwPane, 246);
             FillRound(g, stageR, 18f, card, border, 1.15f);
             if (recordZones) AddZone(stageR, "stage", 0);
 
@@ -508,8 +509,8 @@ sealed class StudioWindow : Form
             {
                 // Tab 0: 7 Coats + Random 2x4 Grid + Size 3-segment selector
                 g.DrawString(loc.CoatSection, secFont, mutedB, new RectangleF(rx, contentY, rw, 20), fmtL);
-                float cy = contentY + 26, cGap = 12f, rGap = 10f;
-                float cw = (rw - cGap) / 2f, ch = 50f;
+                float cy = contentY + 26, cGap = 12f, rGap = 11f;
+                float cw = (rw - cGap) / 2f, ch = 53f;
                 for (int i = 0; i < 7; i++)
                 {
                     int col = i % 2, row = i / 2;
@@ -564,8 +565,8 @@ sealed class StudioWindow : Form
             else if (activeTab == 1)
             {
                 // Tab 1: 12 Action Preview Buttons (2 cols x 6 rows)
-                float ay = contentY, cGap = 12f, rGap = 10f;
-                float aw = (rw - cGap) / 2f, ah = 48f;
+                float ay = contentY, cGap = 12f, rGap = 11f;
+                float aw = (rw - cGap) / 2f, ah = 51f;
                 for (int i = 0; i < ActionKeys.Length; i++)
                 {
                     int col = i % 2, row = i / 2;
@@ -582,17 +583,17 @@ sealed class StudioWindow : Form
             }
             else
             {
-                // Tab 2: Volume + Yarn Toggle + 5 Languages + Hotkey Hint
-                var volCard = new RectangleF(rx, contentY, rw, 92);
+                // Tab 2: Volume + Yarn Toggle + Capture-Hide Toggle + 5 Languages + Hotkey Hint
+                var volCard = new RectangleF(rx, contentY, rw, 86);
                 FillRound(g, volCard, 14f, card, border, 1.05f);
-                g.DrawString(loc.VolumeSection, secFont, mutedB, new RectangleF(volCard.X + 16, volCard.Y + 12, 180, 20), fmtL);
+                g.DrawString(loc.VolumeSection, secFont, mutedB, new RectangleF(volCard.X + 16, volCard.Y + 10, 180, 20), fmtL);
                 string volText = VolLevels[current.VolumeIndex] == 0 ? loc.Mute : VolLevels[current.VolumeIndex] + "%";
-                g.DrawString(volText, itemFont, inkB, new RectangleF(volCard.Right - 96, volCard.Y + 12, 80, 20), fmtR);
+                g.DrawString(volText, itemFont, inkB, new RectangleF(volCard.Right - 96, volCard.Y + 10, 80, 20), fmtR);
 
                 float vw = (rw - 32 - 32) / 5f;
                 for (int i = 0; i < 5; i++)
                 {
-                    var vr = new RectangleF(volCard.X + 16 + i * (vw + 8), volCard.Y + 42, vw, 34);
+                    var vr = new RectangleF(volCard.X + 16 + i * (vw + 8), volCard.Y + 38, vw, 34);
                     bool sel = current.VolumeIndex == i, hov = IsHover("vol", i);
                     FillRound(g, vr, 10f, sel ? accent : hov ? cardHover : stagePane, sel ? accent : border, 1f);
                     string lbl = i == 0 ? loc.Mute : VolLevels[i] + "%";
@@ -602,33 +603,55 @@ sealed class StudioWindow : Form
                 }
 
                 // Yarn toggle card
-                var yarnCard = new RectangleF(rx, volCard.Bottom + 14, rw, 56);
+                var yarnCard = new RectangleF(rx, volCard.Bottom + 10, rw, 50);
                 bool yHov = IsHover("yarn", 0);
                 FillRound(g, yarnCard, 14f, yHov ? cardHover : card, yHov ? accent : border, 1.05f);
-                using (var yp = new Pen(Color.FromArgb(236, 92, 138), 1.9f) { StartCap = LineCap.Round })
+                using (var yp = new Pen(Color.FromArgb(236, 92, 138), 1.8f) { StartCap = LineCap.Round })
                 {
-                    float yx = yarnCard.X + 26, yy = yarnCard.Y + 28;
-                    g.DrawEllipse(yp, yx - 7.5f, yy - 7.5f, 15, 15);
-                    g.DrawArc(yp, yx - 6, yy - 4.5f, 12, 7.5f, 15, 150);
-                    g.DrawBezier(yp, yx + 5, yy + 5, yx + 9, yy + 8, yx + 10, yy + 2, yx + 13.5f, yy + 5);
+                    float yx = yarnCard.X + 26, yy = yarnCard.Y + 25;
+                    g.DrawEllipse(yp, yx - 7, yy - 7, 14, 14);
+                    g.DrawArc(yp, yx - 5.5f, yy - 4, 11, 7, 15, 150);
+                    g.DrawBezier(yp, yx + 5, yy + 5, yx + 8.5f, yy + 7.5f, yx + 9.5f, yy + 2, yx + 12.5f, yy + 5);
                 }
-                g.DrawString(loc.YarnLabel, itemFont, inkB, new RectangleF(yarnCard.X + 50, yarnCard.Y, rw - 118, yarnCard.Height), fmtL);
-                var togR = new RectangleF(yarnCard.Right - 60, yarnCard.Y + 15, 44, 26);
+                g.DrawString(loc.YarnLabel, itemFont, inkB, new RectangleF(yarnCard.X + 48, yarnCard.Y, rw - 116, yarnCard.Height), fmtL);
+                var togR = new RectangleF(yarnCard.Right - 58, yarnCard.Y + 12, 44, 26);
                 FillRound(g, togR, 13f, current.Yarn ? accent : border, Color.Transparent, 0);
                 float knobX = current.Yarn ? togR.Right - 22 : togR.X + 3;
                 using (var kb = new SolidBrush(Color.White))
                     g.FillEllipse(kb, knobX, togR.Y + 3, 20, 20);
                 if (recordZones) AddZone(yarnCard, "yarn", 0);
 
+                // Hide from screenshots / recording toggle card
+                var capCard = new RectangleF(rx, yarnCard.Bottom + 10, rw, 50);
+                bool cHideHov = IsHover("captureHide", 0);
+                FillRound(g, capCard, 14f, cHideHov ? cardHover : card, cHideHov ? accent : border, 1.05f);
+                Color camCol = current.HideFromCapture ? accent : muted;
+                using (var cp = new Pen(camCol, 1.75f) { StartCap = LineCap.Round, LineJoin = LineJoin.Round })
+                {
+                    float cx = capCard.X + 26, cy2 = capCard.Y + 25;
+                    using (var cr = RoundedRect(new RectangleF(cx - 8.5f, cy2 - 5.5f, 17, 11.5f), 2.5f))
+                        g.DrawPath(cp, cr);
+                    g.DrawEllipse(cp, cx - 3f, cy2 - 2.5f, 6f, 6f);
+                    if (current.HideFromCapture)
+                        g.DrawLine(cp, cx - 9.5f, cy2 + 7.5f, cx + 9.5f, cy2 - 7.5f);
+                }
+                g.DrawString(loc.CaptureHideLabel, itemFont, inkB, new RectangleF(capCard.X + 48, capCard.Y, rw - 116, capCard.Height), fmtL);
+                var capTog = new RectangleF(capCard.Right - 58, capCard.Y + 12, 44, 26);
+                FillRound(g, capTog, 13f, current.HideFromCapture ? accent : border, Color.Transparent, 0);
+                float capKnob = current.HideFromCapture ? capTog.Right - 22 : capTog.X + 3;
+                using (var kb = new SolidBrush(Color.White))
+                    g.FillEllipse(kb, capKnob, capTog.Y + 3, 20, 20);
+                if (recordZones) AddZone(capCard, "captureHide", 0);
+
                 // Language card
-                var langCard = new RectangleF(rx, yarnCard.Bottom + 14, rw, 108);
+                var langCard = new RectangleF(rx, capCard.Bottom + 10, rw, 102);
                 FillRound(g, langCard, 14f, card, border, 1.05f);
-                g.DrawString(loc.LanguageSection, secFont, mutedB, new RectangleF(langCard.X + 16, langCard.Y + 12, 220, 20), fmtL);
+                g.DrawString(loc.LanguageSection, secFont, mutedB, new RectangleF(langCard.X + 16, langCard.Y + 10, 220, 20), fmtL);
                 float lw = (rw - 32 - 16) / 3f;
                 for (int i = 0; i < Locale.Count; i++)
                 {
                     int col = i % 3, row = i / 3;
-                    var lr = new RectangleF(langCard.X + 16 + col * (lw + 8), langCard.Y + 38 + row * 34, lw, 28);
+                    var lr = new RectangleF(langCard.X + 16 + col * (lw + 8), langCard.Y + 34 + row * 32, lw, 27);
                     bool sel = current.Lang == i, hov = IsHover("lang", i);
                     FillRound(g, lr, 9f, sel ? accent : hov ? cardHover : stagePane, sel ? accent : border, 1f);
                     using (var lb = new SolidBrush(sel ? Color.White : ink))
@@ -636,8 +659,8 @@ sealed class StudioWindow : Form
                     if (recordZones) AddZone(lr, "lang", i);
                 }
 
-                // Hotkey tip note (wrapping enabled cleanly)
-                var tipR = new RectangleF(rx, langCard.Bottom + 14, rw, 48);
+                // Hotkey tip note
+                var tipR = new RectangleF(rx, langCard.Bottom + 10, rw, 44);
                 FillRound(g, tipR, 12f, stagePane, border, 1f);
                 using (var fmtWrap = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center })
                     g.DrawString(loc.HotkeyHint, noteFont, mutedB, new RectangleF(tipR.X + 14, tipR.Y + 4, tipR.Width - 28, tipR.Height - 8), fmtWrap);
@@ -731,6 +754,7 @@ sealed class StudioWindow : Form
         if (tag == "size") { if (SizePicked != null) SizePicked(idx); return; }
         if (tag == "vol") { if (VolumePicked != null) VolumePicked(idx); return; }
         if (tag == "yarn") { if (YarnToggled != null) YarnToggled(); return; }
+        if (tag == "captureHide") { if (CaptureHideToggled != null) CaptureHideToggled(); return; }
         if (tag == "lang") { if (LangPicked != null) LangPicked(idx); return; }
         if (tag == "quick" || tag == "action")
         {

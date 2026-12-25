@@ -107,12 +107,14 @@ internal sealed class Pursuit
                     target=Math.Atan2(aim.x,aim.z);
 
                 // Damped heading with a stable choice of side through a U-turn.
+                double sprint=Ease.Ramp(pace,320,950);
                 double angle=Ease.Delta(target-yaw);
                 if(Math.Abs(angle)>2.6&&spinSign==0)spinSign=Math.Sin(yaw)>0?-1:1;
                 if(Math.Abs(angle)>2.4&&spinSign!=0&&Math.Sign(angle)!=spinSign)
                     angle+=Ease.Tau*spinSign;
                 else spinSign=Math.Abs(angle)>.6?Math.Sign(angle):0;
-                turnRate=Ease.Bound(turnRate+h*(441*angle-42*turnRate),-17,17);
+                double kTurn=Ease.Mix(441,560,sprint), dTurn=Ease.Mix(42,46,sprint), maxTurn=Ease.Mix(17,23,sprint);
+                turnRate=Ease.Bound(turnRate+h*(kTurn*angle-dTurn*turnRate),-maxTurn,maxTurn);
                 yaw=Ease.Delta(yaw+h*turnRate);
                 V front=Forward(yaw);
                 if(pivoting)
@@ -124,7 +126,11 @@ internal sealed class Pursuit
                 if(distance>Radius)
                 {
                     double outside=distance-Radius;
-                    double leash=fastReturn?Math.Max(0,outside-h*(outside/.055+40)):Math.Min(34,outside*Math.Exp(-h/.026));
+                    // Tighten the trailing leash during fast cursor sweeps so the
+                    // kitten hugs the pointer closely without losing smooth inertia.
+                    double maxLeash=Ease.Mix(32,10,sprint);
+                    double tau=Ease.Mix(.026,.011,sprint);
+                    double leash=fastReturn?Math.Max(0,outside-h*(outside/.055+40)):Math.Min(maxLeash,outside*Math.Exp(-h/tau));
                     center+=ray*((outside-leash)/distance);
                     ray=point-center;distance=ray.Length;
                 }

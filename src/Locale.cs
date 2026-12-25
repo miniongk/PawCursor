@@ -8,7 +8,7 @@ sealed class Locale
     public string TrayText;
     public string StudioTitle, StageTitle, HotkeyHint;
     public string TabLook, TabActions, TabSettings;
-    public string CoatSection, RandomCoat, SizeSection, VolumeSection, YarnLabel, LanguageSection;
+    public string CoatSection, RandomCoat, SizeSection, VolumeSection, YarnLabel, CaptureHideLabel, LanguageSection;
     public string Pause, Resume, Quit, Mute, Timeout, RunningNote, PausedNote;
     public string[] Coats, Sizes, StudioActions, QuickChips;
 
@@ -29,6 +29,7 @@ sealed class Locale
             SizeSection = "猫咪体型",
             VolumeSection = "音效音量",
             YarnLabel = "拖动鼠标时显示毛线球",
+            CaptureHideLabel = "截图 / 录屏 / 投屏时隐藏小猫",
             LanguageSection = "界面语言",
             Pause = "暂停跟随",
             Resume = "继续跟随",
@@ -57,6 +58,7 @@ sealed class Locale
             SizeSection = "貓咪體型",
             VolumeSection = "音效音量",
             YarnLabel = "拖動滑鼠時顯示毛線球",
+            CaptureHideLabel = "截圖 / 錄影 / 投屏時隱藏小貓",
             LanguageSection = "介面語言",
             Pause = "暫停跟隨",
             Resume = "繼續跟隨",
@@ -85,6 +87,7 @@ sealed class Locale
             SizeSection = "Kitten Size",
             VolumeSection = "Sound Volume",
             YarnLabel = "Show yarn ball when dragging",
+            CaptureHideLabel = "Hide from screenshots & recording",
             LanguageSection = "Interface Language",
             Pause = "Pause",
             Resume = "Resume",
@@ -113,6 +116,7 @@ sealed class Locale
             SizeSection = "サイズ",
             VolumeSection = "効果音の音量",
             YarnLabel = "ドラッグ時に毛糸玉を表示",
+            CaptureHideLabel = "スクショ・録画・画面共有に映らない",
             LanguageSection = "表示言語",
             Pause = "一時停止",
             Resume = "再開",
@@ -141,6 +145,7 @@ sealed class Locale
             SizeSection = "고양이 크기",
             VolumeSection = "효과음 음량",
             YarnLabel = "드래그 시 실타래 표시",
+            CaptureHideLabel = "스크린샷 · 녹화 · 화면 공유에서 숨기기",
             LanguageSection = "인터페이스 언어",
             Pause = "일시정지",
             Resume = "다시 시작",

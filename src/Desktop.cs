@@ -45,6 +45,7 @@ partial class DesktopCat : Form
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr z, int x, int y, int w, int h, uint flags);
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+    [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
     protected override CreateParams CreateParams
     {
         get
@@ -116,7 +117,7 @@ partial class DesktopCat : Form
     readonly HashSet<string> seen = new HashSet<string>();
     readonly string config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PawCursor", "settings.txt");
     static readonly int TestFrames = 512 + 24 * coats.Length;
-    bool paused, ready, drawing, started, yarn = true;
+    bool paused, ready, drawing, started, yarn = true, hideFromCapture = true;
     int coat, lang, wheel, count, priorButtons, priorVol;
     double last, raise, lastVolume = -1;
     Point anchor;
@@ -149,9 +150,17 @@ partial class DesktopCat : Form
             VolumeIndex = Math.Max(0, Array.IndexOf(levels, effects.Volume)),
             Lang = lang,
             Yarn = yarn,
+            HideFromCapture = hideFromCapture,
             Paused = paused,
             Dpi = monitorDpi
         };
+    }
+    void ApplyCaptureAffinity()
+    {
+        if (test || !IsHandleCreated) return;
+        // WDA_EXCLUDEFROMCAPTURE (0x11) hides the overlay from screenshots/recordings on Win10 2004+ & Win11.
+        // Never fall back to WDA_MONITOR (0x01) which would paint a black box in captures.
+        SetWindowDisplayAffinity(Handle, hideFromCapture ? 0x11u : 0x00u);
     }
     void SyncStudio()
     {
@@ -180,7 +189,7 @@ partial class DesktopCat : Form
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(config));
-            File.WriteAllText(config, String.Join(",", coat, selected, effects.Volume, yarn ? 1 : 0, lang));
+            File.WriteAllText(config, String.Join(",", coat, selected, effects.Volume, yarn ? 1 : 0, lang, hideFromCapture ? 1 : 0));
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
@@ -214,6 +223,8 @@ partial class DesktopCat : Form
                     yarn = values[3] != 0;
                     if (source == config && values.Length >= 5 && values[4] >= 0 && values[4] < Locale.Count)
                         lang = values[4];
+                    if (source == config && values.Length >= 6)
+                        hideFromCapture = values[5] != 0;
                 }
             }
             catch (Exception) {/* Invalid or unavailable settings use defaults. */}
@@ -285,6 +296,13 @@ partial class DesktopCat : Form
             SaveOptions();
             SyncStudio();
         };
+        studio.CaptureHideToggled += delegate
+        {
+            hideFromCapture = !hideFromCapture;
+            ApplyCaptureAffinity();
+            SaveOptions();
+            SyncStudio();
+        };
         studio.LangPicked += id =>
         {
             lang = id;
@@ -302,7 +320,7 @@ partial class DesktopCat : Form
                 effects.Stop();
                 wheel = 0;
             }
-            timer.Interval = paused ? 160 : 15;
+            timer.Interval = paused ? 160 : 10;
             SyncStudio();
         };
         studio.QuitRequested += delegate
@@ -311,7 +329,7 @@ partial class DesktopCat : Form
         };
         LoadOptions();
         tray.Visible = !test;
-        timer.Interval = 15;
+        timer.Interval = 10;
         timer.Tick += Tick;
         Shown += Start;
         FormClosed += delegate
@@ -327,6 +345,7 @@ partial class DesktopCat : Form
             {
                 RegisterRawInputDevices(new[] { new Device { page = 1, usage = 2, flags = 0x100, target = Handle } }, 1, (uint)Marshal.SizeOf(typeof(Device)));
                 hotkeyRegistered = RegisterHotKey(Handle, 1, 0x0001, 0x50); // Alt + P
+                ApplyCaptureAffinity();
             }
             timer.Start();
             await BeginRenderer();
@@ -555,7 +574,7 @@ partial class DesktopCat : Form
             if (pose.ball.HasValue)
                 DrawYarn(pose.ball.Value, input.time);
             effects.Step(pose.state, input.time, coat == 1, pose.hit, pose.voice);
-            timer.Interval = test ? 1 : pose.state == "sleep" ? 36 : 15;
+            timer.Interval = test ? 1 : pose.state == "sleep" ? 36 : 10;
             if (!test && input.time > raise && !studio.Visible)
             {
                 SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13);
@@ -588,7 +607,7 @@ partial class DesktopCat : Form
                 float[] testDpis = { 1f, 1.25f, 1.5f, 1.75f, 2f };
                 for (int id = 0; id < Locale.Count; id++)
                 {
-                    using (var snap = studio.Snapshot(new StudioWindow.State { Coat = id % coats.Length, Size = 1, VolumeIndex = 2, Lang = id, Yarn = true, Dpi = testDpis[id] }, id % 3, id % 2 == 1))
+                    using (var snap = studio.Snapshot(new StudioWindow.State { Coat = id % coats.Length, Size = 1, VolumeIndex = 2, Lang = id, Yarn = true, HideFromCapture = true, Dpi = testDpis[id] }, id % 3, id % 2 == 1))
                     {
                         if (snap.Width < 700 || snap.GetPixel(snap.Width / 2, snap.Height / 2).A < 200)
                             throw new InvalidDataException("StudioWindow render failed for locale " + id);
