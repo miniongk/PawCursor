@@ -105,8 +105,15 @@ class Cat
             g.SetClip(h);
             if (coat == 2)
             {
-                Stroke(stripe, 5, 19, 20, 23, 19, 30, 17, 34, 18);
-                Stroke(stripe, 3, 24, 22, 31, 19);
+                using (var heart = new GraphicsPath())
+                {
+                    heart.AddBezier(26, 19, 22, 13.8f, 15, 18, 21, 23);
+                    heart.AddLine(21, 23, 26, 27);
+                    heart.AddLine(26, 27, 31, 23);
+                    heart.AddBezier(31, 23, 37, 18, 30, 13.8f, 26, 19);
+                    heart.CloseFigure();
+                    Fill(heart, C(0x868A94));
+                }
             }
             if (coat == 3)
             {
@@ -188,7 +195,19 @@ class Cat
             Dot(f, 73, y, 26 + run * 7 + w / 2, 22 - nap * 6 + w / 2);
             Stroke(f, 36 + w, 51, y - 12 + nap * 12 - 14 * sit, 75, y + 1);
             Dot(f, 87, y + 6, 15 + w / 2, 16 - nap * 4 + w / 2);
-            Stroke(f, 14 + w, 86, y + 5, 91 + 16 * swing, 99 - 10 * Math.Max(0, -swing));
+            // A marking belongs to the torso. Limit its paint to the visible
+            // body shapes, then draw the near legs and face over it.
+            var bodyMask = g.Save();
+            if (!edge && (coat == 3 || ginger))
+            {
+                using (var body = new GraphicsPath(FillMode.Winding))
+                {
+                    float rx = 26 + run * 7, ry = 22 - nap * 6;
+                    body.AddEllipse(73 - rx, y - ry, 2 * rx, 2 * ry);
+                    body.AddEllipse(72, y + 6 - (16 - nap * 4), 30, 32 - nap * 8);
+                    g.SetClip(body, CombineMode.Intersect);
+                }
+            }
             if (!edge && coat == 3)
             {
                 Dot(stripe, 86, y + 2, 13, 14);
@@ -206,9 +225,11 @@ class Cat
                     Dot(stripe, 83, y + 3, 4, 4);
                 }
                 if (coat == 5)
-                for (int k = 0; k < 3; k++)
-                    Stroke(stripe, 2.8f, 75 + k * 7, y - 5, 71 + k * 7, y + 5);
+                    for (int k = 0; k < 3; k++)
+                        Stroke(stripe, 2.8f, 75 + k * 7, y - 5, 71 + k * 7, y + 5);
             }
+            g.Restore(bodyMask);
+            Stroke(f, 14 + w, 86, y + 5, 91 + 16 * swing, 99 - 10 * Math.Max(0, -swing));
             if (!edge && nap < .2f)
                 Stroke(C(0xEF5546), 5, 39 - run * 4, 71 - lift + run * 5, 49, 78 - lift, 63, 73 - lift, 67, 66 - lift + run * 3);
             if (!edge && nap < .2f)

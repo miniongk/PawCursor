@@ -4,7 +4,7 @@
 
 **[下载 Windows x64 版](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** · [所有版本](https://github.com/miniongk/PawCursor/releases) · [MIT 许可](LICENSE)
 
-![黑猫、橘猫、灰额白猫、三花、银虎斑美短和狸花](docs/coats.png)
+![黑猫、橘猫、额头有灰色爱心的白猫、三花、银虎斑美短和狸花](docs/coats.png)
 
 ## 开始使用
 

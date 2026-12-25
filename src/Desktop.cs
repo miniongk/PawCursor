@@ -101,7 +101,7 @@ partial class DesktopCat : Form
             wheel -= BitConverter.ToInt16(bytes, pos + 2);
     }
 
-    static readonly string[] coats = { "黑猫", "橘猫", "白猫 · 灰额", "三花", "美短 · 银虎斑", "狸花" };
+    static readonly string[] coats = { "黑猫", "橘猫", "白猫 · 灰色爱心", "三花", "美短 · 银虎斑", "狸花" };
     static readonly string[] actions = { "idle", "walk", "run", "pawLeft", "pawRight", "pawBoth", "stretch", "loading", "roll", "meow", "purr360", "spinFall", "sit", "lieDown", "sleep", "wake" };
     static readonly string[] labels = { "待机", "散步", "奔跑", "左爪", "右爪", "双爪", "抓毛线球", "加载中", "翻滚", "喵一声", "开心转圈", "转晕跌倒", "坐下", "趴下", "睡觉", "醒来" };
     static readonly int[] levels = { 0, 15, 35, 65, 100 };
