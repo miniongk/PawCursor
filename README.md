@@ -58,6 +58,5 @@
 
 ## 代码与署名
 
-- 原作 [Cat Cursor](https://cat-cursor-xi.vercel.app/#play) 由 [Bitan Paul (@bitan_builds)](https://x.com/bitan_builds) 创作。[Animation.js](src/original/Animation.js) 是对网页发布版动画模块的格式化整理，保留了原版的变量名、姿态计算、绘制、动作和跟随逻辑。
 - MinionGk 维护 Windows 移植。[Renderer.cs](src/original/Renderer.cs) 在本地 WebView2 中运行内嵌动画。[Bridge.js](src/original/Bridge.js) 接入桌面输入，并增加灰心白猫、三花、美短和狸花。
 - [Desktop.cs](src/Desktop.cs) 管理透明窗口、托盘和回放测试。[Effects.cs](src/Effects.cs) 播放经剪辑和音量调整的 OpenAI Sound 音效。[独立版](src/independent) 保留纯 C# 动画实现。
