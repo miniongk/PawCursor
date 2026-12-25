@@ -61,16 +61,8 @@ partial class DesktopCat
         float drawX = (float)(kitten.x - ox);
         float drawY = (float)(kitten.y - oy);
 
-        using (var g = Graphics.FromImage(bitmap))
-        {
-            g.Clear(Color.Transparent);
-            g.TranslateTransform(drawX, drawY);
-            g.ScaleTransform(unit, unit);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.InterpolationMode = InterpolationMode.HighQualityBilinear;
-            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            model.Draw(g, coat, kitten.pose, input.time);
-        }
+        ClearDib();
+        model.DrawDirect(dibPixels, side, bmpGraphics, drawX, drawY, unit, coat, kitten.pose, input.time);
 
         var pose = new Pose
         {

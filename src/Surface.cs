@@ -1,17 +1,19 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
-using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 
 internal sealed partial class Cat
 {
     const int Width=210,Height=198,X0=105,Y0=139;
-    readonly int w,h,samples,radius;
+    readonly int w,h,samples,radius,softD;
     readonly float[] depth;
     readonly byte[] parts;
     readonly int[] pixels,rim,integral;
     readonly Bitmap surface;
     int xMin,xMax,yMin,yMax;
+    int dirtyX0,dirtyX1,dirtyY0,dirtyY1;
 
     public Cat(int density)
     {
@@ -19,14 +21,45 @@ internal sealed partial class Cat
         depth=new float[w*h];parts=new byte[w*h];pixels=new int[w*h];integral=new int[w*h];
         surface=new Bitmap(w,h,PixelFormat.Format32bppPArgb);
         radius=(int)Math.Round(3.15*samples);
+        softD=(int)Math.Round(2.05*samples);
         rim=new int[radius+1];
         for(int i=0;i<=radius;i++)rim[i]=(int)Math.Round(Math.Sqrt(radius*radius-i*i));
+        dirtyX0=0;dirtyX1=-1;dirtyY0=0;dirtyY1=-1;
     }
-    public void Dispose(){surface.Dispose();}
-    void Clear()
+    public void Dispose()
     {
-        Array.Clear(parts,0,parts.Length);
-        Array.Clear(pixels,0,pixels.Length);
+        surface.Dispose();
+        if(shadowBrush!=null){shadowBrush.Dispose();shadowBrush=null;}
+    }
+    unsafe void Clear()
+    {
+        if(dirtyX1>=dirtyX0 && dirtyY1>=dirtyY0)
+        {
+            int x0=Math.Max(0,dirtyX0), x1=Math.Min(w-1,dirtyX1);
+            int y0=Math.Max(0,dirtyY0), y1=Math.Min(h-1,dirtyY1);
+            int rowSpan=x1-x0+1;
+            int byteSpan=rowSpan*4;
+            fixed(byte* pParts=parts)
+            fixed(int* pPix=pixels)
+            {
+                for(int y=y0;y<=y1;y++)
+                {
+                    int off=y*w+x0;
+                    // Clear parts and pixels only within previous dirty bounding box!
+                    byte* bp=pParts+off;
+                    int* ip=pPix+off;
+                    int n=rowSpan;
+                    while(n>=8)
+                    {
+                        *(long*)bp=0; bp+=8;
+                        ip[0]=0;ip[1]=0;ip[2]=0;ip[3]=0;ip[4]=0;ip[5]=0;ip[6]=0;ip[7]=0; ip+=8;
+                        n-=8;
+                    }
+                    while(n-->0){*bp++=0;*ip++=0;}
+                }
+            }
+            if(byteSpan<0)return;
+        }
         xMin=w;yMin=h;xMax=yMax=0;
     }
     void Round(V center,double size,int part)
@@ -45,99 +78,388 @@ internal sealed partial class Cat
     // quadratic coefficients once per joint and keep only the nearest sample.
     void Oval(V center, Axes axes, double a, double b, double c, int part)
     {
-        V u = axes.side * (1 / a), v = axes.up * (1 / b), q = axes.nose * (1 / c);
+        double ia=1/a, ib=1/b, ic=1/c;
+        V u = axes.side * ia, v = axes.up * ib, q = axes.nose * ic;
         float xx = (float)(u.x * u.x + v.x * v.x + q.x * q.x);
         float yy = (float)(u.y * u.y + v.y * v.y + q.y * q.y);
         float zz = (float)(u.z * u.z + v.z * v.z + q.z * q.z);
+        float izz = 1f / zz;
         float xy = (float)(u.x * u.y + v.x * v.y + q.x * q.y);
         float xz = (float)(u.x * u.z + v.x * v.z + q.x * q.z);
         float yz = (float)(u.y * u.z + v.y * v.z + q.y * q.z);
         Span(center, (float)Math.Max(a, Math.Max(b, c)), part,
-            xx - xz * xz / zz, yy - yz * yz / zz, 2 * (xy - xz * yz / zz), -xz / zz, -yz / zz, 1 / zz);
+            xx - xz * xz * izz, yy - yz * yz * izz, 2 * (xy - xz * yz * izz), -xz * izz, -yz * izz, izz);
     }
     void Ball(V center, float size, int part)
     {
         float k = size * size;
-        Span(center, size, part, 1 / k, 1 / k, 0, 0, 0, k);
+        Span(center, size, part, 1f / k, 1f / k, 0, 0, 0, k);
     }
-    static bool CanFuse(int a, int b)
-    {
-        if (a == 0 || b == 0 || a == b) return false;
-        // Smoothly fuse upper limb sockets (Leg..Leg+3) organically into Trunk
-        // without cumulatively inflating z-depth along repeated same-part spine/leg spheres.
-        return (a == Trunk && b >= Leg && b < Tip) || (b == Trunk && a >= Leg && a < Tip);
-    }
-    void Span(V center, float r, int part, float xx, float yy, float xy, float zx, float zy, float zz)
+    unsafe void Span(V center, float r, int part, float xx, float yy, float xy, float zx, float zy, float zz)
     {
         float cx = (float)((center.x + X0) * samples - .5f), cy = (float)((center.y + Y0) * samples - .5f);
         int x0 = Math.Max(radius + 1, (int)(cx - r * samples)), x1 = Math.Min(w - radius - 2, (int)(cx + r * samples));
         int y0 = Math.Max(radius + 1, (int)(cy - r * samples)), y1 = Math.Min(h - radius - 2, (int)(cy + r * samples));
-        xMin = Math.Min(xMin, x0);
-        xMax = Math.Max(xMax, x1);
-        yMin = Math.Min(yMin, y0);
-        yMax = Math.Max(yMax, y1);
+        if (x0 > x1 || y0 > y1) return;
+        if (x0 < xMin) xMin = x0;
+        if (x1 > xMax) xMax = x1;
+        if (y0 < yMin) yMin = y0;
+        if (y1 > yMax) yMax = y1;
+
         float k = 1f / samples;
-        const float fuseK = 7.2f;
-        for (int y = y0; y <= y1; y++)
+        float rZ = (float)Math.Sqrt(zz);
+        float cz = (float)center.z;
+        float inv2xx = 0.5f / xx;
+        float fourXX = 4f * xx;
+        byte bPart = (byte)part;
+        bool mayFuse = part == Trunk || (part >= Leg && part < Tip);
+
+        fixed (byte* pParts = parts)
+        fixed (float* pDepth = depth)
         {
-            float dy = (y - cy) * k;
-            float line = 1 - yy * dy * dy;
-            float skew = dy * xy;
-            float z0 = (float)center.z + dy * zy;
-            int i = y * w + x0;
-            for (int x = x0; x <= x1; x++, i++)
+            if (!mayFuse)
             {
-                float dx = (x - cx) * k, inside = line - dx * (xx * dx + skew);
-                if (inside <= 0)
-                    continue;
-                float z = z0 + dx * zx + (float)Math.Sqrt(inside * zz);
-                int old = parts[i];
-                if (old != 0)
+                // Fast path (~70% of spheres): analytical exact ellipse X-chord + early Z-cull before Sqrt!
+                for (int y = y0; y <= y1; y++)
                 {
-                    float zOld = depth[i];
-                    if (CanFuse(old, part))
+                    float dy = (y - cy) * k;
+                    float line = 1f - yy * dy * dy;
+                    float skew = dy * xy;
+                    float disc = skew * skew + fourXX * line;
+                    if (disc <= 0f) continue;
+                    float half = (float)Math.Sqrt(disc) * inv2xx;
+                    float mid = -skew * inv2xx;
+                    int rx0 = (int)Math.Ceiling(cx + (mid - half) * samples);
+                    int rx1 = (int)Math.Floor(cx + (mid + half) * samples);
+                    if (rx0 < x0) rx0 = x0;
+                    if (rx1 > x1) rx1 = x1;
+                    if (rx0 > rx1) continue;
+
+                    float z0 = cz + dy * zy;
+                    int row = y * w;
+                    byte* bp = pParts + row + rx0;
+                    float* dp = pDepth + row + rx0;
+                    float dx = (rx0 - cx) * k;
+                    for (int x = rx0; x <= rx1; x++, dx += k, bp++, dp++)
                     {
-                        float diff = z - zOld;
-                        if (Math.Abs(diff) < fuseK)
+                        float inside = line - dx * (xx * dx + skew);
+                        if (inside <= 0f) continue;
+                        float zBase = z0 + dx * zx;
+                        byte old = *bp;
+                        if (old != 0 && zBase + rZ <= *dp) continue;
+                        float z = zBase + (float)Math.Sqrt(inside * zz);
+                        if (old != 0 && z <= *dp) continue;
+                        *bp = bPart;
+                        *dp = z;
+                    }
+                }
+            }
+            else
+            {
+                // Limb-socket smooth-max fusion path with exact analytical X-chord!
+                const float fuseK = 7.2f;
+                const float invFuseK = 1f / fuseK;
+                bool isTrunk = part == Trunk;
+                for (int y = y0; y <= y1; y++)
+                {
+                    float dy = (y - cy) * k;
+                    float line = 1f - yy * dy * dy;
+                    float skew = dy * xy;
+                    float disc = skew * skew + fourXX * line;
+                    if (disc <= 0f) continue;
+                    float half = (float)Math.Sqrt(disc) * inv2xx;
+                    float mid = -skew * inv2xx;
+                    int rx0 = (int)Math.Ceiling(cx + (mid - half) * samples);
+                    int rx1 = (int)Math.Floor(cx + (mid + half) * samples);
+                    if (rx0 < x0) rx0 = x0;
+                    if (rx1 > x1) rx1 = x1;
+                    if (rx0 > rx1) continue;
+
+                    float z0 = cz + dy * zy;
+                    int row = y * w;
+                    byte* bp = pParts + row + rx0;
+                    float* dp = pDepth + row + rx0;
+                    float dx = (rx0 - cx) * k;
+                    for (int x = rx0; x <= rx1; x++, dx += k, bp++, dp++)
+                    {
+                        float inside = line - dx * (xx * dx + skew);
+                        if (inside <= 0f) continue;
+                        float zBase = z0 + dx * zx;
+                        byte old = *bp;
+                        if (old != 0)
                         {
-                            // C1-smooth polynomial smooth-max eliminates V-groove creases
-                            // where limbs attach organically to the shoulder and haunch.
-                            float f = (fuseK - Math.Abs(diff)) / fuseK;
-                            depth[i] = Math.Max(z, zOld) + f * f * fuseK * .25f;
-                            if (diff > 0) parts[i] = (byte)part;
-                            continue;
+                            float zOld = *dp;
+                            bool fuse = isTrunk ? (old >= Leg && old < Tip) : (old == Trunk);
+                            if (zBase + rZ <= (fuse ? zOld - fuseK : zOld)) continue;
+                            float z = zBase + (float)Math.Sqrt(inside * zz);
+                            if (fuse)
+                            {
+                                float diff = z - zOld;
+                                float adiff = diff < 0 ? -diff : diff;
+                                if (adiff < fuseK)
+                                {
+                                    float f = (fuseK - adiff) * invFuseK;
+                                    *dp = (diff > 0 ? z : zOld) + f * f * (fuseK * .25f);
+                                    if (diff > 0) *bp = bPart;
+                                    continue;
+                                }
+                            }
+                            if (z <= zOld) continue;
+                            *bp = bPart;
+                            *dp = z;
+                        }
+                        else
+                        {
+                            *bp = bPart;
+                            *dp = zBase + (float)Math.Sqrt(inside * zz);
                         }
                     }
-                    if (z <= zOld)
-                        continue;
                 }
-                parts[i] = (byte)part;
-                depth[i] = z;
             }
         }
     }
-    // Grow the union of all parts once, so the white keyline never cuts
-    // across a shoulder, the base of the tail, or a moving front paw.
-    void Outline(int color)
+
+    static unsafe void StampSoftEllipse(int* dstBase, int side, float cx, float cy, float rx, float ry, int maxAlpha)
     {
-        for (int y = yMin; y <= yMax; y++)
+        if (rx < 1f || ry < 1f || maxAlpha <= 0) return;
+        int x0 = Math.Max(0, (int)Math.Floor(cx - rx));
+        int x1 = Math.Min(side - 1, (int)Math.Ceiling(cx + rx));
+        int y0 = Math.Max(0, (int)Math.Floor(cy - ry));
+        int y1 = Math.Min(side - 1, (int)Math.Ceiling(cy + ry));
+        if (x0 > x1 || y0 > y1) return;
+        float invRx2 = 1f / (rx * rx), invRy2 = 1f / (ry * ry);
+        for (int y = y0; y <= y1; y++)
         {
-            int row = y * w;
-            for (int x = xMin; x <= xMax;)
+            float dy = (y + 0.5f) - cy;
+            float dy2 = dy * dy * invRy2;
+            if (dy2 >= 1f) continue;
+            float maxDx = rx * (float)Math.Sqrt(1f - dy2);
+            int rx0 = Math.Max(x0, (int)Math.Floor(cx - maxDx));
+            int rx1 = Math.Min(x1, (int)Math.Ceiling(cx + maxDx));
+            int* dst = dstBase + y * side + rx0;
+            for (int x = rx0; x <= rx1; x++, dst++)
             {
-                if (parts[row + x] == 0)
+                float dx = (x + 0.5f) - cx;
+                float r2 = dx * dx * invRx2 + dy2;
+                if (r2 >= 1f) continue;
+                float fall = 1f - r2;
+                int sa = (int)(maxAlpha * fall * fall + 0.5f);
+                if (sa <= 0) continue;
+                // Premultiplied shadow ink (RGB 45, 32, 31)
+                int sr = (45 * sa + 127) / 255;
+                int sg = (32 * sa + 127) / 255;
+                int sb = (31 * sa + 127) / 255;
+                int bg = *dst;
+                if (bg == 0)
                 {
-                    x++;
-                    continue;
+                    *dst = (sa << 24) | (sr << 16) | (sg << 8) | sb;
                 }
-                int lo = x;
-                while (x <= xMax && parts[row + x] != 0)
-                    x++;
-                for (int j = -radius; j <= radius; j++)
+                else
                 {
-                    int d = rim[Math.Abs(j)], offset = row + j * w;
-                    for (int i = offset + lo - d; i < offset + x + d; i++)
-                        pixels[i] = color;
+                    int isa = 255 - sa;
+                    int da = sa + ((((bg >> 24) & 255) * isa + 127) / 255);
+                    int dr = sr + ((((bg >> 16) & 255) * isa + 127) / 255);
+                    int dg = sg + ((((bg >> 8) & 255) * isa + 127) / 255);
+                    int db = sb + (((bg & 255) * isa + 127) / 255);
+                    if (da > 255) da = 255; if (dr > 255) dr = 255; if (dg > 255) dg = 255; if (db > 255) db = 255;
+                    *dst = (da << 24) | (dr << 16) | (dg << 8) | db;
+                }
+            }
+        }
+    }
+
+    unsafe void ShadowDirect(int* pDstBase, int side, float drawX, float drawY, float unit)
+    {
+        V a = hips, b = chest;
+        double l = a.Dot(Axes.Camera.up), r = b.Dot(Axes.Camera.up);
+        float x1 = (float)(a.x + l * .23), y1 = (float)(Axes.Below * (a.Dot(Axes.Camera.nose) + l * .08));
+        float x2 = (float)(b.x + r * .23), y2 = (float)(Axes.Below * (b.Dot(Axes.Camera.nose) + r * .08));
+        double alt = Math.Max(0, Math.Min(l, r) - 22);
+        double shrink = 1.0 / (1.0 + alt * .012);
+        int bodyAlpha = Math.Max(8, (int)Math.Round(22 * shrink));
+        float cx = drawX + (x1 + x2) * .5f * unit;
+        float cy = drawY + (y1 + y2) * .5f * unit;
+        float rx = (Math.Abs(x1 - x2) * .5f + (float)(19.5 * shrink)) * unit;
+        float ry = (Math.Abs(y1 - y2) * .5f + (float)(6.8 * shrink)) * unit;
+        StampSoftEllipse(pDstBase, side, cx, cy, rx, ry, bodyAlpha);
+
+        int footAlpha = Math.Max(6, (int)Math.Round(18 * shrink));
+        for (int k = 0; k < 4; k++)
+        {
+            V foot = paws[k];
+            if (foot.Dot(Axes.Camera.up) > 14) continue;
+            float fx = drawX + (float)foot.x * unit;
+            float fy = drawY + (float)(Axes.Below * foot.Dot(Axes.Camera.nose)) * unit;
+            StampSoftEllipse(pDstBase, side, fx, fy, 8.6f * unit, 3.4f * unit, footAlpha);
+        }
+        if (yarnRadius > 2)
+        {
+            float yx = drawX + (float)yarnPos.x * unit;
+            float yy = drawY + (float)(Axes.Below * yarnPos.Dot(Axes.Camera.nose)) * unit;
+            float ys = (float)(yarnRadius * 1.25) * unit;
+            StampSoftEllipse(pDstBase, side, yx, yy, ys, ys * .38f, 20);
+        }
+    }
+
+    // Direct zero-copy desktop path: renders soft shadow + supersampled 3D surface directly
+    // into DesktopCat's premultiplied ARGB DIBSection with ZERO GDI+ calls on normal frames!
+    public unsafe void DrawDirect(IntPtr dibPixels, int side, Graphics g, float drawX, float drawY, float unit, int id, Posture pose, double clock)
+    {
+        p = pose;
+        coat = id; beat = clock;
+        Clear();
+        Solve();
+        Palette();
+        Build();
+
+        // Direct pure-unsafe soft contact shadow (zero GDI+ overhead!)
+        ShadowDirect((int*)dibPixels, side, drawX, drawY, unit);
+
+        if (xMin <= xMax && yMin <= yMax)
+        {
+            Soften();
+            Outline(border);
+            int pad = radius + softD + 2;
+            dirtyX0 = xMin - pad; dirtyX1 = xMax + pad;
+            dirtyY0 = yMin - pad; dirtyY1 = yMax + pad;
+
+            float k = 1f / samples;
+            int gap = Math.Max(1, (int)Math.Round(.6 * samples));
+            int gapW = gap * w;
+            float nz = 2f * k;
+            int spanY = yMax - yMin + 1;
+            int area = spanY * (xMax - xMin + 1);
+            if (area >= 9000 && Environment.ProcessorCount >= 4)
+            {
+                int chunks = Math.Min(4, spanY / 12);
+                int step = (spanY + chunks - 1) / chunks;
+                Parallel.For(0, chunks, c =>
+                {
+                    int ys = yMin + c * step;
+                    int ye = Math.Min(yMax, ys + step - 1);
+                    if (ys <= ye) PaintRows(ys, ye, gap, gapW, k, nz);
+                });
+            }
+            else
+            {
+                PaintRows(yMin, yMax, gap, gapW, k, nz);
+            }
+
+            // Direct fixed-point 2x2 bilinear alpha-over blit straight into DIBSection!
+            int sxMin = Math.Max(0, xMin - radius - 2);
+            int syMin = Math.Max(0, yMin - radius - 2);
+            int sxMax = Math.Min(w - 2, xMax + radius + 2);
+            int syMax = Math.Min(h - 2, yMax + radius + 2);
+
+            float scaleToScreen = unit / samples;
+            int dx0 = Math.Max(0, (int)Math.Floor(drawX + (sxMin - X0 * samples) * scaleToScreen));
+            int dy0 = Math.Max(0, (int)Math.Floor(drawY + (syMin - Y0 * samples) * scaleToScreen));
+            int dx1 = Math.Min(side - 1, (int)Math.Ceiling(drawX + (sxMax - X0 * samples) * scaleToScreen));
+            int dy1 = Math.Min(side - 1, (int)Math.Ceiling(drawY + (syMax - Y0 * samples) * scaleToScreen));
+
+            if (dx0 <= dx1 && dy0 <= dy1)
+            {
+                double invScale = samples / (double)unit;
+                int stepX16 = (int)Math.Round(invScale * 65536.0);
+                double baseSx = ((dx0 + 0.5 - drawX) * invScale + X0 * samples - 0.5);
+                double baseSy = ((dy0 + 0.5 - drawY) * invScale + Y0 * samples - 0.5);
+                int startSx16 = (int)Math.Round(baseSx * 65536.0);
+                int maxSx = w - 2, maxSy = h - 2;
+
+                fixed (int* pSrc = pixels)
+                {
+                    int* pDstBase = (int*)dibPixels;
+                    for (int dy = dy0; dy <= dy1; dy++)
+                    {
+                        int sy16 = (int)Math.Round((baseSy + (dy - dy0) * invScale) * 65536.0);
+                        int sy = sy16 >> 16;
+                        if (sy < 0 || sy > maxSy) continue;
+                        int fy = (sy16 >> 8) & 255;
+                        int ify = 256 - fy;
+                        int* row0 = pSrc + sy * w;
+                        int* row1 = row0 + w;
+                        int* dst = pDstBase + dy * side + dx0;
+                        int sx16 = startSx16;
+                        for (int dx = dx0; dx <= dx1; dx++, sx16 += stepX16, dst++)
+                        {
+                            int sx = sx16 >> 16;
+                            if (sx < 0 || sx > maxSx) continue;
+                            int c00 = row0[sx], c10 = row0[sx + 1], c01 = row1[sx], c11 = row1[sx + 1];
+                            if ((c00 | c10 | c01 | c11) == 0) continue;
+
+                            int fx = (sx16 >> 8) & 255;
+                            int ifx = 256 - fx;
+                            int w00 = (ifx * ify) >> 8;
+                            int w10 = (fx * ify) >> 8;
+                            int w01 = (ifx * fy) >> 8;
+                            int w11 = (fx * fy) >> 8;
+
+                            int sa = (((c00 >> 24) & 255) * w00 + ((c10 >> 24) & 255) * w10 + ((c01 >> 24) & 255) * w01 + ((c11 >> 24) & 255) * w11 + 128) >> 8;
+                            if (sa == 0) continue;
+                            int sr = (((c00 >> 16) & 255) * w00 + ((c10 >> 16) & 255) * w10 + ((c01 >> 16) & 255) * w01 + ((c11 >> 16) & 255) * w11 + 128) >> 8;
+                            int sg = (((c00 >> 8) & 255) * w00 + ((c10 >> 8) & 255) * w10 + ((c01 >> 8) & 255) * w01 + ((c11 >> 8) & 255) * w11 + 128) >> 8;
+                            int sb = ((c00 & 255) * w00 + (c10 & 255) * w10 + (c01 & 255) * w01 + (c11 & 255) * w11 + 128) >> 8;
+
+                            if (sa >= 255)
+                            {
+                                *dst = unchecked((int)0xff000000) | (sr << 16) | (sg << 8) | sb;
+                            }
+                            else
+                            {
+                                int bg = *dst;
+                                if (bg == 0)
+                                {
+                                    *dst = (sa << 24) | (sr << 16) | (sg << 8) | sb;
+                                }
+                                else
+                                {
+                                    int isa = 255 - sa;
+                                    int da = sa + ((((bg >> 24) & 255) * isa + 127) / 255);
+                                    int dr = sr + ((((bg >> 16) & 255) * isa + 127) / 255);
+                                    int dg = sg + ((((bg >> 8) & 255) * isa + 127) / 255);
+                                    int db = sb + (((bg & 255) * isa + 127) / 255);
+                                    if (da > 255) da = 255; if (dr > 255) dr = 255; if (dg > 255) dg = 255; if (db > 255) db = 255;
+                                    *dst = (da << 24) | (dr << 16) | (dg << 8) | db;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        bool hasAccents = p.slapL > .02 || p.slapR > .02 || p.spinner > .02 || p.snooze > .02 ||
+            p.hearts > .02 || p.stars > .02 || p.call > .02 || yarnRadius >= 3;
+        if (hasAccents)
+        {
+            g.ResetTransform();
+            g.TranslateTransform(drawX, drawY);
+            g.ScaleTransform(unit, unit);
+            Accents(g);
+        }
+    }
+
+    // Grow the union of all parts once using fast branch-free horizontal runs.
+    unsafe void Outline(int color)
+    {
+        fixed (byte* pParts = parts)
+        fixed (int* pPix = pixels)
+        {
+            for (int y = yMin; y <= yMax; y++)
+            {
+                int row = y * w;
+                byte* pr = pParts + row;
+                for (int x = xMin; x <= xMax;)
+                {
+                    if (pr[x] == 0) { x++; continue; }
+                    int lo = x;
+                    while (x <= xMax && pr[x] != 0) x++;
+                    for (int j = -radius; j <= radius; j++)
+                    {
+                        int d = rim[j < 0 ? -j : j];
+                        int* dst = pPix + row + j * w + lo - d;
+                        int* end = pPix + row + j * w + x + d;
+                        while (dst < end) *dst++ = color;
+                    }
                 }
             }
         }
@@ -145,96 +467,184 @@ internal sealed partial class Cat
 
     // Round the union (in particular ears, cheeks and folded legs) at model
     // scale. Filter the coverage only, never blur a marking into another part.
-    void Soften()
+    unsafe void Soften()
     {
-        int d=(int)Math.Round(2.05*samples);
-        int left=xMin-d-1, right=xMax+d,top=yMin-d-1,bottom=yMax+d;
-        Array.Clear(integral,top*w+left,right-left+1);
-        for(int y=top+1;y<=bottom;y++)
+        int d = softD;
+        int left = xMin - d - 1, right = xMax + d, top = yMin - d - 1, bottom = yMax + d;
+        int fullArea = (2 * d + 1) * (2 * d + 1);
+        int low = (int)(.472 * fullArea), up = w * (d + 1), down = w * d;
+
+        fixed (byte* pParts = parts)
+        fixed (float* pDepth = depth)
+        fixed (int* pInt = integral)
         {
-            int sum=0;
-            integral[y*w+left]=0;
-            for(int i=y*w+left+1;i<=y*w+right;i++)
+            int* topRow = pInt + top * w + left;
+            for (int c = right - left + 1; c > 0; c--) *topRow++ = 0;
+            for (int y = top + 1; y <= bottom; y++)
             {
-                if(parts[i]!=0)sum++;
-                integral[i]=sum+integral[i-w];
-            }
-        }
-        int low=(int)(.472*(2*d+1)*(2*d+1)), up=w*(d+1), down=w*d;
-        for(int y=yMin;y<=yMax;y++)
-        {
-            for(int i=y*w+xMin;i<=y*w+xMax;i++)
-            {
-                int score=integral[i+down+d]-integral[i+down-d-1]-integral[i-up+d]+integral[i-up-d-1];
-                if(score<low){parts[i]=0;continue;}
-                if(parts[i]!=0)continue;
-                for(int n=1;n<=d;n++)
+                int sum = 0;
+                int rowOff = y * w;
+                int* cur = pInt + rowOff + left;
+                int* prev = cur - w;
+                byte* bp = pParts + rowOff + left + 1;
+                *cur++ = 0;
+                prev++;
+                for (int x = left + 1; x <= right; x++, cur++, prev++, bp++)
                 {
-                    int j=parts[i+n]!=0?i+n:parts[i+w*n]!=0?i+w*n:parts[i-n]!=0?i-n:i-w*n;
-                    if(parts[j]==0)continue;
-                    parts[i]=parts[j];depth[i]=depth[j];break;
+                    if (*bp != 0) sum++;
+                    *cur = sum + *prev;
+                }
+            }
+            for (int y = yMin; y <= yMax; y++)
+            {
+                int row = y * w;
+                for (int x = xMin, i = row + xMin; x <= xMax; x++, i++)
+                {
+                    int score = pInt[i + down + d] - pInt[i + down - d - 1] - pInt[i - up + d] + pInt[i - up - d - 1];
+                    if (score == fullArea && pParts[i] != 0) continue;
+                    if (score < low) { pParts[i] = 0; continue; }
+                    if (pParts[i] != 0) continue;
+                    for (int n = 1; n <= d; n++)
+                    {
+                        int j = pParts[i + n] != 0 ? i + n
+                              : pParts[i + w * n] != 0 ? i + w * n
+                              : pParts[i - n] != 0 ? i - n
+                              : i - w * n;
+                        if (pParts[j] == 0) continue;
+                        pParts[i] = pParts[j];
+                        pDepth[i] = pDepth[j];
+                        break;
+                    }
                 }
             }
         }
     }
-    double CreaseWeight(int a,int b)
+
+    static double CreaseWeightFast(byte i, byte j, float dz)
     {
-        int i=parts[a], j=parts[b];
-        if(j==0 || i==j || j==Ear || i==Ear || (i>=Tail && j>=Tail))return 0;
-        if(i>=Leg && i<Tail && j>=Leg && j<Tail && (i-Leg)%4==(j-Leg)%4)return 0;
-        float dz=depth[a]-depth[b];
-        // Crisp separation around the 3D yarn ball so paws resting on top or head behind it read clearly
-        if(i==Yarn || j==Yarn)return Ease.Ramp(dz,1.8,4.6)*.88;
-        // Never draw an artificial crease where an attached upper limb meets the torso;
-        // only gently separate a paw/limb that is clearly raised out in front of the trunk.
-        if(i>=Leg && i<Tip && j==Trunk)return Ease.Ramp(dz,11.5,16.5)*.62;
-        if(i>=Tip && i<Tail && j==Trunk)return Ease.Ramp(dz,8.5,13.0)*.75;
-        return Ease.Ramp(dz,4.2,7.2)*.88;
+        if (j == 0 || i == j || j == Ear || i == Ear || (i >= Tail && j >= Tail)) return 0;
+        if (i >= Leg && i < Tail && j >= Leg && j < Tail && ((i - Leg) & 3) == ((j - Leg) & 3)) return 0;
+        if (i == Yarn || j == Yarn) return Ease.Ramp(dz, 1.8, 4.6) * .88;
+        if (i >= Leg && i < Tip && j == Trunk) return Ease.Ramp(dz, 11.5, 16.5) * .62;
+        if (i >= Tip && i < Tail && j == Trunk) return Ease.Ramp(dz, 8.5, 13.0) * .75;
+        return Ease.Ramp(dz, 4.2, 7.2) * .88;
     }
-    void Paint(Graphics g)
+
+    unsafe void PaintRows(int yStart, int yEnd, int gap, int gapW, float k, float nz)
     {
+        fixed (byte* pParts = parts)
+        fixed (float* pDepth = depth)
+        fixed (int* pPix = pixels)
+        {
+            for (int row = yStart; row <= yEnd; row++)
+            {
+                double qy = (row + .5) * k - Y0;
+                int rowOff = row * w;
+                byte* bp = pParts + rowOff + xMin;
+                float* dp = pDepth + rowOff + xMin;
+                int* ip = pPix + rowOff + xMin;
+                double qx = (xMin + .5) * k - X0;
+                for (int x = xMin; x <= xMax; x++, qx += k, bp++, dp++, ip++)
+                {
+                    byte id = *bp;
+                    if (id == 0) continue;
+                    float zc = *dp;
+                    float zl = (bp[-1] != 0 && Math.Abs(dp[-1] - zc) < 4.5f) ? dp[-1] : zc;
+                    float zr = (bp[1] != 0 && Math.Abs(dp[1] - zc) < 4.5f) ? dp[1] : zc;
+                    float zu = (bp[-w] != 0 && Math.Abs(dp[-w] - zc) < 4.5f) ? dp[-w] : zc;
+                    float zd = (bp[w] != 0 && Math.Abs(dp[w] - zc) < 4.5f) ? dp[w] : zc;
+                    float dzx = zr - zl, dzy = zd - zu;
+                    float inv = 1f / (float)Math.Sqrt(dzx * dzx + dzy * dzy + nz * nz);
+                    double shade = (.24f * dzx + .62f * dzy + .74f * nz) * inv - .58;
+                    int color = Pigment(qx, qy, zc, id, shade);
+                    if (id != Trunk && id != Ear)
+                    {
+                        byte n1 = bp[gap], n2 = bp[-gap], n3 = bp[gapW], n4 = bp[-gapW];
+                        if (n1 != id || n2 != id || n3 != id || n4 != id)
+                        {
+                            double cw = 0, t;
+                            if (n1 != id) { t = CreaseWeightFast(id, n1, zc - dp[gap]); if (t > cw) cw = t; }
+                            if (n2 != id) { t = CreaseWeightFast(id, n2, zc - dp[-gap]); if (t > cw) cw = t; }
+                            if (n3 != id) { t = CreaseWeightFast(id, n3, zc - dp[gapW]); if (t > cw) cw = t; }
+                            if (n4 != id) { t = CreaseWeightFast(id, n4, zc - dp[-gapW]); if (t > cw) cw = t; }
+                            if (cw > .02) color = Blend(color, seam, cw);
+                        }
+                    }
+                    *ip = color;
+                }
+            }
+        }
+    }
+
+    unsafe void Paint(Graphics g)
+    {
+        if (xMin > xMax || yMin > yMax) return;
         Soften();
         Outline(border);
-        float k=1f/samples;
-        int gap=Math.Max(1,(int)Math.Round(.6*samples));
-        float nz=2f*k;
-        for(int row=yMin;row<=yMax;row++)
+        int pad = radius + softD + 2;
+        dirtyX0 = xMin - pad; dirtyX1 = xMax + pad;
+        dirtyY0 = yMin - pad; dirtyY1 = yMax + pad;
+
+        float k = 1f / samples;
+        int gap = Math.Max(1, (int)Math.Round(.6 * samples));
+        int gapW = gap * w;
+        float nz = 2f * k;
+
+        int spanY = yMax - yMin + 1;
+        int area = spanY * (xMax - xMin + 1);
+        if (area >= 24000 && Environment.ProcessorCount >= 4)
         {
-            double y=(row+.5)*k-Y0;
-            for(int x=xMin,i=row*w+xMin;x<=xMax;x++,i++)
+            int chunks = Math.Min(4, spanY / 16);
+            int step = (spanY + chunks - 1) / chunks;
+            Parallel.For(0, chunks, c =>
             {
-                int id=parts[i];
-                if(id==0) continue;
-                float zc=depth[i];
-                float zl=(parts[i-1]!=0&&Math.Abs(depth[i-1]-zc)<4.5f)?depth[i-1]:zc;
-                float zr=(parts[i+1]!=0&&Math.Abs(depth[i+1]-zc)<4.5f)?depth[i+1]:zc;
-                float zu=(parts[i-w]!=0&&Math.Abs(depth[i-w]-zc)<4.5f)?depth[i-w]:zc;
-                float zd=(parts[i+w]!=0&&Math.Abs(depth[i+w]-zc)<4.5f)?depth[i+w]:zc;
-                float dzx=zr-zl, dzy=zd-zu;
-                float inv=(float)(1.0/Math.Sqrt(dzx*dzx+dzy*dzy+nz*nz));
-                // Soft top-front-left studio key light (positive on crown/cheeks, negative under chin/belly).
-                double shade=(.24*dzx+.62*dzy+.74*nz)*inv-.58;
-                int color=Pigment(new V((x+.5)*k-X0,y,zc),id,shade);
-                if(id!=Trunk && id!=Ear)
-                {
-                    double cw=Math.Max(Math.Max(CreaseWeight(i,i+gap),CreaseWeight(i,i-gap)),
-                        Math.Max(CreaseWeight(i,i+gap*w),CreaseWeight(i,i-gap*w)));
-                    if(cw>.02)color=Blend(color,seam,cw);
-                }
-                pixels[i]=color;
-            }
+                int ys = yMin + c * step;
+                int ye = Math.Min(yMax, ys + step - 1);
+                if (ys <= ye) PaintRows(ys, ye, gap, gapW, k, nz);
+            });
         }
-        var rect=new Rectangle(0,0,w,h);
-        var map=surface.LockBits(rect,ImageLockMode.WriteOnly,PixelFormat.Format32bppPArgb);
+        else
+        {
+            PaintRows(yMin, yMax, gap, gapW, k, nz);
+        }
+
+        // Snap tight dirty-rect to exact model-unit multiples of samples for bit-accurate DrawImage mapping!
+        int left = Math.Max(0, (xMin - radius - 2) / samples);
+        int top = Math.Max(0, (yMin - radius - 2) / samples);
+        int right = Math.Min(Width, (xMax + radius + 2 + samples) / samples);
+        int bottom = Math.Min(Height, (yMax + radius + 2 + samples) / samples);
+        int lx = left * samples, ly = top * samples;
+        int bw = (right - left) * samples, bh = (bottom - top) * samples;
+        if (bw <= 0 || bh <= 0) return;
+
+        var lockRect = new Rectangle(lx, ly, bw, bh);
+        var map = surface.LockBits(lockRect, ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
         try
         {
-            int start=Math.Max(0,yMin-radius-5*samples)*w;
-            int end=Math.Min(h,yMax+radius+5*samples)*w;
-            Marshal.Copy(pixels,start,IntPtr.Add(map.Scan0,start*4),end-start);
+            fixed (int* pSrc = pixels)
+            {
+                byte* dstBase = (byte*)map.Scan0;
+                int stride = map.Stride;
+                for (int y = 0; y < bh; y++)
+                {
+                    int* srcRow = pSrc + (ly + y) * w + lx;
+                    int* dstRow = (int*)(dstBase + y * stride);
+                    int n = bw;
+                    while (n >= 4)
+                    {
+                        dstRow[0] = srcRow[0]; dstRow[1] = srcRow[1];
+                        dstRow[2] = srcRow[2]; dstRow[3] = srcRow[3];
+                        dstRow += 4; srcRow += 4; n -= 4;
+                    }
+                    while (n-- > 0) *dstRow++ = *srcRow++;
+                }
+            }
         }
-        finally{surface.UnlockBits(map);}
-        int top=Math.Max(0,(yMin-radius)/samples);
-        int bottom=Math.Min(Height,(yMax+radius+samples)/samples);
-        g.DrawImage(surface,new RectangleF(-X0,top-Y0,Width,bottom-top),new RectangleF(0,top*samples,w,(bottom-top)*samples),GraphicsUnit.Pixel);
+        finally { surface.UnlockBits(map); }
+
+        g.DrawImage(surface,
+            new RectangleF(left - X0, top - Y0, right - left, bottom - top),
+            new RectangleF(lx, ly, bw, bh),
+            GraphicsUnit.Pixel);
     }
 }

@@ -12,7 +12,7 @@ try {
     $resources = Get-ChildItem -Path .\sounds\*.wav -File | Sort-Object Name | ForEach-Object {
         "/resource:$($_.FullName),$($_.Name)"
     }
-    & $compiler /nologo /codepage:65001 /optimize+ /platform:x64 /target:winexe /win32icon:src\cat.ico "/out:$out\PawCursor.exe" @resources @sources
+    & $compiler /nologo /unsafe /codepage:65001 /optimize+ /platform:x64 /target:winexe /win32icon:src\cat.ico "/out:$out\PawCursor.exe" @resources @sources
     if ($LASTEXITCODE) { throw 'Build failed. Close any running copy in bin before rebuilding.' }
     if ($Test) {
         $check = Start-Process -FilePath "$out\PawCursor.exe" -ArgumentList '--test' -WindowStyle Hidden -PassThru

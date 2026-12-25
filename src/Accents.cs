@@ -4,6 +4,8 @@ using System.Drawing.Drawing2D;
 
 internal sealed partial class Cat
 {
+    SolidBrush shadowBrush;
+    int shadowBrushAlpha = -1;
     void Shadow(Graphics g)
     {
         // Soft contact at each foot and a diffuse, height-dependent cast shadow.
@@ -14,28 +16,39 @@ internal sealed partial class Cat
         double alt=Math.Max(0,Math.Min(l,r)-22);
         double shrink=1/(1+alt*.012);
         int shadeA=Math.Max(2,(int)Math.Round(4*shrink));
+        if(shadowBrush==null || shadowBrushAlpha!=shadeA)
+        {
+            if(shadowBrush!=null)shadowBrush.Dispose();
+            shadowBrush=new SolidBrush(Color.FromArgb(shadeA,45,32,31));
+            shadowBrushAlpha=shadeA;
+        }
+        var ink=shadowBrush;
+        float bx0=Math.Min(x1,x2), by0=Math.Min(y1,y2), bdx=Math.Abs(x1-x2), bdy=Math.Abs(y1-y2);
+        float[] fx=new float[4], fy=new float[4];
+        bool[] fvis=new bool[4];
+        for(int k=0;k<4;k++)
+        {
+            V foot=paws[k];
+            if(foot.Dot(Axes.Camera.up)<=14)
+            {
+                fvis[k]=true;
+                fx[k]=(float)foot.x;
+                fy[k]=(float)(Axes.Below*foot.Dot(Axes.Camera.nose));
+            }
+        }
+        bool hasYarn=yarnRadius>2;
+        float yx=(float)yarnPos.x, yy=hasYarn?(float)(Axes.Below*yarnPos.Dot(Axes.Camera.nose)):0;
         for(int i=0;i<5;i++)
         {
-            using(var ink=new SolidBrush(Color.FromArgb(shadeA,45,32,31)))
+            float width=(float)((13+i*1.5f)*shrink);
+            g.FillEllipse(ink,bx0-width,by0-width*.35f,bdx+width*2,bdy+width*.7f);
+            float size=5+i*.9f, sy=size*.4f, s2=2*size, sy2=.8f*size;
+            for(int k=0;k<4;k++)
+                if(fvis[k])g.FillEllipse(ink,fx[k]-size,fy[k]-sy,s2,sy2);
+            if(hasYarn)
             {
-                float width=(float)((13+i*1.5f)*shrink);
-                g.FillEllipse(ink,Math.Min(x1,x2)-width,Math.Min(y1,y2)-width*.35f,
-                    Math.Abs(x1-x2)+width*2,Math.Abs(y1-y2)+width*.7f);
-                for(int k=0;k<4;k++)
-                {
-                    V foot=paws[k];
-                    double h=foot.Dot(Axes.Camera.up);
-                    if(h>14)continue;
-                    float offset=(float)(Axes.Below*foot.Dot(Axes.Camera.nose));
-                    float size=5+i*.9f;
-                    g.FillEllipse(ink,(float)foot.x-size,offset-size*.4f,2*size,.8f*size);
-                }
-                if(yarnRadius>2)
-                {
-                    float yOff=(float)(Axes.Below*yarnPos.Dot(Axes.Camera.nose));
-                    float ys=(float)(yarnRadius*.92+i*1.1);
-                    g.FillEllipse(ink,(float)yarnPos.x-ys,yOff-ys*.38f,2*ys,.76f*ys);
-                }
+                float ys=(float)(yarnRadius*.92+i*1.1);
+                g.FillEllipse(ink,yx-ys,yy-ys*.38f,2*ys,.76f*ys);
             }
         }
     }

@@ -26,7 +26,7 @@ internal sealed partial class Kitten
     Posture body,previous;
     V restAnchor,centerOfPlay,jumpFrom,jumpTo,jumpSlideVel;
     double rest,age,blend,stride,fast,slow,look,blink,pause,lookX,lookY;
-    double busyAge,hold,heldTime,releaseTime,quietWheel,rollSpeed,rollPhase,step;
+    double busyAge,hold,heldTime,releaseTime,quietWheel,rollSpeed,rollPhase,scrollEnergy,step;
     double swatTime,tapDelay,calling=-1,queued,volume,stillTime;
     double earSpring,earVel,prevSpeed,peakCursorSpeed,gaitMix;
     double jumpDuration,jumpHeight,jumpYaw,pounceCooldown;
@@ -48,7 +48,7 @@ internal sealed partial class Kitten
         action=state="idle";
         manual="";
         rest=age=stride=fast=slow=look=blink=pause=lookX=lookY=0;
-        busyAge=hold=heldTime=releaseTime=quietWheel=rollSpeed=rollPhase=step=0;
+        busyAge=hold=heldTime=releaseTime=quietWheel=rollSpeed=rollPhase=scrollEnergy=step=0;
         swatTime=tapDelay=queued=volume=duration=stillTime=0;calling=-1;
         earSpring=earVel=prevSpeed=peakCursorSpeed=gaitMix=0;
         jumpFrom=jumpTo=point;jumpSlideVel=new V();jumpDuration=.58;jumpHeight=44;jumpYaw=path.yaw;pounceCooldown=0;
@@ -81,7 +81,7 @@ internal sealed partial class Kitten
             stride=feet.AlignStride(next=="run",body);
             gaitMix=next=="run"?1:0;
         }
-        if(next=="roll")rollPhase=rollSpeed=quietWheel=0;
+        if(next=="roll")rollPhase=rollSpeed=quietWheel=scrollEnergy=0;
         if(next=="wake"||next=="roll"||next=="purr360"||next=="spinFall"||next=="pounce"||next=="earScratch"||next=="peekBug"||next=="startle")
             feet.Reset();
     }
@@ -481,18 +481,26 @@ internal sealed partial class Kitten
         }
         if(f.scroll!=0 && !playing && !pouncing && !petting && !startling)
         {
-            Change("roll",.117);
+            bool wasRolling=action=="roll";
+            if(!wasRolling)Change("roll",.117);
             quietWheel=0;
-            wheelSign=f.scroll>0?1:-1;
-            if(path.screenSpeed<35)path.Pivot(-wheelSign*1.135,260/Pursuit.Radius);
+            scrollEnergy=Math.Min(1,scrollEnergy+Math.Abs(f.scroll)/360.0);
+            int nextSign=f.scroll>0?1:-1;
+            if(!wasRolling||nextSign!=wheelSign)
+            {
+                wheelSign=nextSign;
+                if(path.screenSpeed<35)path.Pivot(-wheelSign*1.135,260/Pursuit.Radius);
+            }
         }
         if(action=="roll")
         {
             quietWheel+=dt;
-            double speed=quietWheel>.16?3.3:1.18+Ease.Ramp(Math.Abs(f.scroll),120,480)*2;
-            rollSpeed=Ease.Mix(rollSpeed,speed,Ease.Follow(14,dt));
+            scrollEnergy=Math.Max(0,scrollEnergy-dt*2.4);
+            double settleWait=f.fastRest?.16:.26;
+            double speed=quietWheel>settleWait?2.55:1.55+scrollEnergy*1.35;
+            rollSpeed=Ease.Mix(rollSpeed,speed,Ease.Follow(10,dt));
             double next=rollPhase+rollSpeed*dt;
-            if(quietWheel>.16 && Math.Floor(next+.1)>Math.Floor(rollPhase+.1))
+            if(quietWheel>settleWait && Math.Floor(next+.1)>Math.Floor(rollPhase+.1))
             {
                 Change("idle",.255);pause=.255;
             }

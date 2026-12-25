@@ -78,8 +78,10 @@ partial class DesktopCat : Form
         }
         base.WndProc(ref m);
     }
-    IntPtr dc, dib, previous, monitor;
+    IntPtr dc, dib, dibPixels, previous, monitor;
     Bitmap bitmap;
+    Graphics bmpGraphics;
+    readonly byte[] rawBuf = new byte[64];
     int side, selected = 1;
     Rectangle area;
     float scale, dpi = 1;
@@ -101,13 +103,15 @@ partial class DesktopCat : Form
     void ReadWheel(IntPtr h)
     {
         uint offset = (uint)(8 + 2 * IntPtr.Size), len = 64;
-        byte[] bytes = new byte[64];
-        uint read = GetRawInputData(h, 0x10000003, bytes, ref len, offset);
-        if (read == UInt32.MaxValue || read < offset + 8 || len > 64 || bytes[0] != 0)
+        uint read = GetRawInputData(h, 0x10000003, rawBuf, ref len, offset);
+        if (read == UInt32.MaxValue || read < offset + 8 || len > 64 || rawBuf[0] != 0)
             return;
         int pos = (int)offset + 4;
-        if ((BitConverter.ToUInt16(bytes, pos) & 0x400) != 0)
-            wheel -= BitConverter.ToInt16(bytes, pos + 2);
+        if ((BitConverter.ToUInt16(rawBuf, pos) & 0x400) != 0)
+        {
+            wheel -= BitConverter.ToInt16(rawBuf, pos + 2);
+            if (!test && timer.Interval > 10) timer.Interval = 10;
+        }
     }
 
     static readonly string[] coats = { "黑猫", "橘猫", "白猫 · 灰色爱心", "三花", "美短 · 银虎斑", "狸花", "暹罗猫" };
@@ -372,6 +376,11 @@ partial class DesktopCat : Form
     }
     void Release()
     {
+        if (bmpGraphics != null)
+        {
+            bmpGraphics.Dispose();
+            bmpGraphics = null;
+        }
         if (bitmap != null)
         {
             bitmap.Dispose();
@@ -414,12 +423,30 @@ partial class DesktopCat : Form
         side = n;
         dc = CreateCompatibleDC(IntPtr.Zero);
         var h = new Header { size = 40, width = n, height = -n, planes = 1, depth = 32 };
-        IntPtr pixels;
-        dib = CreateDIBSection(dc, ref h, 0, out pixels, IntPtr.Zero, 0);
+        dib = CreateDIBSection(dc, ref h, 0, out dibPixels, IntPtr.Zero, 0);
         if (dib == IntPtr.Zero)
             throw new Win32Exception();
         previous = SelectObject(dc, dib);
-        bitmap = new Bitmap(n, n, n * 4, PixelFormat.Format32bppPArgb, pixels);
+        bitmap = new Bitmap(n, n, n * 4, PixelFormat.Format32bppPArgb, dibPixels);
+        bmpGraphics = Graphics.FromImage(bitmap);
+        bmpGraphics.SmoothingMode = SmoothingMode.AntiAlias;
+        bmpGraphics.InterpolationMode = InterpolationMode.HighQualityBilinear;
+        bmpGraphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+    }
+    unsafe void ClearDib()
+    {
+        if (dibPixels == IntPtr.Zero || side <= 0) return;
+        int total = side * side;
+        long* p = (long*)dibPixels;
+        int quads = total >> 1;
+        while (quads >= 8)
+        {
+            p[0] = 0; p[1] = 0; p[2] = 0; p[3] = 0;
+            p[4] = 0; p[5] = 0; p[6] = 0; p[7] = 0;
+            p += 8; quads -= 8;
+        }
+        while (quads-- > 0) *p++ = 0;
+        if ((total & 1) != 0) *(int*)p = 0;
     }
 
 
@@ -551,11 +578,12 @@ partial class DesktopCat : Form
             if (IsDisposed || paused || !ready)
                 return;
             effects.Step(pose.state, input.time, coat == 1, pose.hit, pose.voice);
-            timer.Interval = test ? 1 : pose.state == "sleep" ? 36 : 10;
-            if (!test && input.time > raise && !studio.Visible)
+            bool calm = (pose.state == "idle" || pose.state == "sit") && input.press == 0 && input.scroll == 0 && !input.grab;
+            timer.Interval = test ? 1 : pose.state == "sleep" ? 48 : calm ? 22 : 10;
+            if (!test && input.time > raise && !studio.Visible && pose.state != "roll")
             {
                 SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13);
-                raise = input.time + 1.5;
+                raise = input.time + 3.0;
             }
             var size = new Size(side, side);
             var src = Point.Empty;

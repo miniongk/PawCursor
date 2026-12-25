@@ -5,11 +5,12 @@ internal sealed partial class Cat
     static int RGB(int c){return c|unchecked((int)0xff000000);}
     static int Blend(int a,int b,double f)
     {
-        int w=(int)(255*Ease.Limit(f)+.5);
-        int r=((a>>16&255)*(255-w)+(b>>16&255)*w+127)/255;
-        int g=((a>>8&255)*(255-w)+(b>>8&255)*w+127)/255;
-        int v=((a&255)*(255-w)+(b&255)*w+127)/255;
-        return RGB(r<<16|g<<8|v);
+        int w=f<=0?0:f>=1?255:(int)(255*f+.5);
+        int iw=255-w;
+        int r=((a>>16&255)*iw+(b>>16&255)*w+127)/255;
+        int g=((a>>8&255)*iw+(b>>8&255)*w+127)/255;
+        int v=((a&255)*iw+(b&255)*w+127)/255;
+        return unchecked((int)0xff000000)|(r<<16)|(g<<8)|v;
     }
     const int Siamese=6;
     static readonly int[] Furs={0x181622,0xff9d49,0xfffdf8,0xfff1d8,0xc8cfd8,0xc0906b,0xf5dfc0};
@@ -17,8 +18,13 @@ internal sealed partial class Cat
     static readonly int[] Irises={0xffcc53,0xffedaf,0x55c8c5,0xe6ba50,0xc1df74,0xcfde78,0x5dcafa};
     static readonly int[] Rims={0x3d364b,0xb4520f,0x716f78,0x844b32,0x384354,0x55301f,0x825f55};
     int fur,stripe,seam,iris,lid,border,pupil,muzzle,peach,apricot,shadeLo,shadeHi;
-    V leftEye,rightEye,brow;
-    double eyeSize;
+    V leftEye,rightEye,brow,bodyFwd,bodyAcr;
+    double eyeSize,invLen,invHead,velvetHiK,velvetLoK;
+    double eyeOpen,invEyeOpen,eyeRSq,invEyeR,pupilRSq,uNarrowSq,glintSq,glint2Sq;
+    double yarnCa,yarnSa,invYarnR;
+    readonly int[] tailBase=new int[Segments+1];
+    readonly double[] legSole=new double[4];
+
     void Palette()
     {
         fur=RGB(Furs[coat]);stripe=RGB(Marks[coat]);
@@ -30,270 +36,334 @@ internal sealed partial class Cat
         shadeLo=RGB(coat==0?0x090810:coat==1?0xc96228:coat==2?0xd7d6e6:coat==3?0xd4b6a4:coat==4?0x8f9aad:coat==5?0x8d6347:0xc7a387);
         shadeHi=RGB(coat==0?0x3a3552:coat==2?0xffffff:0xfff9ee);
         lid=coat==0?iris:coat==Siamese?RGB(0xa5dbfd):RGB(0x36222b);
+        velvetHiK=coat==0?.46:coat==2?0:.22;
+        velvetLoK=coat==0?.18:coat==2?.30:.24;
+
         eyeSize=5.32+.25*p.spark;
+        eyeRSq=eyeSize*eyeSize;
+        invEyeR=1.0/eyeSize;
+        eyeOpen=Ease.Bound(p.open*(1-.65*p.happy),.14,1.1);
+        invEyeOpen=1.0/eyeOpen;
+        double pVal=Ease.Bound(p.pupil,-.6,1.0);
+        double pr=eyeSize-1.54+.64*pVal;
+        pupilRSq=pr*pr;
+        double narrow=1+.22*Math.Max(0,-pVal);
+        uNarrowSq=narrow*narrow;
+        glintSq=(1.46+.24*Math.Max(0,pVal))*eyeOpen;
+        glint2Sq=.38*eyeOpen;
+
         double turn=p.gazeX*.12;
         double eyeY=1.94+Ease.Bound(p.gazeY,-1,1)*1.43;
         double h=Math.Sqrt(1-eyeY*eyeY/256);
         leftEye=new V(20.8*h*Math.Sin(.485+turn),eyeY,17.2*h*Math.Cos(.485+turn));
         rightEye=new V(20.8*h*Math.Sin(turn-.485),eyeY,17.2*h*Math.Cos(turn-.485));
+
+        // Hoist per-frame body & head frame invariants out of the per-pixel loop!
         brow=body.Transform(back);
+        bodyFwd=body.Transform(forward);
+        bodyAcr=body.Transform(across);
+        invLen=1.0/length;
+        invHead=1.0/headSize;
+        double yang=beat*2.6;
+        yarnCa=Math.Cos(yang);yarnSa=Math.Sin(yang);
+        invYarnR=1.0/Math.Max(1,yarnRadius);
+
+        for(int j=0;j<=Segments;j++)
+        {
+            if(coat==0 || coat==2)tailBase[j]=fur;
+            else
+            {
+                double f=(double)j/Segments;
+                if(coat==Siamese)tailBase[j]=Blend(RGB(0x916650),stripe,Ease.Ramp(f,0,.56));
+                else if(coat==3)
+                {
+                    int tc=Blend(fur,apricot,Ease.Ramp(f,.14,.36));
+                    tailBase[j]=Blend(tc,stripe,Ease.Ramp(f,.54,.78));
+                }
+                else tailBase[j]=f>.855 || Ease.Fraction(f*4.6+.11)<.33?stripe:fur;
+            }
+        }
+        for(int leg=0;leg<4;leg++)legSole[leg]=-pawAxes[leg].up.z;
     }
+
     int Velvet(int color,double shade)
     {
-        if(shade>0)return Blend(color,shadeHi,Ease.Limit(shade*(coat==0?.46:coat==2?0:.22)));
-        return Blend(color,shadeLo,Ease.Limit(-shade*(coat==0?.18:coat==2?.30:.24)));
+        if(shade>0)return velvetHiK==0?color:Blend(color,shadeHi,shade*velvetHiK);
+        return Blend(color,shadeLo,-shade*velvetLoK);
     }
-    int CalicoBody(V q)
+
+    int CalicoBody(double rx,double ry,double rz)
     {
-        V rel=q-hips;
-        double u=rel.Dot(body.Transform(forward))/length;
-        double high=rel.Dot(brow);
-        double side=rel.Dot(body.Transform(across));
+        double u=(rx*bodyFwd.x+ry*bodyFwd.y+rz*bodyFwd.z)*invLen;
+        double high=rx*brow.x+ry*brow.y+rz*brow.z;
+        double side=rx*bodyAcr.x+ry*bodyAcr.y+rz*bodyAcr.z;
         double wave=.05*Math.Sin(side*.22)+.04*Math.Cos(high*.25);
-        // Smooth organic 3D saddle patches on back & flanks; chest & belly stay creamy white.
         double backClip=Ease.Ramp(high,-5.5,4.5);
-        double g1=((u-.66+wave)*(u-.66+wave))/.18+((high-7.5)*(high-7.5))/210+((side-5.5)*(side-5.5))/260;
+        double du1=u-.66+wave, dh1=high-7.5, ds1=side-5.5;
+        double g1=du1*du1*(1/.18)+dh1*dh1*(1/210.0)+ds1*ds1*(1/260.0);
         double ginger=backClip*Ease.Ramp(g1,1.42,.54);
-        double g2=((u-.10)*(u-.10))/.09+((high-2.5)*(high-2.5))/115+((side-9.0)*(side-9.0))/135;
-        ginger=Math.Max(ginger,Ease.Ramp(high,-6.0,2.5)*Ease.Ramp(g2,1.30,.48));
-        double c1=((u-.18-wave)*(u-.18-wave))/.19+((high-8.0)*(high-8.0))/215+((side+5.0)*(side+5.0))/260;
+        double du2=u-.10, dh2=high-2.5, ds2=side-9.0;
+        double g2=du2*du2*(1/.09)+dh2*dh2*(1/115.0)+ds2*ds2*(1/135.0);
+        double g2v=Ease.Ramp(high,-6.0,2.5)*Ease.Ramp(g2,1.30,.48);
+        if(g2v>ginger)ginger=g2v;
+        double du3=u-.18-wave, dh3=high-8.0, ds3=side+5.0;
+        double c1=du3*du3*(1/.19)+dh3*dh3*(1/215.0)+ds3*ds3*(1/260.0);
         double charcoal=backClip*Ease.Ramp(c1,1.42,.54);
-        int col=Blend(fur,apricot,ginger);
-        return Blend(col,stripe,charcoal);
+        int col=ginger>0?Blend(fur,apricot,ginger):fur;
+        return charcoal>0?Blend(col,stripe,charcoal):col;
     }
-    int TrunkCoat(V q)
+
+    int TrunkCoat(double qx,double qy,double qz)
     {
         if(coat==0 || coat==2)return fur;
-        V rel=q-hips;
-        double u=rel.Dot(body.Transform(forward))/length;
-        double high=rel.Dot(brow);
-        double side=rel.Dot(body.Transform(across));
+        double rx=qx-hips.x, ry=qy-hips.y, rz=qz-hips.z;
+        if(coat==3)return CalicoBody(rx,ry,rz);
+        double u=(rx*bodyFwd.x+ry*bodyFwd.y+rz*bodyFwd.z)*invLen;
+        double high=rx*brow.x+ry*brow.y+rz*brow.z;
         if(coat==Siamese)
         {
             double saddle=Ease.Ramp(high,-6,16)*Ease.Ramp(u,1.2,-.3);
-            return Blend(fur,RGB(0xc99f77),saddle*.68);
+            return saddle>0?Blend(fur,RGB(0xc99f77),saddle*.68):fur;
         }
-        if(coat==3)return CalicoBody(q);
         if(u>1.08)return fur;
-        double whorl=(u-.03)*length;
-        if(coat==4&&u<.47&&Math.Abs(side)>8)
+        if(coat==4&&u<.47)
         {
-            double r=whorl*whorl+(high-1)*(high-1);
-            if(r<143)return r<19||r>58&&r<126?stripe:fur;
+            double side=rx*bodyAcr.x+ry*bodyAcr.y+rz*bodyAcr.z;
+            if(Math.Abs(side)>8)
+            {
+                double whorl=(u-.03)*length;
+                double r=whorl*whorl+(high-1)*(high-1);
+                if(r<143)return r<19||(r>58&&r<126)?stripe:fur;
+            }
         }
         if(coat==1)
         {
+            if(u<= -.17 || u>=.94 || high<=-1.5)return fur;
             double s=(u+.16)*4.25+.06*Math.Sin(high*.36+u*5);
-            double t=Ease.Limit((high+1.5)/15);
-            return u>-.17 && u<.94 && high>-1.5 && Math.Abs(s-Math.Round(s))<.18*Math.Sqrt(t)?stripe:fur;
+            double t=Ease.Limit((high+1.5)*(1/15.0));
+            return Math.Abs(s-Math.Round(s))<.18*Math.Sqrt(t)?stripe:fur;
         }
+        if(high<=-5)return fur;
         double mark=u*(coat==4?3:4)+.09*Math.Sin(high*.25);
-        return high>-5&&Math.Abs(mark-Math.Round(mark))<.038+.16*Ease.Limit((high+5)/16)?stripe:fur;
+        return Math.Abs(mark-Math.Round(mark))<.038+.16*Ease.Limit((high+5)*(1/16.0))?stripe:fur;
     }
-    int YarnPigment(V q,double shade)
+
+    int YarnPigment(double qx,double qy,double qz,double shade)
     {
-        // Project surface point into rolling 3D ball-local coordinates so yarn strands roll naturally!
-        V rel=(q-yarnPos)/Math.Max(1,yarnRadius);
-        V local=body.Inverse(rel);
-        double ang=beat*2.6;
-        double ca=Math.Cos(ang),sa=Math.Sin(ang);
-        // Roll around the cat's left-right axis (X)
-        double rx=local.x, ry=local.y*ca-local.z*sa, rz=local.y*sa+local.z*ca;
-        // Three crisscrossing 3D wrapped yarn strand bands
-        double g1=Math.Abs(Math.Sin((rx*.86+ry*.50)*13.5));
+        double rx0=(qx-yarnPos.x)*invYarnR, ry0=(qy-yarnPos.y)*invYarnR, rz0=(qz-yarnPos.z)*invYarnR;
+        double lx=rx0*body.side.x+ry0*body.side.y+rz0*body.side.z;
+        double ly=rx0*body.up.x+ry0*body.up.y+rz0*body.up.z;
+        double lz=rx0*body.nose.x+ry0*body.nose.y+rz0*body.nose.z;
+        double ry=ly*yarnCa-lz*yarnSa, rz=ly*yarnSa+lz*yarnCa;
+        double g1=Math.Abs(Math.Sin((lx*.86+ry*.50)*13.5));
         double g2=Math.Abs(Math.Sin((ry*.82-rz*.57)*12.0+.7));
-        double g3=Math.Abs(Math.Sin((rz*.78+rx*.62)*11.5+1.4));
-        double groove=Math.Min(g1,Math.Min(g2,g3));
+        double g3=Math.Abs(Math.Sin((rz*.78+lx*.62)*11.5+1.4));
+        double groove=g1<g2?(g1<g3?g1:g3):(g2<g3?g2:g3);
         int pink=RGB(0xff69b4), deep=RGB(0xbe2d59), hi=RGB(0xffd6e6);
         int col=Blend(deep,pink,Ease.Ramp(groove,.10,.38));
-        if(shade>0)col=Blend(col,hi,Ease.Limit(shade*.52));
-        else col=Blend(col,deep,Ease.Limit(-shade*.38));
+        if(shade>0)col=Blend(col,hi,shade*.52);
+        else col=Blend(col,deep,-shade*.38);
         return col;
     }
-    int Pigment(V q,int id,double shade)
+
+    int Pigment(double qx,double qy,double qz,int id,double shade)
     {
-        if(id==Yarn)return YarnPigment(q,shade);
-        if(id==Skull)return Mask(face.Inverse(q-head)/headSize,shade);
+        if(id==Trunk)return Velvet(TrunkCoat(qx,qy,qz),shade);
+        if(id>=Tail)return Velvet(tailBase[id-Tail],shade);
+        if(id==Skull)
+        {
+            double dx=qx-head.x, dy=qy-head.y, dz=qz-head.z;
+            double tx=(dx*face.side.x+dy*face.side.y+dz*face.side.z)*invHead;
+            double ty=(dx*face.up.x+dy*face.up.y+dz*face.up.z)*invHead;
+            double tz=(dx*face.nose.x+dy*face.nose.y+dz*face.nose.z)*invHead;
+            return Mask(tx,ty,tz,shade);
+        }
         if(id==Ear)
         {
-            V t=face.Inverse(q-head)/headSize;
-            int baseColor=coat==3?(t.x<0?stripe:apricot):fur;
-            if(coat==Siamese)baseColor=Blend(fur,stripe,Ease.Ramp(t.y,7,19));
-            if(t.y>16 && t.y<28.5 && t.z>1.7 && Math.Abs(Math.Abs(t.x)-12.4)<(28.6-t.y)*.34 && (Math.Abs(t.x)-12.4)*(Math.Abs(t.x)-12.4)+(t.y-20)*(t.y-20)*.23<13)
-                return Blend(baseColor,peach,coat==0?.7:.64);
+            double dx=qx-head.x, dy=qy-head.y, dz=qz-head.z;
+            double tx=(dx*face.side.x+dy*face.side.y+dz*face.side.z)*invHead;
+            double ty=(dx*face.up.x+dy*face.up.y+dz*face.up.z)*invHead;
+            double tz=(dx*face.nose.x+dy*face.nose.y+dz*face.nose.z)*invHead;
+            int baseColor=coat==3?(tx<0?stripe:apricot):fur;
+            if(coat==Siamese)baseColor=Blend(fur,stripe,Ease.Ramp(ty,7,19));
+            if(ty>16 && ty<28.5 && tz>1.7)
+            {
+                double ax=Math.Abs(tx)-12.4;
+                if(Math.Abs(ax)<(28.6-ty)*.34 && ax*ax+(ty-20)*(ty-20)*.23<13)
+                    return Blend(baseColor,peach,coat==0?.7:.64);
+            }
             return Velvet(baseColor,shade);
         }
-        if(id>=Tail)
+        if(id==Yarn)return YarnPigment(qx,qy,qz,shade);
+        // Leg / Tip
+        int leg=(id-Leg)&3;
+        int lcol=fur;
+        V m=mounts[leg], pw=paws[leg];
+        double mdx=qx-m.x, mdy=qy-m.y, mdz=qz-m.z;
+        double mSq=mdx*mdx+mdy*mdy+mdz*mdz;
+        double rootBlend=mSq>=225?0:mSq<=25?1:Ease.Ramp(Math.Sqrt(mSq),15.0,5.0);
+        if(coat==Siamese)
         {
-            if(coat==0 || coat==2)return Velvet(fur,shade);
-            double f=(double)(id-Tail)/Segments;
-            if(coat==Siamese)return Velvet(Blend(RGB(0x916650),stripe,Ease.Ramp(f,0,.56)),shade);
-            if(coat==3)
-            {
-                int tailCol=Blend(fur,apricot,Ease.Ramp(f,.14,.36));
-                return Velvet(Blend(tailCol,stripe,Ease.Ramp(f,.54,.78)),shade);
-            }
-            return Velvet(f>.855 || Ease.Fraction(f*4.6+.11)<.33?stripe:fur,shade);
+            double pdx=qx-pw.x, pdy=qy-pw.y, pdz=qz-pw.z;
+            double along=Math.Sqrt(pdx*pdx+pdy*pdy+pdz*pdz);
+            double w=Ease.Ramp(along,leg<2?16.5:18.8,7);
+            int topFur=rootBlend>0?Blend(fur,TrunkCoat(qx,qy,qz),rootBlend):fur;
+            lcol=Blend(Blend(topFur,RGB(0xa87e64),Ease.Ramp(along,23,11)),stripe,w);
         }
-        if(id>=Leg)
+        else if(coat==3)
         {
-            int leg=(id-Leg)%4;
-            int baseColor=fur;
-            double rootDist=(q-mounts[leg]).Length;
-            double rootBlend=Ease.Ramp(rootDist,15.0,5.0);
-            if(coat==Siamese)
+            if(rootBlend>0)lcol=Blend(fur,CalicoBody(qx-hips.x,qy-hips.y,qz-hips.z),rootBlend);
+        }
+        else if(coat==1)
+        {
+            if(rootBlend>0)lcol=Blend(fur,TrunkCoat(qx,qy,qz),rootBlend*.85);
+            if(leg>=2)
             {
-                // Measure from the wrist in 3D, so the dark sock bends with
-                // the paw instead of sliding up its leg during a swat.
-                double along=(q-paws[leg]).Length;
-                double w=Ease.Ramp(along,leg<2?16.5:18.8,7);
-                int topFur=rootBlend>0?Blend(fur,TrunkCoat(q),rootBlend):fur;
-                baseColor=Blend(Blend(topFur,RGB(0xa87e64),Ease.Ramp(along,23,11)),stripe,w);
+                double t=(qx-pw.x)*body.up.x+(qy-pw.y)*body.up.y+(qz-pw.z)*body.up.z;
+                if(t>5 && t<16 && Math.Abs(t-11)>2 && Math.Abs(t-11)<3.25 && Math.Abs(mdx*body.side.x+mdy*body.side.y+mdz*body.side.z)>4.5)
+                    lcol=stripe;
             }
-            else if(coat==3)
+        }
+        else if(coat>=4)
+        {
+            if(rootBlend>0)lcol=Blend(fur,TrunkCoat(qx,qy,qz),rootBlend*.85);
+            double pdx=qx-pw.x, pdy=qy-pw.y, pdz=qz-pw.z;
+            double d=pdx*pdx+pdy*pdy+pdz*pdz;
+            if(d<105 && leg<2)lcol=muzzle;
+            else if((d>70 && d<108)||(d>167&&d<220))lcol=stripe;
+        }
+        if(id>=Tip)
+        {
+            double sole=legSole[leg];
+            if(sole>.12)
             {
-                // Flow torso patches smoothly onto upper shoulder/hip, fading into creamy paws.
-                if(rootBlend>0)baseColor=Blend(fur,CalicoBody(q),rootBlend);
-            }
-            else if(coat==1)
-            {
-                if(rootBlend>0)baseColor=Blend(fur,TrunkCoat(q),rootBlend*.85);
-                double t=body.up.Dot(q-paws[leg]);
-                if(leg>=2 && t>5 && t<16 && Math.Abs(t-11)>2 && Math.Abs(t-11)<3.25 && Math.Abs((q-mounts[leg]).Dot(body.side))>4.5)
-                    baseColor=stripe;
-            }
-            else if(coat>=4)
-            {
-                if(rootBlend>0)baseColor=Blend(fur,TrunkCoat(q),rootBlend*.85);
-                double d=(q-paws[leg]).Squared;
-                if(d<105 && leg<2)baseColor=muzzle;
-                else if((d>70 && d<108)||(d>167&&d<220))baseColor=stripe;
-            }
-            if(id>=Tip)
-            {
-                // Toe beans only appear when the sole of the lifted paw faces the viewer.
-                double sole=-pawAxes[leg].up.z;
-                if(sole>.12)
+                V pc=pawCenters[leg];
+                Axes pa=pawAxes[leg];
+                double px=qx-pc.x, py=qy-pc.y, pz=qz-pc.z;
+                double ly=(px*pa.up.x+py*pa.up.y+pz*pa.up.z)*(1/1.055);
+                if(ly<-.9)
                 {
-                    V local=pawAxes[leg].Inverse(q-pawCenters[leg])/1.055;
-                    if(local.y<-.9)
+                    double lx=(px*pa.side.x+py*pa.side.y+pz*pa.side.z)*(1/1.055);
+                    double lz=(px*pa.nose.x+py*pa.nose.y+pz*pa.nose.z)*(1/1.055);
+                    double mainPad=lx*lx*(1/5.2)+(lz+.5)*(lz+.5)*(1/4.2);
+                    double toeC=lx*lx*(1/1.45)+(lz-3.3)*(lz-3.3)*(1/1.65);
+                    double toeL=(lx-2.3)*(lx-2.3)*(1/1.35)+(lz-2.2)*(lz-2.2)*(1/1.55);
+                    double toeR=(lx+2.3)*(lx+2.3)*(1/1.35)+(lz-2.2)*(lz-2.2)*(1/1.55);
+                    if(mainPad<1||toeC<1||toeL<1||toeR<1)
                     {
-                        double mainPad=local.x*local.x/5.2+(local.z+.5)*(local.z+.5)/4.2;
-                        double toeC=local.x*local.x/1.45+(local.z-3.3)*(local.z-3.3)/1.65;
-                        double toeL=(local.x-2.3)*(local.x-2.3)/1.35+(local.z-2.2)*(local.z-2.2)/1.55;
-                        double toeR=(local.x+2.3)*(local.x+2.3)/1.35+(local.z-2.2)*(local.z-2.2)/1.55;
-                        if(mainPad<1||toeC<1||toeL<1||toeR<1)
-                        {
-                            int pad=coat==0?RGB(0x664e5f):coat==Siamese?RGB(0x7c4e53):RGB(0xff9ea7);
-                            return Blend(Velvet(baseColor,shade),pad,Ease.Ramp(sole,.12,.45));
-                        }
+                        int pad=coat==0?RGB(0x664e5f):coat==Siamese?RGB(0x7c4e53):RGB(0xff9ea7);
+                        return Blend(Velvet(lcol,shade),pad,Ease.Ramp(sole,.12,.45));
                     }
                 }
             }
-            return Velvet(baseColor,shade);
         }
-        return Velvet(TrunkCoat(q),shade);
+        return Velvet(lcol,shade);
     }
-    int Markings(V t)
+
+    int Markings(double tx,double ty,double tz)
     {
-        double x=Math.Abs(t.x),y=t.y,z=t.z;
+        double x=Math.Abs(tx);
         if(coat==Siamese)
         {
-            // Two ovals around the eyes taper into a single cocoa muzzle.
-            // Clip by the face normal to keep the nape completely cream.
-            double eye=(x-7.3)*(x-7.3)/110+(y+.25)*(y+.25)/84;
-            double nose=x*x/142+(y+5)*(y+5)/114;
-            double mask=Math.Min(eye,nose);
-            double depth=Ease.Ramp(z,1,10);
+            if(tz<=1)return fur;
+            double eye=(x-7.3)*(x-7.3)*(1/110.0)+(ty+.25)*(ty+.25)*(1/84.0);
+            double nose=x*x*(1/142.0)+(ty+5)*(ty+5)*(1/114.0);
+            double mask=eye<nose?eye:nose;
+            double depth=Ease.Ramp(tz,1,10);
             int warm=Blend(fur,RGB(0xb48667),depth*Ease.Ramp(mask,2.35,.72));
             return Blend(warm,stripe,depth*Ease.Ramp(mask,1.64,.36));
         }
-        if(coat==2 && z>0 && y>0)
+        if(coat==2 && tz>0 && ty>0)
         {
-            // The heart lives in the crown's tangent plane, including both lobes.
-            double u=x/7.6,v=(.75*z-.661*y)*1.25;
-            if(u<1 && v>=-1.8-5.9*Math.Sqrt(4*u*(1-u)) && v<=9.2-11*u*Math.Sqrt(u))return stripe;
+            double u=x*(1/7.6);
+            if(u<1)
+            {
+                double v=(.75*tz-.661*ty)*1.25;
+                if(v>=-1.8-5.9*Math.Sqrt(4*u*(1-u)) && v<=9.2-11*u*Math.Sqrt(u))return stripe;
+            }
         }
         if(coat==3)
         {
-            // Soft feathered two-tone calico hood over crown & temples,
-            // leaving a sweet creamy forehead blaze, nose bridge and cheeks.
-            double w=1.4*Math.Sin(.18*z);
-            double dChar=((t.x+11.5-w)*(t.x+11.5-w))/185+((y-10.2)*(y-10.2))/115+((z+1.5)*(z+1.5))/320;
-            double dGing=((t.x-11.8-w)*(t.x-11.8-w))/195+((y-9.6)*(y-9.6))/125+((z+.5)*(z+.5))/320;
-            double kChar=Ease.Ramp(dChar,1.28,.62)*Ease.Ramp(t.x,1.5,-3.0);
-            double kGing=Ease.Ramp(dGing,1.28,.62)*Ease.Ramp(t.x,-1.5,3.0);
-            int col=Blend(fur,apricot,kGing);
-            return Blend(col,stripe,kChar);
+            double w=1.4*Math.Sin(.18*tz);
+            double dxC=tx+11.5-w, dyC=ty-10.2, dzC=tz+1.5;
+            double dChar=dxC*dxC*(1/185.0)+dyC*dyC*(1/115.0)+dzC*dzC*(1/320.0);
+            double dxG=tx-11.8-w, dyG=ty-9.6, dzG=tz+.5;
+            double dGing=dxG*dxG*(1/195.0)+dyG*dyG*(1/125.0)+dzG*dzG*(1/320.0);
+            double kChar=Ease.Ramp(dChar,1.28,.62)*Ease.Ramp(tx,1.5,-3.0);
+            double kGing=Ease.Ramp(dGing,1.28,.62)*Ease.Ramp(tx,-1.5,3.0);
+            int col=kGing>0?Blend(fur,apricot,kGing):fur;
+            return kChar>0?Blend(col,stripe,kChar):col;
         }
-        if((coat==1||coat>=4)&&z>5.6)
+        if((coat==1||coat>=4)&&tz>5.6)
         {
-            if(coat>=4 && y<-2.4 && t.x*t.x/72.4+(y+7.2)*(y+7.2)/16.6<1)return muzzle;
-            if(y>4.8 && (x<.17*(y-4)||Math.Abs(x-3.68-.2*y)<.17*(y-5.6)))return stripe;
-            if(x>12.8 && x<20 && Math.Abs(Math.Abs(y+.18*(x-12.8)+2.4)-2)<1.04)return stripe;
+            if(coat>=4 && ty<-2.4 && tx*tx*(1/72.4)+(ty+7.2)*(ty+7.2)*(1/16.6)<1)return muzzle;
+            if(ty>4.8 && (x<.17*(ty-4)||Math.Abs(x-3.68-.2*ty)<.17*(ty-5.6)))return stripe;
+            if(x>12.8 && x<20 && Math.Abs(Math.Abs(ty+.18*(x-12.8)+2.4)-2)<1.04)return stripe;
         }
         return fur;
     }
-    int Mask(V t,double shade)
+
+    int Mask(double tx,double ty,double tz,double shade)
     {
-        int baseColor=Velvet(Markings(t),shade);
-        if(t.z<4.5)return baseColor;
-        double ax=Math.Abs(t.x);
-        V eye=t.x>0?leftEye:rightEye;
-        double u=(t.x-eye.x)*1.035,v=t.y-eye.y;
-        double r=eyeSize;
-        if(Math.Abs(u)<r+1.0 && Math.Abs(v)<r+1.0)
+        int baseColor=Velvet(Markings(tx,ty,tz),shade);
+        if(tz<4.5)return baseColor;
+        double ax=Math.Abs(tx);
+        V eye=tx>0?leftEye:rightEye;
+        double u=(tx-eye.x)*1.035, v=ty-eye.y;
+        double rLim=eyeSize+1.0;
+        if(Math.Abs(u)<rLim && Math.Abs(v)<rLim)
         {
             if(p.dizzy>.12)
             {
-                double d=Math.Sqrt(u*u+v*v);
-                if(d<r && Math.Cos(Math.Atan2(v,u)-d*3.05+p.phase*Ease.Tau)>.05)return lid;
+                double d2=u*u+v*v;
+                if(d2<eyeRSq)
+                {
+                    double d=Math.Sqrt(d2);
+                    if(Math.Cos(Math.Atan2(v,u)-d*3.05+p.phase*Ease.Tau)>.05)return lid;
+                }
             }
             else if(p.open<.19||p.happy>.67)
             {
-                double k=p.happy>.5?1:-1;
-                double arc=(1.15-2.1*u*u/(r*r))*k;
-                if(Math.Abs(u)<r*.96&&Math.Abs(v-arc)<1.03)return lid;
+                if(Math.Abs(u)<eyeSize*.96)
+                {
+                    double k=p.happy>.5?1:-1;
+                    double arc=(1.15-2.1*u*u/eyeRSq)*k;
+                    if(Math.Abs(v-arc)<1.03)return lid;
+                }
             }
             else
             {
-                double open=Ease.Bound(p.open*(1-.65*p.happy),.14,1.1);
-                double y=v/open;
+                double y=v*invEyeOpen;
                 double d=u*u+y*y;
-                if(d<r*r)
+                if(d<eyeRSq)
                 {
-                    double pVal=Ease.Bound(p.pupil,-.6,1.0);
-                    double pupilRadius=r-1.54+.64*pVal;
-                    double narrow=1+.22*Math.Max(0,-pVal);
-                    double pd=(u*narrow)*(u*narrow)+y*y;
                     double glow=(u+1.32)*(u+1.32)+(v-1.6)*(v-1.6);
-                    double glint=(1.46+.24*Math.Max(0,pVal))*open;
-                    if(glow<glint || (u-1.37)*(u-1.37)+(v+.98)*(v+.98)<.38*open)return RGB(0xfffefc);
-                    if(pd>=pupilRadius*pupilRadius)return Blend(iris,RGB(0xfff7d7),Ease.Limit(-v/r)*.58);
+                    if(glow<glintSq || (u-1.37)*(u-1.37)+(v+.98)*(v+.98)<glint2Sq)return RGB(0xfffefc);
+                    if(u*u*uNarrowSq+y*y>=pupilRSq)return Blend(iris,RGB(0xfff7d7),Ease.Limit(-v*invEyeR)*.58);
                     return pupil;
                 }
             }
         }
-        if(p.mouth>.08 && ax<6 && t.y<-2)
+        if(p.mouth>.08 && ax<6 && ty<-2)
         {
-            double y=(t.y+6.75)/p.mouth;
-            double m=t.x*t.x/19+y*y/16;
+            double y=(ty+6.75)/p.mouth;
+            double m=tx*tx*(1/19.0)+y*y*(1/16.0);
             if(m<1)
             {
                 if(y>1.55&&Math.Abs(ax-2.25)<.58*(y-1.55))return RGB(0xfff6e6);
-                return y<-.35+.12*t.x*t.x?peach:RGB(coat==0?0xa32a38:0x7c3235);
+                return y<-.35+.12*tx*tx?peach:RGB(coat==0?0xa32a38:0x7c3235);
             }
         }
-        if(t.y<-.8 && t.y>-9 && ax>7.7)
+        if(ty<-.8 && ty>-9 && ax>7.7)
         {
-            double d=(ax-12.65)*(ax-12.65)/17+(t.y+4.15)*(t.y+4.15)/4.5;
+            double d=(ax-12.65)*(ax-12.65)*(1/17.0)+(ty+4.15)*(ty+4.15)*(1/4.5);
             if(d<1)return Blend(baseColor,RGB(0xff8c92),(.36+.46*p.blush)*(1-d*d));
         }
-        if(ax<3.5 && t.y<-1.5 && t.y>-6.7)
+        if(ax<3.5 && ty<-1.5 && ty>-6.7)
         {
-            if(t.y>-3.95 && t.y<-1.96 && ax<(t.y+4.08)*.94 && ax<1.65)
+            if(ty>-3.95 && ty<-1.96 && ax<(ty+4.08)*.94 && ax<1.65)
                 return coat==0||coat==Siamese?RGB(0xfca6a1):RGB(0xae625f);
-            if(p.mouth<.13&&Math.Abs(t.y+4.1+p.smile*.58-.44*(ax-1.5)*(ax-1.5))<.48 && ax<2.94)
+            if(p.mouth<.13&&Math.Abs(ty+4.1+p.smile*.58-.44*(ax-1.5)*(ax-1.5))<.48 && ax<2.94)
                 return coat==0||coat==Siamese?RGB(0xf7b6a4):RGB(0x673f39);
         }
         return baseColor;

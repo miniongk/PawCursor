@@ -2,11 +2,18 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Media;
+using System.Threading;
 
 sealed class Effects : IDisposable
 {
     readonly Dictionary<string, SoundPlayer> players = new Dictionary<string, SoundPlayer>();
     readonly bool silent;
+    readonly object gate = new object();
+    readonly AutoResetEvent wake = new AutoResetEvent(false);
+    readonly Thread worker;
+    bool exitWorker, disposed;
+    int pendingOp; // 0=none, 1=play, 2=stop
+    string pendingName = "";
     string previous = "", playing = "";
     double lastPat = -1, lastVoice = -1, lastSleep = -10, sleepStart;
     public int Volume
@@ -19,33 +26,78 @@ sealed class Effects : IDisposable
     public Effects(bool testing)
     {
         silent = testing;
+        if (!silent)
+        {
+            worker = new Thread(AudioLoop) { IsBackground = true, Name = "PawCursor.Audio" };
+            worker.Start();
+        }
+    }
+    void AudioLoop()
+    {
+        while (true)
+        {
+            wake.WaitOne();
+            int op;
+            string name;
+            SoundPlayer sp = null;
+            lock (gate)
+            {
+                if (exitWorker) return;
+                op = pendingOp;
+                name = pendingName;
+                pendingOp = 0;
+                if (op == 1 && !string.IsNullOrEmpty(name))
+                    players.TryGetValue(name, out sp);
+                else if (op == 2 && !string.IsNullOrEmpty(name))
+                    players.TryGetValue(name, out sp);
+            }
+            try
+            {
+                if (op == 1 && sp != null) sp.Play();
+                else if (op == 2 && sp != null) sp.Stop();
+            }
+            catch (InvalidOperationException) { }
+        }
     }
     public void SetVolume(int level)
     {
-        Dispose();
-        Volume = level;
-        if (level == 0)
-            return;
-        foreach (string name in Names)
+        lock (gate)
         {
-            using (var source = typeof(Effects).Assembly.GetManifestResourceStream(name + ".wav"))
+            pendingOp = 0;
+            pendingName = "";
+            playing = "";
+            foreach (var sound in players.Values)
             {
-                if (source == null)
-                    throw new InvalidDataException(name);
-                byte[] pcm;
-                using (var input = new BinaryReader(source))
-                    pcm = input.ReadBytes((int)source.Length);
-                if (pcm.Length < 48 || BitConverter.ToUInt32(pcm, 36) != 0x61746164 || BitConverter.ToInt16(pcm, 34) != 16)
-                    throw new InvalidDataException("Expected PCM16 WAV: " + name);
-                for (int i = 44; i < pcm.Length - 1; i += 2)
+                try { sound.Stop(); } catch { }
+                var stream = sound.Stream;
+                sound.Dispose();
+                stream.Dispose();
+            }
+            players.Clear();
+            Volume = level;
+            if (level == 0)
+                return;
+            foreach (string name in Names)
+            {
+                using (var source = typeof(Effects).Assembly.GetManifestResourceStream(name + ".wav"))
                 {
-                    int sample = BitConverter.ToInt16(pcm, i) * level / 100;
-                    pcm[i] = (byte)sample;
-                    pcm[i + 1] = (byte)(sample >> 8);
+                    if (source == null)
+                        throw new InvalidDataException(name);
+                    byte[] pcm;
+                    using (var input = new BinaryReader(source))
+                        pcm = input.ReadBytes((int)source.Length);
+                    if (pcm.Length < 48 || BitConverter.ToUInt32(pcm, 36) != 0x61746164 || BitConverter.ToInt16(pcm, 34) != 16)
+                        throw new InvalidDataException("Expected PCM16 WAV: " + name);
+                    for (int i = 44; i < pcm.Length - 1; i += 2)
+                    {
+                        int sample = BitConverter.ToInt16(pcm, i) * level / 100;
+                        pcm[i] = (byte)sample;
+                        pcm[i + 1] = (byte)(sample >> 8);
+                    }
+                    var player = new SoundPlayer(new MemoryStream(pcm, false));
+                    player.Load();
+                    players.Add(name, player);
                 }
-                var player = new SoundPlayer(new MemoryStream(pcm, false));
-                player.Load();
-                players.Add(name, player);
             }
         }
     }
@@ -59,11 +111,12 @@ sealed class Effects : IDisposable
             return;
         }
         playing = name;
-        try
+        lock (gate)
         {
-            players[name].Play();
+            pendingOp = 1;
+            pendingName = name;
         }
-        catch (InvalidOperationException) { playing = ""; }
+        wake.Set();
     }
     public void Step(string state, double now, bool orange, int hit, bool voice)
     {
@@ -116,20 +169,41 @@ sealed class Effects : IDisposable
     }
     public void Stop()
     {
-        if (playing != "")
-            players[playing].Stop();
+        string toStop = playing;
         playing = "";
         previous = "";
+        if (silent || toStop == "")
+            return;
+        lock (gate)
+        {
+            pendingOp = 2;
+            pendingName = toStop;
+        }
+        wake.Set();
     }
     public void Dispose()
     {
-        Stop();
-        foreach (var sound in players.Values)
+        if (disposed) return;
+        disposed = true;
+        lock (gate)
         {
-            var stream = sound.Stream;
-            sound.Dispose();
-            stream.Dispose();
+            exitWorker = true;
+            pendingOp = 0;
         }
-        players.Clear();
+        wake.Set();
+        if (worker != null)
+            worker.Join(300);
+        lock (gate)
+        {
+            foreach (var sound in players.Values)
+            {
+                try { sound.Stop(); } catch { }
+                var stream = sound.Stream;
+                sound.Dispose();
+                stream.Dispose();
+            }
+            players.Clear();
+        }
+        wake.Dispose();
     }
 }
