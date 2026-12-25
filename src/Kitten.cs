@@ -23,15 +23,16 @@ internal sealed partial class Kitten
     public double x,y;
 
     Posture body,previous;
-    V restAnchor,centerOfPlay;
+    V restAnchor,centerOfPlay,jumpFrom,jumpTo;
     double rest,age,blend,stride,fast,slow,look,blink,pause,lookX,lookY;
     double busyAge,hold,heldTime,releaseTime,quietWheel,rollSpeed,rollPhase,step;
     double swatTime,tapDelay,calling=-1,queued,volume,stillTime;
     double earSpring,earVel,prevSpeed;
+    double jumpDuration,jumpHeight,jumpYaw,pounceCooldown;
     int paw,pending,wheelSign;
     string action,manual;
     double duration;
-    bool initialized,standing,fastWake;
+    bool initialized,standing,fastWake,pouncePreview;
 
     public void Reset(V point,V pixels,double time)
     {
@@ -45,9 +46,10 @@ internal sealed partial class Kitten
         busyAge=hold=heldTime=releaseTime=quietWheel=rollSpeed=rollPhase=step=0;
         swatTime=tapDelay=queued=volume=duration=stillTime=0;calling=-1;
         earSpring=earVel=prevSpeed=0;
+        jumpFrom=jumpTo=point;jumpDuration=.55;jumpHeight=34;jumpYaw=path.yaw;pounceCooldown=0;
         paw=pending=0;
         blend=1;
-        standing=fastWake=ball=voice=false;
+        standing=fastWake=pouncePreview=ball=voice=false;
         previous=pose=body=Moves.Idle(0);
         initialized=true;
     }
@@ -59,13 +61,42 @@ internal sealed partial class Kitten
         action=next;age=0;blend=seconds;
         if(next=="walk"||next=="run")stride=feet.AlignStride(next=="run",body);
         if(next=="roll")rollPhase=rollSpeed=quietWheel=0;
-        if(next=="wake"||next=="roll"||next=="purr360"||next=="spinFall")
+        if(next=="wake"||next=="roll"||next=="purr360"||next=="spinFall"||next=="pounce")
             feet.Reset();
     }
 
     static int PawKey(string name)
     {
         return name=="pawLeft"?1:name=="pawRight"?2:name=="pawBoth"?3:0;
+    }
+
+    void StartPounce(V targetPoint,bool preview)
+    {
+        pouncePreview=preview;
+        jumpFrom=path.center;
+        if(preview)
+        {
+            jumpYaw=path.yaw;
+            jumpTo=path.center;
+            jumpDuration=.62;
+            jumpHeight=36;
+        }
+        else
+        {
+            V delta=targetPoint-path.center;
+            jumpYaw=Math.Atan2(delta.x,delta.z);
+            V goal=targetPoint-Pursuit.Forward(jumpYaw)*Pursuit.Radius;
+            V spanVec=goal-jumpFrom;
+            double vis=Pursuit.Visible(spanVec);
+            if(vis>920)goal=jumpFrom+spanVec*(920/vis);
+            jumpTo=goal;
+            double span=Pursuit.Visible(jumpTo-jumpFrom);
+            jumpDuration=Ease.Bound(.48+span*.00026,.48,.66);
+            jumpHeight=Ease.Bound(26+span*.040,26,44);
+        }
+        path.pivoting=false;
+        Change("pounce",.08);
+        age=0;
     }
 
     void Demo(ref FrameInput f,V point)
@@ -77,6 +108,13 @@ internal sealed partial class Kitten
         if(hand!=0){f.press=hand;return;}
         if(name=="meow"){f.volume=1;return;}
         if(name=="roll"){f.scroll=120;return;}
+        if(name=="pounce")
+        {
+            manual="pounce";
+            duration=.62;
+            StartPounce(point,true);
+            return;
+        }
         if(name=="purr360"||name=="spinFall")
         {
             centerOfPlay=point;
@@ -197,7 +235,7 @@ internal sealed partial class Kitten
         {
             restAnchor=point;
             if(action!="roll")path.pivoting=false;
-            manual="";
+            if(action!="pounce")manual="";
             if((action=="sleep"||action=="lieDown")&&f.scroll==0)
             {
                 fastWake=true;
@@ -205,13 +243,15 @@ internal sealed partial class Kitten
                 Change("wake",.3);
             }
         }
+        pounceCooldown=Math.Max(0,pounceCooldown-dt);
         busyAge=f.busy?busyAge+dt:0;
         Demo(ref f,point);
         if(manual!=""&&age>=duration)manual="";
+        bool pouncing=action=="pounce";
         bool playing=action=="spinFall"||action=="purr360";
-        if(playing||f.scroll!=0||f.grab||manual!="")shakes.Clear(pixels,f.time,.16);
+        if(playing||pouncing||f.scroll!=0||f.grab||manual!="")shakes.Clear(pixels,f.time,.16);
         int shake=shakes.Push(pixels,f.time);
-        if(shake>0&&!playing)
+        if(shake>0&&!playing&&!pouncing)
         {
             Change(shake==2?"spinFall":"purr360",.14);
             centerOfPlay=Plane(shakes.Middle,f.unit);
@@ -225,7 +265,48 @@ internal sealed partial class Kitten
             playing=false;
             releaseTime=.25;
         }
-        if(f.scroll!=0 && !playing)
+        if(pouncing)
+        {
+            double u=Ease.Limit(age/Math.Max(.1,jumpDuration));
+            if(!pouncePreview)
+            {
+                V delta=point-jumpFrom;
+                double liveYaw=delta.Squared>1?Math.Atan2(delta.x,delta.z):jumpYaw;
+                V liveGoal=point-Pursuit.Forward(liveYaw)*Pursuit.Radius;
+                V spanVec=liveGoal-jumpFrom;
+                double vis=Pursuit.Visible(spanVec);
+                if(vis>920)liveGoal=jumpFrom+spanVec*(920/vis);
+                if(u<.26)
+                {
+                    jumpYaw=liveYaw;
+                    jumpTo=liveGoal;
+                    path.center=jumpFrom;
+                }
+                else if(u<=.78)
+                {
+                    jumpTo=V.Mix(jumpTo,liveGoal,Ease.Follow(10,dt));
+                    V dir=jumpTo-jumpFrom;
+                    if(dir.Squared>4)jumpYaw=Math.Atan2(dir.x,dir.z);
+                    double flight=Ease.Smooth((u-.25)/.53);
+                    path.center=V.Mix(jumpFrom,jumpTo,flight);
+                }
+                else
+                {
+                    path.center=jumpTo;
+                }
+                path.yaw+=Ease.Delta(jumpYaw-path.yaw)*Ease.Follow(22,dt);
+            }
+            if(age>=jumpDuration)
+            {
+                if(!pouncePreview)path.LandAt(jumpTo,jumpYaw);
+                pouncePreview=false;
+                pounceCooldown=.22;
+                manual="";
+                Change("idle",.10);
+                pouncing=false;
+            }
+        }
+        if(f.scroll!=0 && !playing && !pouncing)
         {
             Change("roll",.117);
             quietWheel=0;
@@ -245,8 +326,8 @@ internal sealed partial class Kitten
             rollPhase=next;
         }
         OverlayVoice(f.volume,dt);
-        bool willHold=(f.grab||manual=="stretch")&&!playing;
-        if(playing||willHold||action=="roll")
+        bool willHold=(f.grab||manual=="stretch")&&!playing&&!pouncing;
+        if(playing||pouncing||willHold||action=="roll")
         {
             paw=pending=hit=0;
             if(playing)calling=-1;
@@ -255,7 +336,7 @@ internal sealed partial class Kitten
         heldTime=willHold?heldTime+dt:0;
         hold=Ease.Bound(hold+(willHold?dt/.24:-dt/.2),0,1);
         ball=willHold;
-        if(moved||eventNow||manual!=""||paw!=0||calling>=0||playing||
+        if(moved||eventNow||manual!=""||paw!=0||calling>=0||playing||pouncing||
             action=="roll"||action=="wake"||ball||f.demo!=null&&f.demo!="")
         {
             rest=0;standing=false;
@@ -273,14 +354,25 @@ internal sealed partial class Kitten
             if(age>.37&&age<1.48)
                 path.yaw+=Ease.Delta(target-path.yaw)*Math.Min(1,dt/Math.Max(dt,1.44-age));
         }
+        // Trigger a playful crouch-and-leap pounce when the cursor moves far or whips rapidly away!
+        if(!playing&&!pouncing&&!willHold&&action!="roll"&&action!="sleep"&&action!="wake"&&
+            manual==""&&pounceCooldown<=0&&shakes.Count<2)
+        {
+            double visibleGap=Pursuit.Visible(point-path.center);
+            if(visibleGap>210 || (visibleGap>145 && path.screenSpeed>520))
+            {
+                StartPounce(point,false);
+                pouncing=true;
+            }
+        }
         V pursuer=point;
         if(willHold)pursuer+=new V(0,0,7.5/Axes.Below);
         bool brake=shakes.Count>=2||action=="purr360";
         if(action=="purr360")pursuer=centerOfPlay;
         else if(brake)pursuer=Plane(shakes.Middle,f.unit);
         releaseTime=Math.Max(0,releaseTime-dt);
-        path.Follow(pursuer,brake?new V():path.velocity,dt,action=="spinFall",brake,releaseTime>0);
-        if(playing||action=="roll"||manual!=""&&manual!="stretch")return;
+        path.Follow(pursuer,brake?new V():path.velocity,dt,action=="spinFall"||pouncing,brake,releaseTime>0);
+        if(playing||pouncing||action=="roll"||manual!=""&&manual!="stretch")return;
         if(action=="wake"&&age<(fastWake?.29:2.8)&&manual==""&&!eventNow)return;
         if(busyAge>.22&&path.screenSpeed<25)Change("loading",.31);
         else if(rest>2.2&&!path.pivoting)
@@ -320,6 +412,7 @@ internal sealed partial class Kitten
             case "spinFall": return Moves.Stumble(Ease.Limit(age/3.6));
             case "wash": return Moves.Wash(Ease.Limit(age/2.45));
             case "knead": return Moves.Knead(Ease.Limit(age/2.65));
+            case "pounce": return Moves.Pounce(Ease.Limit(age/Math.Max(.1,jumpDuration)),jumpHeight);
             default: return Moves.Idle(age);
         }
     }
@@ -400,7 +493,7 @@ internal sealed partial class Kitten
 
         Posture p=body;
         if(action=="wake")p.snooze*=Ease.Ramp(age,.10,0);
-        bool clipped=action=="roll"||action=="purr360"||action=="spinFall"||
+        bool clipped=action=="roll"||action=="purr360"||action=="spinFall"||action=="pounce"||
             action=="sleep"||action=="lieDown"||action=="wake"||action=="wash"||action=="knead";
         double swayWeight=clipped?0:(action=="sit"||action=="loading")?.18:1;
         path.Sway(ref p,dt,swayWeight);
@@ -419,14 +512,14 @@ internal sealed partial class Kitten
         Enliven(ref p,dt);
 
         bool stationary=action=="idle"||action=="sit"||action=="loading";
-        bool lifted=action=="roll"||action=="purr360"||action=="spinFall"||
+        bool lifted=action=="roll"||action=="purr360"||action=="spinFall"||action=="pounce"||
             action=="sleep"||action=="lieDown"||action=="wake"||action=="wash";
         feet.Plant(ref p,path,dt,paw,stationary,lifted,hold);
 
         p.yaw+=path.yaw;
         pose=p;
 
-        if(action=="spinFall"||action=="purr360"||action=="roll")state=action;
+        if(action=="spinFall"||action=="purr360"||action=="roll"||action=="pounce")state=action;
         else if(ball)state="stretch";
         else if(paw!=0)state=paw==1?"pawLeft":paw==2?"pawRight":"pawBoth";
         else if(calling>=0)state="meow";

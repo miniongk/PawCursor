@@ -47,7 +47,7 @@ sealed class StudioWindow : Form
 
     static readonly string[] ActionKeys =
     {
-        "wash", "knead", "swats3", "meow",
+        "wash", "knead", "pounce", "meow",
         "pawLeft", "pawRight", "pawBoth", "roll",
         "purr360", "spinFall", "sleep", "wake"
     };
@@ -758,8 +758,8 @@ sealed class StudioWindow : Form
         if (tag == "lang") { if (LangPicked != null) LangPicked(idx); return; }
         if (tag == "quick" || tag == "action")
         {
-            string key = ActionKeys[idx];
-            currentActionLabel = loc.StudioActions[idx];
+            string key = (tag == "quick" && idx == 2) ? "swats3" : ActionKeys[idx];
+            currentActionLabel = tag == "quick" ? loc.QuickChips[idx] : loc.StudioActions[idx];
             if (key == "swats3") queuedPreviewPress = 3;
             else queuedPreviewDemo = key;
             if (ActionPicked != null) ActionPicked(key);

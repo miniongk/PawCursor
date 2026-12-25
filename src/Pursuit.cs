@@ -10,7 +10,7 @@ internal sealed class Pursuit
     public double yaw,turnRate,speed,screenSpeed,curb;
     public bool pivoting;
     double target,rotationGoal,turnSpeed,reverse,swerve,spinSign;
-    V previous,lag,drag;
+    V previous,lag,drag,chaseVel;
     double spring,torque;
     readonly V[] recent=new V[24];
     readonly double[] times=new double[24];
@@ -28,7 +28,7 @@ internal sealed class Pursuit
         center=point-Forward(yaw)*Radius;
         cursor=previous=point;
         turnRate=speed=screenSpeed=curb=reverse=swerve=spinSign=spring=torque=0;
-        velocity=travel=lag=drag=inertia=new V();pivoting=backing=false;
+        velocity=travel=lag=drag=inertia=chaseVel=new V();pivoting=backing=false;
     }
     public void Pivot(double to,double rate)
     {
@@ -76,6 +76,14 @@ internal sealed class Pursuit
         screenSpeed=Visible(velocity);
     }
 
+    public void LandAt(V position,double facing)
+    {
+        center=position;
+        yaw=target=facing;
+        turnRate=0;
+        chaseVel=new V();
+        pivoting=backing=false;
+    }
     bool backing;
     public void Follow(V goal,V lead,double dt,bool freeze,bool brake,bool fastReturn)
     {
@@ -92,7 +100,7 @@ internal sealed class Pursuit
                 double pace=Visible(lead);
                 if(reverse>7&&pace>110&&!brake&&!pivoting)backing=true;
                 if(pace<70||brake||ray.Dot(lead)>.3*Radius*lead.Length)backing=false;
-                V anticipation=lead*(.045+.070*Ease.Ramp(pace,150,420));
+                V anticipation=lead*(.045+.060*Ease.Ramp(pace,150,420));
                 if(anticipation.Squared>Radius*Radius*2.56)
                     anticipation=anticipation.Unit(V.Z)*(1.6*Radius);
                 V aim=ray+anticipation;
@@ -107,13 +115,13 @@ internal sealed class Pursuit
                     target=Math.Atan2(aim.x,aim.z);
 
                 // Damped heading with a stable choice of side through a U-turn.
-                double sprint=Ease.Ramp(pace,320,950);
+                double sprint=Ease.Ramp(pace,280,850);
                 double angle=Ease.Delta(target-yaw);
                 if(Math.Abs(angle)>2.6&&spinSign==0)spinSign=Math.Sin(yaw)>0?-1:1;
                 if(Math.Abs(angle)>2.4&&spinSign!=0&&Math.Sign(angle)!=spinSign)
                     angle+=Ease.Tau*spinSign;
                 else spinSign=Math.Abs(angle)>.6?Math.Sign(angle):0;
-                double kTurn=Ease.Mix(441,560,sprint), dTurn=Ease.Mix(42,46,sprint), maxTurn=Ease.Mix(17,23,sprint);
+                double kTurn=Ease.Mix(441,540,sprint), dTurn=Ease.Mix(42,46,sprint), maxTurn=Ease.Mix(17,22,sprint);
                 turnRate=Ease.Bound(turnRate+h*(kTurn*angle-dTurn*turnRate),-maxTurn,maxTurn);
                 yaw=Ease.Delta(yaw+h*turnRate);
                 V front=Forward(yaw);
@@ -121,33 +129,47 @@ internal sealed class Pursuit
                 {
                     V step=ray-front*Radius;
                     center+=step*Math.Min(1,700*h/Math.Max(.0001,step.Length));
+                    chaseVel=new V();
                     continue;
                 }
+
+                // Autonomous physical chasing: accelerate smoothly toward the goal
+                // instead of rigidly teleport-binding to the cursor position.
+                V targetSpot=point-front*Radius;
+                V toSpot=targetSpot-center;
+                double spotDist=toSpot.Length;
                 if(distance>Radius)
                 {
                     double outside=distance-Radius;
-                    // Tighten the trailing leash during fast cursor sweeps so the
-                    // kitten hugs the pointer closely without losing smooth inertia.
-                    double maxLeash=Ease.Mix(32,10,sprint);
-                    double tau=Ease.Mix(.026,.011,sprint);
-                    double leash=fastReturn?Math.Max(0,outside-h*(outside/.055+40)):Math.Min(maxLeash,outside*Math.Exp(-h/tau));
-                    center+=ray*((outside-leash)/distance);
+                    double maxSpeed=fastReturn?720:Ease.Mix(360,560,Ease.Ramp(outside,20,160));
+                    double desiredSpeed=Math.Min(maxSpeed,outside*12.5+45);
+                    V desiredVel=ray*(desiredSpeed/Math.Max(.0001,distance));
+                    double accelRate=fastReturn?34:Ease.Mix(18,28,Ease.Ramp(outside,20,150));
+                    chaseVel=V.Mix(chaseVel,desiredVel,Ease.Follow(accelRate,h));
+                    center+=chaseVel*h;
                     ray=point-center;distance=ray.Length;
                 }
+                else
+                {
+                    chaseVel=V.Mix(chaseVel,new V(),Ease.Follow(22,h));
+                    center+=chaseVel*h;
+                    ray=point-center;distance=ray.Length;
+                }
+
                 // When the cursor reverses over a shoulder, step sideways and
                 // turn. Pushing the whole body backwards looks like skating.
                 double alignment=distance<.45*Radius?1:Ease.Ramp(ray.Dot(front)/Math.Max(.001,distance),-.1,.7);
                 V error=ray-front*Radius;
                 double along=lead.Dot(front);
                 double walkBack=Ease.Ramp(pace,4,13)*Ease.Ramp(pace,125,95);
-                if(error.Squared>.000001)
+                if(error.Squared>.000001 && distance<=Radius+4)
                 {
-                    double rest=200*alignment*(1-.92*Ease.Ramp(pace,260,700))*(distance<Radius+.5?1:.4)*(backing?.15:1);
+                    double rest=210*alignment*(1-.90*Ease.Ramp(pace,260,700))*(backing?.15:1);
                     double limit=rest*h/Math.Max(.0001,Visible(error));
                     double weight=1-.85*walkBack*Ease.Ramp(-along,4,25);
                     center+=error*(weight*Math.Min(Ease.Follow(1/.06,h),limit));
                 }
-                if(along<-4)
+                if(along<-4 && distance<=Radius+14)
                 {
                     reverse=Math.Min(60,reverse-along*h*Visible(front));
                     V right=Right(yaw);
@@ -163,7 +185,11 @@ internal sealed class Pursuit
                 }
             }
         }
-        else turnRate*=Math.Exp(-dt*20);
+        else
+        {
+            turnRate*=Math.Exp(-dt*20);
+            chaseVel=new V();
+        }
         if(pivoting && Math.Abs(Ease.Delta(yaw-rotationGoal))<.03)
         {
             pivoting=false;

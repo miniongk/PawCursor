@@ -370,4 +370,74 @@ internal static partial class Moves
         p.phase=t*2;
         return p;
     }
+
+    // Three-phase feline pounce: low crouch coil with rump wiggle -> stretched
+    // parabolic airborne leap -> cushioned landing squash and spring rebound.
+    public static Posture Pounce(double t,double height)
+    {
+        Posture p=Posture.Stand();
+        double coil=Hold(t,0,.15,.22,.28);
+        double air=Hold(t,.24,.30,.74,.80);
+        double u=Ease.Limit((t-.25)/.53);
+        double arc=4*u*(1-u);
+        double land=Bump(t,.82,.09);
+        double rebound=Bump(t,.93,.07);
+        double wiggle=coil*S(t*14);
+
+        // Phase 1: low hunter chest, high coiled rump, airplane ears, tucked paws
+        p.hips=new V(2.2*wiggle,28+5.4*coil-4.5*land,-16.5-3.4*coil);
+        p.chest=new V(-.8*wiggle,29.5-14.5*coil-7.5*land,14-1.8*coil);
+        p.head=new V(-.8*wiggle,53-17.2*coil-9.5*land,23+2.2*coil);
+        p.hipTilt=.16*wiggle;
+        p.look=new V(0,.18*coil+.18*land,.07*wiggle);
+        p.Ears(.42*coil+.28*land,.30*coil+.14*land);
+
+        // Phase 2: parabolic airborne flight with sleek feline extension -> landing reach
+        if(air>.01)
+        {
+            double rise=Ease.Ramp(u,.72,0);
+            double drop=Ease.Ramp(u,.62,1);
+            Posture fly=Posture.Stand();
+            fly.offset.y=height*arc;
+            fly.pitch=-.32*rise+.28*drop;
+            fly.pivot=22;
+            fly.hips=new V(0,25.5+2.5*rise,-22-2.5*arc);
+            fly.chest=new V(0,29.5+2.5*rise,19+2.5*arc);
+            fly.head=new V(0,47+2*rise,31.5+2.5*arc);
+            fly.look=new V(0,-.14*rise+.24*drop,0);
+            // Front paws reach eagerly forward/down; hind legs trail sleekly behind through apex
+            fly.fl=new V(8.5,13*rise-5*drop,36+5*rise);
+            fly.fr=new V(-8.5,13*rise-5*drop,36+5*rise);
+            fly.bl=new V(9.5,-2.5*rise+1.5*arc-5.5*drop,-35-7*rise+19*drop);
+            fly.br=new V(-9.5,-2.5*rise+1.5*arc-5.5*drop,-35-7*rise+19*drop);
+            fly.curlFL=fly.curlFR=.28*rise+.15*drop;
+            fly.curlBL=fly.curlBR=.25*arc;
+            fly.Tail(.22+.24*drop,0,.18+.28*arc,.18*S(u*1.5));
+            fly.ripple=.28;fly.wave=-Ease.Tau*u;
+            fly.Ears(.28*rise+.10*drop,.16);
+            fly.spark=1;fly.blush=.52;fly.smile=.65;
+            fly.scale=1+.11*arc;
+            p=Posture.Mix(p,fly,air);
+        }
+        else
+        {
+            p.fl=new V(9.2,0,17-3.5*coil+4.5*land);
+            p.fr=new V(-9.2,0,17-3.5*coil+4.5*land);
+            p.bl=new V(10.5,0,-17-2.5*coil);
+            p.br=new V(-10.5,0,-17-2.5*coil);
+            p.Tail(.95-.68*coil,.34*wiggle,.82-.45*coil,.52*S(t*6));
+            p.tiltTip=.68*coil*S(t*12);
+            p.scale=1-.09*coil-.10*land+.035*rebound;
+            p.spark=Ease.Limit(coil*.95+land*.6);
+            p.blush=.48*coil+.35*land;
+            p.smile=.62;
+        }
+        // Subtle landing impact puff right as front paws touch down
+        if(t>=.77&&t<.92)
+        {
+            double puff=Math.Pow(Ease.Limit(1-(t-.77)/.15),1.3)*.75;
+            p.slapL=p.slapR=puff;
+        }
+        return p;
+    }
 }

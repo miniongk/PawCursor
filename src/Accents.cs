@@ -11,11 +11,14 @@ internal sealed partial class Cat
         double l=a.Dot(Axes.Camera.up), r=b.Dot(Axes.Camera.up);
         float x1=(float)(a.x+l*.23),y1=(float)(Axes.Below*(a.Dot(Axes.Camera.nose)+l*.08));
         float x2=(float)(b.x+r*.23),y2=(float)(Axes.Below*(b.Dot(Axes.Camera.nose)+r*.08));
+        double alt=Math.Max(0,Math.Min(l,r)-22);
+        double shrink=1/(1+alt*.012);
+        int shadeA=Math.Max(2,(int)Math.Round(4*shrink));
         for(int i=0;i<5;i++)
         {
-            using(var ink=new SolidBrush(Color.FromArgb(4,45,32,31)))
+            using(var ink=new SolidBrush(Color.FromArgb(shadeA,45,32,31)))
             {
-                float width=13+i*1.5f;
+                float width=(float)((13+i*1.5f)*shrink);
                 g.FillEllipse(ink,Math.Min(x1,x2)-width,Math.Min(y1,y2)-width*.35f,
                     Math.Abs(x1-x2)+width*2,Math.Abs(y1-y2)+width*.7f);
                 for(int k=0;k<4;k++)
