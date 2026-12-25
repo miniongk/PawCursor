@@ -183,6 +183,8 @@ internal sealed partial class Cat
         if(j==0 || i==j || j==Ear || i==Ear || (i>=Tail && j>=Tail))return 0;
         if(i>=Leg && i<Tail && j>=Leg && j<Tail && (i-Leg)%4==(j-Leg)%4)return 0;
         float dz=depth[a]-depth[b];
+        // Crisp separation around the 3D yarn ball so paws resting on top or head behind it read clearly
+        if(i==Yarn || j==Yarn)return Ease.Ramp(dz,1.8,4.6)*.88;
         // Never draw an artificial crease where an attached upper limb meets the torso;
         // only gently separate a paw/limb that is clearly raised out in front of the trunk.
         if(i>=Leg && i<Tip && j==Trunk)return Ease.Ramp(dz,11.5,16.5)*.62;

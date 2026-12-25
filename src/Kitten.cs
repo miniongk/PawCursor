@@ -267,13 +267,24 @@ internal sealed partial class Kitten
         double hoverX=(pixels.x-curCatX)/unit;
         double hoverY=(pixels.z-(curCatY-24*unit))/unit;
         double hoverDist=Math.Sqrt(hoverX*hoverX+hoverY*hoverY);
+        // Generous elliptical body/head petting zone (head, ears & back) with exit hysteresis
+        bool inPetZone=(hoverX*hoverX)/(46.0*46.0)+(hoverY*hoverY)/(40.0*40.0)<=1.0;
+        bool inPetExit=(hoverX*hoverX)/(60.0*60.0)+(hoverY*hoverY)/(52.0*52.0)<=1.0;
         double visibleGap=Pursuit.Visible(point-path.center);
         double restMove=Pursuit.Visible(point-restAnchor);
 
         bool eventNow=f.grab||f.press!=0||f.scroll!=0||f.volume!=0;
         bool restingSleep=action=="sleep"||action=="lieDown";
+        // Close-range personal deadzone: when cursor moves smoothly into/around the kitten's
+        // immediate space (e.g. reaching over to pet its head), hold the body still and track
+        // with eyes/head instead of dodging or backing away, while still letting a walking cat
+        // finish approaching a distant stopped cursor!
+        bool inDeadzone=!f.fastRest&&!eventNow&&!idleQuirkPlaying&&(
+            (inPetZone&&path.screenSpeed<560)||
+            ((action=="idle"||action=="sit")&&visibleGap<path.RestRadius+28&&path.screenSpeed<480)||
+            (action=="walk"&&visibleGap<=path.RestRadius+2&&path.screenSpeed<480));
         bool sitWatch=!f.fastRest&&action=="sit"&&!eventNow&&!idleQuirkPlaying&&visibleGap<108;
-        bool moved=f.fastRest?restMove>2.5:(restingSleep?restMove>34:(!sitWatch&&restMove>2.5));
+        bool moved=f.fastRest?restMove>2.5:(restingSleep?(!inPetZone&&restMove>34):(!sitWatch&&!inDeadzone&&restMove>2.5));
         // Tiny accidental mouse nudge while sleeping triggers a lazy ear-twitch & eye-slit peek without yanking awake!
         if(!f.fastRest&&restingSleep&&!eventNow&&restMove>2.5&&restMove<=34&&path.screenSpeed>12)
             sleepPeek=1;
@@ -315,32 +326,34 @@ internal sealed partial class Kitten
         bool startling=action=="startle";
         bool playing=action=="spinFall"||action=="purr360";
         // Gentle petting / head-scritch detector: stroking slowly over the kitten's head/back
-        // melts it into a blissful purr instead of triggering body-avoidance swerve!
+        // melts it into a blissful purr; deadzone keeps the kitten still while your cursor approaches!
         bool canPet=!f.fastRest&&!playing&&!pouncing&&!startling&&!f.grab&&f.press==0&&f.scroll==0&&
-            action!="roll"&&action!="wake"&&shakes.Count<2&&manual=="";
-        bool stroking=canPet&&hoverDist<(action=="pet"?54:38)&&path.screenSpeed>=18&&path.screenSpeed<=(action=="pet"?520:420);
+            action!="roll"&&action!="wake"&&shakes.Count<2&&(manual==""||idleQuirkPlaying);
+        bool stroking=canPet&&(action=="pet"?inPetExit:inPetZone)&&path.screenSpeed>=12&&path.screenSpeed<=(action=="pet"?560:480);
         if(stroking)
         {
-            petCharge=Math.Min(1.5,petCharge+dt*2.4);
+            petCharge=Math.Min(1.5,petCharge+dt*3.4);
             double sideLocal=(point-path.center).Dot(Pursuit.Right(path.yaw))/22.0;
             petLean=Ease.Mix(petLean,Ease.Bound(sideLocal,-1,1),Ease.Follow(8,dt));
         }
         else
         {
-            double decay=action=="pet"&&canPet&&hoverDist<54?.85:2.8;
+            double decay=action=="pet"&&canPet&&inPetExit?.75:2.8;
             petCharge=Math.Max(0,petCharge-dt*decay);
         }
-        if(action!="pet"&&petCharge>=.68&&canPet)
+        if(action!="pet"&&petCharge>=.65&&canPet)
         {
             petWasSitting=action=="sit"||action=="lieDown"||action=="sleep";
+            idleQuirkPlaying=false;
+            manual="";
             petPhase=0;
             path.pivoting=false;
-            Change("pet",.22);
+            Change("pet",.20);
         }
         if(action=="pet")
         {
             petPhase+=dt;
-            if(petCharge<=.12||!canPet)
+            if(petCharge<=.10||!canPet)
                 Change(petWasSitting?"sit":"idle",.26);
         }
         bool petting=action=="pet";
@@ -361,7 +374,7 @@ internal sealed partial class Kitten
             Change("idle",.18);
             startling=false;
         }
-        if(playing||pouncing||petting||startling||f.scroll!=0||f.grab||manual!="")shakes.Clear(pixels,f.time,.16);
+        if(playing||pouncing||petting||stroking||startling||f.scroll!=0||f.grab||manual!="")shakes.Clear(pixels,f.time,.16);
         int shake=shakes.Push(pixels,f.time);
         if(shake>0&&!playing&&!pouncing&&!petting&&!startling)
         {
@@ -508,7 +521,7 @@ internal sealed partial class Kitten
                 rest=0;standing=false;
             }
         }
-        else if(!idleQuirkPlaying&&paw==0)rest+=dt;
+        else if(!idleQuirkPlaying&&paw==0&&!(inDeadzone&&path.screenSpeed>15))rest+=dt;
         // Subtle natural energy rhythm: sprinting/pouncing tires slightly; resting/petting recovers
         if(action=="run")energy=Math.Max(.25,energy-dt*.055);
         else if(pouncing)energy=Math.Max(.25,energy-dt*.22);
@@ -575,7 +588,7 @@ internal sealed partial class Kitten
         if(action=="purr360")pursuer=centerOfPlay;
         else if(brake)pursuer=Plane(shakes.Middle,f.unit);
         releaseTime=Math.Max(0,releaseTime-dt);
-        bool holdStill=action=="spinFall"||pouncing||petting||startling||sitWatch||(!f.fastRest&&petCharge>.14);
+        bool holdStill=action=="spinFall"||pouncing||petting||startling||sitWatch||inDeadzone||(!f.fastRest&&petCharge>.08);
         path.Follow(pursuer,brake?new V():path.velocity,dt,holdStill,brake,releaseTime>0);
         if(playing||pouncing||petting||startling||action=="roll"||manual!=""&&manual!="stretch")return;
         if(action=="wake"&&age<(fastWake?.29:2.8)&&manual==""&&!eventNow)return;

@@ -506,28 +506,6 @@ partial class DesktopCat : Form
         }
         return input;
     }
-    void DrawYarn(PointF at, double now)
-    {
-        using (var g = Graphics.FromImage(bitmap))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            float unit = scale * dpi;
-            float bound = 13 * unit;
-            g.TranslateTransform(Math.Max(bound, Math.Min(side - bound, at.X)), Math.Max(bound, Math.Min(side - bound, at.Y)));
-            g.ScaleTransform(unit, unit);
-            using (var thread = new Pen(Color.FromArgb(190, 45, 89), 1.7f))
-            {
-                g.DrawBezier(thread, 0, 7, 10, 16, 13, -1, 23, 10);
-                g.RotateTransform((float)now * 136);
-                g.FillEllipse(Brushes.White, -12, -12, 24, 24);
-                g.FillEllipse(Brushes.HotPink, -10, -10, 20, 20);
-                g.DrawEllipse(thread, -10, -10, 20, 20);
-                for (int j = -1; j <= 1; j++)
-                    g.DrawBezier(thread, -8, j * 4 - 3, -4, j * 4 + 3, 3, j * 4 + 5, 8, j * 4 + 1);
-                g.DrawArc(Pens.MistyRose, -7, -8, 10, 15, 100, 150);
-            }
-        }
-    }
     async void Tick(object sender, EventArgs args)
     {
         if (quit.WaitOne(0))
@@ -572,8 +550,6 @@ partial class DesktopCat : Form
             Pose pose = await Render(input);
             if (IsDisposed || paused || !ready)
                 return;
-            if (pose.ball.HasValue)
-                DrawYarn(pose.ball.Value, input.time);
             effects.Step(pose.state, input.time, coat == 1, pose.hit, pose.voice);
             timer.Interval = test ? 1 : pose.state == "sleep" ? 36 : 10;
             if (!test && input.time > raise && !studio.Visible)

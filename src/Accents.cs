@@ -30,6 +30,12 @@ internal sealed partial class Cat
                     float size=5+i*.9f;
                     g.FillEllipse(ink,(float)foot.x-size,offset-size*.4f,2*size,.8f*size);
                 }
+                if(yarnRadius>2)
+                {
+                    float yOff=(float)(Axes.Below*yarnPos.Dot(Axes.Camera.nose));
+                    float ys=(float)(yarnRadius*.92+i*1.1);
+                    g.FillEllipse(ink,(float)yarnPos.x-ys,yOff-ys*.38f,2*ys,.76f*ys);
+                }
             }
         }
     }
@@ -265,8 +271,28 @@ internal sealed partial class Cat
         }
     }
 
+    void DrawYarnThread(Graphics g)
+    {
+        if(yarnRadius<3)return;
+        // Only draw the loose trailing yarn thread when the ball isn't hidden behind the cat's body
+        if(yarnPos.z<Math.Max(head.z,chest.z)-12)return;
+        float x=(float)yarnPos.x, y=(float)yarnPos.y+(float)(yarnRadius*.68);
+        float dir=body.nose.x>=0?1f:-1f;
+        float wag=(float)Math.Sin(beat*3.6)*2.4f;
+        using(var thread=new Pen(Color.FromArgb(205,190,45,89),1.65f))
+        {
+            thread.StartCap=LineCap.Round;thread.EndCap=LineCap.Round;
+            g.DrawBezier(thread,
+                x+dir*4,y,
+                x+dir*11,y+6+wag,
+                x+dir*15,y-2-wag,
+                x+dir*23,y+4+wag*.5f);
+        }
+    }
+
     void Accents(Graphics g)
     {
+        DrawYarnThread(g);
         if(p.slapL>.02&&p.slapR>.02)DrawSlap(g,(paws[0]+paws[1])*.5,Math.Max(p.slapL,p.slapR),true);
         else
         {

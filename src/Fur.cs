@@ -90,8 +90,29 @@ internal sealed partial class Cat
         double mark=u*(coat==4?3:4)+.09*Math.Sin(high*.25);
         return high>-5&&Math.Abs(mark-Math.Round(mark))<.038+.16*Ease.Limit((high+5)/16)?stripe:fur;
     }
+    int YarnPigment(V q,double shade)
+    {
+        // Project surface point into rolling 3D ball-local coordinates so yarn strands roll naturally!
+        V rel=(q-yarnPos)/Math.Max(1,yarnRadius);
+        V local=body.Inverse(rel);
+        double ang=beat*2.6;
+        double ca=Math.Cos(ang),sa=Math.Sin(ang);
+        // Roll around the cat's left-right axis (X)
+        double rx=local.x, ry=local.y*ca-local.z*sa, rz=local.y*sa+local.z*ca;
+        // Three crisscrossing 3D wrapped yarn strand bands
+        double g1=Math.Abs(Math.Sin((rx*.86+ry*.50)*13.5));
+        double g2=Math.Abs(Math.Sin((ry*.82-rz*.57)*12.0+.7));
+        double g3=Math.Abs(Math.Sin((rz*.78+rx*.62)*11.5+1.4));
+        double groove=Math.Min(g1,Math.Min(g2,g3));
+        int pink=RGB(0xff69b4), deep=RGB(0xbe2d59), hi=RGB(0xffd6e6);
+        int col=Blend(deep,pink,Ease.Ramp(groove,.10,.38));
+        if(shade>0)col=Blend(col,hi,Ease.Limit(shade*.52));
+        else col=Blend(col,deep,Ease.Limit(-shade*.38));
+        return col;
+    }
     int Pigment(V q,int id,double shade)
     {
+        if(id==Yarn)return YarnPigment(q,shade);
         if(id==Skull)return Mask(face.Inverse(q-head)/headSize,shade);
         if(id==Ear)
         {

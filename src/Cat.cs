@@ -6,13 +6,13 @@ using System.Drawing.Drawing2D;
 // All dimensions are in model units. Projected joints carry depth as well as xy.
 internal sealed partial class Cat : IDisposable
 {
-    const int Trunk=1, Skull=2, Ear=3, Leg=4, Tip=8, Tail=16;
+    const int Trunk=1, Skull=2, Ear=3, Leg=4, Tip=8, Yarn=14, Tail=16;
     const int Segments=26;
     readonly V[] paws=new V[4], knees=new V[4], tail=new V[Segments+1];
     readonly V[] mounts=new V[4], pawCenters=new V[4];
     readonly Axes[] pawAxes=new Axes[4];
-    V center,hips,chest,head,spine,forward,across,back;
-    double length,stand,squish,wide,headSize,beat;
+    V center,hips,chest,head,spine,forward,across,back,yarnPos;
+    double length,stand,squish,wide,headSize,beat,yarnRadius;
     Axes body,face;
     Posture p;
     int coat;
@@ -219,6 +219,15 @@ internal sealed partial class Cat : IDisposable
         }
         Oval(head,face,20.8*headSize,16*headSize,17.2*headSize,Skull);
         Ears(-1);Ears(1);
+        yarnRadius=0;
+        if(p.stretch>.06)
+        {
+            yarnRadius=10.2*Ease.Ramp(p.stretch,.06,.42);
+            yarnPos=Place(new V(0,yarnRadius+.2,43.2));
+            double floorLift=yarnRadius-yarnPos.Dot(Axes.Camera.up)+p.offset.y;
+            if(floorLift>0)yarnPos+=Axes.Camera.up*floorLift;
+            Ball(yarnPos,(float)yarnRadius,Yarn);
+        }
     }
     public void Draw(Graphics g,int id,Posture pose,double clock)
     {
