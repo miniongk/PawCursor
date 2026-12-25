@@ -67,7 +67,7 @@ partial class DesktopCat : Form
             ReadWheel(m.LParam);
         if (m.Msg == 0x0312 && m.WParam.ToInt32() == 1)
         {
-            ToggleWheelAtCursor();
+            ToggleStudio();
             return;
         }
         if (m.Msg == 0x84)
@@ -86,10 +86,10 @@ partial class DesktopCat : Form
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
     readonly EventWaitHandle quit;
     readonly NotifyIcon tray = new NotifyIcon();
-    readonly RadialMenu wheelMenu = new RadialMenu();
+    readonly StudioWindow studio = new StudioWindow();
     readonly Icon icon;
     readonly bool test;
-    bool hotkeyRegistered;
+    bool hotkeyRegistered, firstRun;
     [StructLayout(LayoutKind.Sequential)]
     struct Device
     {
@@ -140,9 +140,9 @@ partial class DesktopCat : Form
         public bool voice;
         public PointF? ball;
     }
-    RadialMenu.State BuildWheelState(float monitorDpi)
+    StudioWindow.State BuildStudioState(float monitorDpi)
     {
-        return new RadialMenu.State
+        return new StudioWindow.State
         {
             Coat = coat,
             Size = selected,
@@ -153,17 +153,17 @@ partial class DesktopCat : Form
             Dpi = monitorDpi
         };
     }
-    void SyncWheel()
+    void SyncStudio()
     {
         tray.Text = Locale.Get(lang).TrayText;
-        wheelMenu.SyncState(BuildWheelState(dpi));
+        studio.SyncState(BuildStudioState(dpi));
     }
-    void ToggleWheelAtCursor()
+    void ToggleStudio()
     {
         if (test || IsDisposed) return;
-        if (wheelMenu.Visible)
+        if (studio.Visible)
         {
-            wheelMenu.Dismiss();
+            studio.HidePanel();
             return;
         }
         Point pt = Cursor.Position;
@@ -171,7 +171,7 @@ partial class DesktopCat : Form
         uint dx, dy;
         float monDpi = GetDpiForMonitor(mon, 0, out dx, out dy) == 0 ? dx / 96f : 1f;
         Rectangle work = Screen.FromPoint(pt).WorkingArea;
-        wheelMenu.OpenAt(pt, work, BuildWheelState(monDpi));
+        studio.OpenNear(pt, work, BuildStudioState(monDpi));
     }
     void SaveOptions()
     {
@@ -189,6 +189,7 @@ partial class DesktopCat : Form
     {
         int volume = 35;
         lang = Locale.Detect();
+        firstRun = !test && !File.Exists(config);
         string source = config;
         if (!File.Exists(source))
         {
@@ -236,7 +237,7 @@ partial class DesktopCat : Form
         tray.MouseUp += delegate(object s, MouseEventArgs e)
         {
             if (e.Button == MouseButtons.Left || e.Button == MouseButtons.Right)
-                ToggleWheelAtCursor();
+                ToggleStudio();
         };
         tray.DoubleClick += delegate
         {
@@ -244,13 +245,13 @@ partial class DesktopCat : Form
         };
 
         effects = new Effects(test);
-        wheelMenu.CoatPicked += id =>
+        studio.CoatPicked += id =>
         {
             coat = id;
             SaveOptions();
-            SyncWheel();
+            SyncStudio();
         };
-        wheelMenu.ActionPicked += act =>
+        studio.ActionPicked += act =>
         {
             if (paused) return;
             if (act == "swats3")
@@ -263,35 +264,34 @@ partial class DesktopCat : Form
                 demo = act;
             }
         };
-        wheelMenu.SizeCycled += delegate
+        studio.SizePicked += id =>
         {
-            selected = (selected + 1) % 3;
+            selected = id;
             ready = false;
             SaveOptions();
-            SyncWheel();
+            SyncStudio();
         };
-        wheelMenu.VolumeCycled += delegate
+        studio.VolumePicked += idx =>
         {
-            int idx = (Math.Max(0, Array.IndexOf(levels, effects.Volume)) + 1) % levels.Length;
             effects.SetVolume(levels[idx]);
             SaveOptions();
-            SyncWheel();
+            SyncStudio();
             if (!paused && idx != 0)
                 demo = "meow";
         };
-        wheelMenu.YarnToggled += delegate
+        studio.YarnToggled += delegate
         {
             yarn = !yarn;
             SaveOptions();
-            SyncWheel();
+            SyncStudio();
         };
-        wheelMenu.LangPicked += id =>
+        studio.LangPicked += id =>
         {
             lang = id;
             SaveOptions();
-            SyncWheel();
+            SyncStudio();
         };
-        wheelMenu.PauseToggled += delegate
+        studio.PauseToggled += delegate
         {
             paused = !paused;
             ready = false;
@@ -303,9 +303,9 @@ partial class DesktopCat : Form
                 wheel = 0;
             }
             timer.Interval = paused ? 160 : 15;
-            SyncWheel();
+            SyncStudio();
         };
-        wheelMenu.QuitRequested += delegate
+        studio.QuitRequested += delegate
         {
             Close();
         };
@@ -331,6 +331,11 @@ partial class DesktopCat : Form
             timer.Start();
             await BeginRenderer();
             started = true;
+            if (firstRun)
+            {
+                SaveOptions();
+                ToggleStudio();
+            }
         }
         catch (Exception ex) { Fail(ex); }
     }
@@ -374,7 +379,7 @@ partial class DesktopCat : Form
             effects.Dispose();
             tray.Visible = false;
             tray.Dispose();
-            wheelMenu.Dispose();
+            studio.Dispose();
             icon.Dispose();
             Release();
         }
@@ -439,9 +444,9 @@ partial class DesktopCat : Form
         int buttons = (Down(1) ? 1 : 0) | (Down(2) ? 2 : 0) | (Down(4) ? 4 : 0);
         int edge = buttons & ~priorButtons;
         priorButtons = buttons;
-        if ((edge & 4) != 0 && Down(0x12)) // Alt + Middle-Click opens radial wheel at cursor
+        if ((edge & 4) != 0 && Down(0x12)) // Alt + Middle-Click opens Studio
         {
-            ToggleWheelAtCursor();
+            ToggleStudio();
             wheel = 0;
             return input;
         }
@@ -451,7 +456,8 @@ partial class DesktopCat : Form
             dragging = false;
         else if (Math.Abs(cursor.pos.X - anchor.X) + Math.Abs(cursor.pos.Y - anchor.Y) > 9 * dpi)
             dragging = true;
-        if (!wheelMenu.Visible)
+        bool overStudio = studio.Visible && studio.Bounds.Contains(cursor.pos);
+        if (!overStudio)
         {
             input.press = edge >= 3 ? 3 : edge;
             input.grab = dragging && yarn;
@@ -469,7 +475,7 @@ partial class DesktopCat : Form
         // Use the animation input only. No synthetic Windows clicks.
         if (previewPaw != 0)
         {
-            if (input.press != 0 || input.grab || input.scroll != 0 || input.volume != 0 || input.demo != "" || wheelMenu.Visible)
+            if (input.press != 0 || input.grab || input.scroll != 0 || input.volume != 0 || input.demo != "" || overStudio)
                 previewPaw = 0;
             else if (now >= previewAt)
             {
@@ -550,7 +556,7 @@ partial class DesktopCat : Form
                 DrawYarn(pose.ball.Value, input.time);
             effects.Step(pose.state, input.time, coat == 1, pose.hit, pose.voice);
             timer.Interval = test ? 1 : pose.state == "sleep" ? 36 : 15;
-            if (!test && input.time > raise && !wheelMenu.Visible)
+            if (!test && input.time > raise && !studio.Visible)
             {
                 SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13);
                 raise = input.time + 1.5;
@@ -578,13 +584,13 @@ partial class DesktopCat : Form
                     throw new InvalidDataException("Missing cue " + name);
                 foreach (int level in levels)
                     effects.SetVolume(level);
-                Locale.VerifyAll(coats.Length, 8);
+                Locale.VerifyAll(coats.Length, 12);
                 for (int id = 0; id < Locale.Count; id++)
                 {
-                    using (var snap = wheelMenu.Snapshot(new RadialMenu.State { Coat = id % coats.Length, Size = 1, VolumeIndex = 2, Lang = id, Yarn = true, Dpi = 1f }, id == 0 ? 0 : id == 1 ? 4 : 2, id % 2 == 1))
+                    using (var snap = studio.Snapshot(new StudioWindow.State { Coat = id % coats.Length, Size = 1, VolumeIndex = 2, Lang = id, Yarn = true, Dpi = 1f }, id % 3, id % 2 == 1))
                     {
-                        if (snap.Width < 400 || snap.GetPixel(snap.Width / 2, snap.Height / 2).A < 200)
-                            throw new InvalidDataException("RadialMenu render failed for locale " + id);
+                        if (snap.Width < 600 || snap.GetPixel(snap.Width / 2, snap.Height / 2).A < 200)
+                            throw new InvalidDataException("StudioWindow render failed for locale " + id);
                     }
                 }
                 Close();
