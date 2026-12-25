@@ -1,6 +1,6 @@
 # PawCursor 🐾
 
-把 Bitan Paul 的 [Cat Cursor](https://cat-cursor-xi.vercel.app/#play) 带到 Windows 桌面。小猫跟着鼠标跑，点击时抬起爪子拍在光标上，拖动时抱住毛线球。停下来一会儿，它就坐下打盹。
+把小猫带到 Windows 桌面。小猫跟着鼠标跑，点击时抬起爪子拍在光标上，拖动时抱住毛线球。停下来一会儿，它就坐下打盹。
 
 **[下载 Windows x64 原版动画包](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** · [纯 C# 独立版](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-independent-win-x64.zip) · [所有版本](https://github.com/miniongk/PawCursor/releases) · [MIT 许可](LICENSE)
 
