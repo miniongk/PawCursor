@@ -47,8 +47,8 @@ internal sealed partial class Cat
         double spread=1-power;
         double baseAngle=Math.Atan2(body.nose.y*.45+.2,body.nose.x);
         int alpha=(int)Math.Round(235*Ease.Limit(power*1.25));
-        Color ink=cute&&coat==Siamese?Color.FromArgb(alpha,78,52,55):Color.FromArgb(alpha,32,26,30);
-        using(var pen=new Pen(ink,cute?2.05f:1.85f))
+        Color ink=coat==Siamese?Color.FromArgb(alpha,78,52,55):Color.FromArgb(alpha,32,26,30);
+        using(var pen=new Pen(ink,2.05f))
         {
             pen.StartCap=LineCap.Round;
             pen.EndCap=LineCap.Round;
@@ -67,7 +67,7 @@ internal sealed partial class Cat
                 g.DrawLine(pen,x0,y0,x1,y1);
             }
         }
-        if(cute&&power>.35)
+        if(power>.35)
         {
             double a=Ease.Ramp(power,.35,.85);
             using(var br=new SolidBrush(Color.FromArgb((int)(165*a),255,214,112)))
@@ -176,7 +176,7 @@ internal sealed partial class Cat
             float hx=cx+side+(float)(Math.Sin(u*Math.PI*2+k)*3.5);
             float hy=cy-(float)(u*24)+(k==2?6:0);
             float sz=3.8f+(float)(Math.Sin(u*Math.PI)*2.0);
-            Color baseCol=(cute&&k!=1)?pink:gold;
+            Color baseCol=k!=1?pink:gold;
             DrawHeart(g,hx,hy,sz,FadeColor(baseCol,fade),Color.FromArgb((int)(90*fade),255,255,255));
         }
         // Subtle purr vibration arcs flanking the spinning body.

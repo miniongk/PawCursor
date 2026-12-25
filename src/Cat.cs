@@ -15,7 +15,6 @@ internal sealed partial class Cat : IDisposable
     double length,stand,squish,wide,headSize,beat;
     Axes body,face;
     Posture p;
-    bool cute;
     int coat;
     public V Grip { get { return (paws[0]+paws[1])*.5; } }
 
@@ -41,7 +40,7 @@ internal sealed partial class Cat : IDisposable
         back=forward.Cross(across).Unit(V.Y);
         spine=V.Mix(p.hips,p.chest,.5)+back*Ease.Bound(1.2+.13*(29-length),-.8,3.2);
         face=body.Turn(p.look.x,p.look.y,p.look.z);
-        headSize=cute?1.045+.013*p.spark:1;
+        headSize=1.045+.013*p.spark;
         head=Place(V.Mix(p.chest,p.head,.85));
         // The chin can brush the floor, but should never fold through it.
         double y=head.Dot(Axes.Camera.up)-p.offset.y;
@@ -160,7 +159,7 @@ internal sealed partial class Cat : IDisposable
         dir=V.Mix(dir,body.up*(-1)-body.nose*.25,p.Curl(i)*.82).Unit(ahead);
         V x=body.up.Cross(dir).Unit(body.side);
         V y=dir.Cross(x).Unit(body.up);
-        double radius=cute?1.055:1;
+        const double radius=1.055;
         V pawCenter=b+dir*1.8-body.up*.2;
         Axes pawFrame=new Axes(x,y,dir);
         pawCenters[i]=pawCenter;
@@ -171,7 +170,7 @@ internal sealed partial class Cat : IDisposable
     {
         double fold=sign==1?p.earL:p.earR;
         double outwards=sign==1?p.spreadL:p.spreadR;
-        double size=headSize*(cute?.965:1);
+        double size=headSize*.965;
         for(int n=0;n<=20;n++)
         {
             double u=n/20.0;
@@ -214,10 +213,10 @@ internal sealed partial class Cat : IDisposable
         Oval(head,face,20.8*headSize,16*headSize,17.2*headSize,Skull);
         Ears(-1);Ears(1);
     }
-    public void Draw(Graphics g,int id,Posture pose,bool lively,double clock)
+    public void Draw(Graphics g,int id,Posture pose,double clock)
     {
         p=pose;
-        coat=id;cute=lively;beat=clock;
+        coat=id;beat=clock;
         Clear();
         Solve();
         Palette();

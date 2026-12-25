@@ -101,18 +101,14 @@ partial class DesktopCat : Form
             wheel -= BitConverter.ToInt16(bytes, pos + 2);
     }
 
-    string[] coats = { "黑猫", "橘猫", "白猫 · 灰色爱心", "三花", "美短 · 银虎斑", "狸花" };
+    static readonly string[] coats = { "黑猫", "橘猫", "白猫 · 灰色爱心", "三花", "美短 · 银虎斑", "狸花", "暹罗猫" };
     static readonly string[] actions = { "idle", "walk", "run", "pawLeft", "pawRight", "pawBoth", "stretch", "loading", "roll", "meow", "purr360", "spinFall", "sit", "lieDown", "sleep", "wake" };
     static readonly string[] labels = { "待机", "散步", "奔跑", "左爪拍击", "右爪拍击", "双爪拍击", "抓毛线球", "加载中", "翻滚", "喵一声", "开心转圈", "转晕跌倒", "坐下", "趴下", "睡觉", "醒来" };
     static readonly int[] levels = { 0, 15, 35, 65, 100 };
     readonly Effects effects;
     readonly HashSet<string> seen = new HashSet<string>();
-    string config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PawCursor", "options.txt");
-    int TestFrames { get { return 512 + 24 * coats.Length; } }
-    partial void ConfigureEdition();
-    partial void AddEditionMenu();
-    partial void LoadEditionOptions(int[] values);
-    partial void SaveEditionOptions(List<int> values);
+    readonly string config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PawCursor", "settings.txt");
+    static readonly int TestFrames = 512 + 24 * coats.Length;
     ToolStripMenuItem coatMenu, sizeMenu, soundMenu, pause, yarnMenu, showcase;
     bool paused, ready, drawing, started, yarn = true;
     int coat, wheel, count, priorButtons, priorVol;
@@ -165,9 +161,7 @@ partial class DesktopCat : Form
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(config));
-            var values = new List<int> { coat, selected, effects.Volume, yarn ? 1 : 0 };
-            SaveEditionOptions(values);
-            File.WriteAllText(config, String.Join(",", values));
+            File.WriteAllText(config, String.Join(",", coat, selected, effects.Volume, yarn ? 1 : 0));
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
@@ -178,9 +172,13 @@ partial class DesktopCat : Form
         string source = config;
         if (!File.Exists(source))
         {
-            string shared = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PawCursor", "options.txt");
-            if (File.Exists(shared))
-                source = shared;
+            string dir = Path.GetDirectoryName(config);
+            string prev = Path.Combine(dir, "options-independent.txt");
+            string legacy = Path.Combine(dir, "options.txt");
+            if (File.Exists(prev))
+                source = prev;
+            else if (File.Exists(legacy))
+                source = legacy;
         }
         if (!test && File.Exists(source))
         {
@@ -193,7 +191,6 @@ partial class DesktopCat : Form
                     selected = values[1];
                     volume = values[2];
                     yarn = values[3] != 0;
-                    LoadEditionOptions(values);
                 }
             }
             catch (Exception) {/* Invalid or unavailable settings use defaults. */}
@@ -225,7 +222,6 @@ partial class DesktopCat : Form
         tray.ContextMenuStrip = menu;
 
         effects = new Effects(test);
-        ConfigureEdition();
         coatMenu = Options("切换花色", coats, id => { coat = id; Check(coatMenu, id); });
         sizeMenu = Options("大小", new[] { "小号", "中号", "大号" }, id => { selected = id; ready = false; Check(sizeMenu, id); });
         soundMenu = Options("音效音量", new[] { "静音", "15%", "35%", "65%", "100%" }, id =>
@@ -244,12 +240,14 @@ partial class DesktopCat : Form
         menu.Items.Add(yarnMenu);
         showcase = Options("动作预览", labels, id => demo = actions[id]);
         showcase.DropDownItems.Add(new ToolStripSeparator());
+        showcase.DropDownItems.Add("洗脸", null, delegate { demo = "wash"; });
+        showcase.DropDownItems.Add("踩奶", null, delegate { demo = "knead"; });
+        showcase.DropDownItems.Add(new ToolStripSeparator());
         showcase.DropDownItems.Add("依次演示三种拍击", null, delegate
         {
             previewPaw = 1;
             previewAt = clock.Elapsed.TotalSeconds + .45;
         });
-        AddEditionMenu();
         menu.Items.Add(new ToolStripSeparator());
         pause = new ToolStripMenuItem("暂停跟随");
         pause.Click += delegate
@@ -584,7 +582,7 @@ partial class DesktopCat : Form
                 using (var app = new DesktopCat(quit, test))
                 {
                     Application.Run(app);
-                    if (test && app.count != app.TestFrames)
+                    if (test && app.count != TestFrames)
                         return 2;
                 }
             }

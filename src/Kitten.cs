@@ -364,11 +364,6 @@ internal sealed partial class Kitten
 
     public void Step(FrameInput f)
     {
-        Step(f,false);
-    }
-
-    public void Step(FrameInput f,bool lively)
-    {
         double dt=Ease.Bound(f.dt,.001,.06);
         double unit=f.unit>0?f.unit:1;
         V pixels=new V(f.x,0,f.y);
@@ -406,8 +401,7 @@ internal sealed partial class Kitten
         if(hold>0)
             Moves.Carry(ref p,heldTime,Ease.Smooth(hold));
 
-        if(lively)
-            Enliven(ref p,dt);
+        Enliven(ref p,dt);
 
         bool stationary=action=="idle"||action=="sit"||action=="loading";
         bool lifted=action=="roll"||action=="purr360"||action=="spinFall"||

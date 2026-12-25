@@ -12,10 +12,10 @@ internal sealed partial class Cat
         return RGB(r<<16|g<<8|v);
     }
     const int Siamese=6;
-    static readonly int[] Furs={0x050505,0xee8e35,0xfffdf8,0xfff1d8,0xb8c1cc,0xb48659,0xf5dfc0};
-    static readonly int[] Marks={0x050505,0xb4520f,0x868a94,0x292530,0x424855,0x4d3027,0x422d32};
-    static readonly int[] Irises={0xeab73c,0xfff3d6,0x55a5a1,0xe6ba50,0xa7ce6b,0xc2da73,0x5dcafa};
-    static readonly int[] Rims={0x414141,0xb4520f,0x716f78,0x844b32,0x384354,0x55301f,0x825f55};
+    static readonly int[] Furs={0x181622,0xff9d49,0xfffdf8,0xfff1d8,0xc8cfd8,0xc0906b,0xf5dfc0};
+    static readonly int[] Marks={0x050505,0xc15b27,0x868a94,0x322b37,0x424855,0x4d3027,0x422d32};
+    static readonly int[] Irises={0xffcc53,0xffedaf,0x55c8c5,0xe6ba50,0xc1df74,0xcfde78,0x5dcafa};
+    static readonly int[] Rims={0x3d364b,0xb4520f,0x716f78,0x844b32,0x384354,0x55301f,0x825f55};
     int fur,stripe,seam,iris,lid,border,pupil,muzzle,peach,apricot;
     V leftEye,rightEye,brow;
     double eyeSize;
@@ -23,22 +23,12 @@ internal sealed partial class Cat
     {
         fur=RGB(Furs[coat]);stripe=RGB(Marks[coat]);
         iris=RGB(Irises[coat]);seam=RGB(Rims[coat]);
-        border=RGB(coat==2?0x807f8c:coat==3?0x8b695b:coat==Siamese?0x896760:0xf6f6f3);
-        pupil=RGB(coat==0?0x050505:coat==1?0x1d0d04:0x241f28);
+        border=RGB(coat==2?0x827c91:coat==3?0x8b695b:coat==Siamese?0x896760:0xf6f6f3);
+        pupil=RGB(coat==0?0x0d0b17:coat==1?0x1d0d04:coat==Siamese?0x191422:0x241f28);
         muzzle=RGB(coat==4?0xf3f4f5:0xffda9e);
-        apricot=RGB(0xeb8935);peach=RGB(0xff918b);
-        if(cute)
-        {
-            if(coat==0){fur=RGB(0x181622);pupil=RGB(0x0d0b17);iris=RGB(0xffcc53);seam=RGB(0x3d364b);}
-            if(coat==1){fur=RGB(0xff9d49);stripe=RGB(0xc15b27);iris=RGB(0xffedaf);}
-            if(coat==2){border=RGB(0x827c91);iris=RGB(0x55c8c5);}
-            if(coat==3){stripe=RGB(0x322b37);apricot=RGB(0xf48c45);}
-            if(coat==4){fur=RGB(0xc8cfd8);iris=RGB(0xc1df74);}
-            if(coat==5){fur=RGB(0xc0906b);iris=RGB(0xcfde78);}
-        }
-        lid=coat==0?iris:RGB(0x36222b);
-        if(coat==Siamese){lid=RGB(0xa5dbfd);pupil=RGB(0x191422);}
-        eyeSize=(cute?5.32+.25*p.spark:4.73);
+        apricot=RGB(0xf48c45);peach=RGB(0xff918b);
+        lid=coat==0?iris:coat==Siamese?RGB(0xa5dbfd):RGB(0x36222b);
+        eyeSize=5.32+.25*p.spark;
         double turn=p.gazeX*.12;
         double eyeY=1.94+Ease.Bound(p.gazeY,-1,1)*1.43;
         double h=Math.Sqrt(1-eyeY*eyeY/256);
@@ -54,7 +44,7 @@ internal sealed partial class Cat
             V t=face.Inverse(q-head)/headSize;
             int baseColor=coat==3?(t.x<0?stripe:apricot):fur;
             if(coat==Siamese)baseColor=Blend(fur,stripe,Ease.Ramp(t.y,7,19));
-            if(cute && t.y>16 && t.y<28.5 && t.z>1.7 && Math.Abs(Math.Abs(t.x)-12.4)<(28.6-t.y)*.34 && (Math.Abs(t.x)-12.4)*(Math.Abs(t.x)-12.4)+(t.y-20)*(t.y-20)*.23<13)
+            if(t.y>16 && t.y<28.5 && t.z>1.7 && Math.Abs(Math.Abs(t.x)-12.4)<(28.6-t.y)*.34 && (Math.Abs(t.x)-12.4)*(Math.Abs(t.x)-12.4)+(t.y-20)*(t.y-20)*.23<13)
                 return Blend(baseColor,peach,coat==0?.7:.64);
             return baseColor;
         }
@@ -104,8 +94,7 @@ internal sealed partial class Cat
                 double sole=-pawAxes[leg].up.z;
                 if(sole>.12)
                 {
-                    double scale=cute?1.055:1;
-                    V local=pawAxes[leg].Inverse(q-pawCenters[leg])/scale;
+                    V local=pawAxes[leg].Inverse(q-pawCenters[leg])/1.055;
                     if(local.y<-.9)
                     {
                         double mainPad=local.x*local.x/5.2+(local.z+.5)*(local.z+.5)/4.2;
@@ -114,9 +103,7 @@ internal sealed partial class Cat
                         double toeR=(local.x+2.3)*(local.x+2.3)/1.35+(local.z-2.2)*(local.z-2.2)/1.55;
                         if(mainPad<1||toeC<1||toeL<1||toeR<1)
                         {
-                            int pad=coat==0?RGB(cute?0x664e5f:0x443741)
-                                :coat==Siamese?RGB(cute?0x7c4e53:0x5e3b3f)
-                                :RGB(cute?0xff9ea7:0xf2a4aa);
+                            int pad=coat==0?RGB(0x664e5f):coat==Siamese?RGB(0x7c4e53):RGB(0xff9ea7);
                             return Blend(baseColor,pad,Ease.Ramp(sole,.12,.45));
                         }
                     }
@@ -210,7 +197,7 @@ internal sealed partial class Cat
             {
                 double k=p.happy>.5?1:-1;
                 double arc=(1.15-2.1*u*u/(r*r))*k;
-                if(Math.Abs(u)<r*.96&&Math.Abs(v-arc)<(cute?1.03:.79))return lid;
+                if(Math.Abs(u)<r*.96&&Math.Abs(v-arc)<1.03)return lid;
             }
             else
             {
@@ -219,14 +206,11 @@ internal sealed partial class Cat
                 double d=u*u+y*y;
                 if(d<r*r)
                 {
-                    double pupilRadius=r-(cute?1.54:1.29);
-                    if(cute)
-                    {
-                        double glow=(u+1.32)*(u+1.32)+(v-1.6)*(v-1.6);
-                        if(glow<1.46*open || (u-1.37)*(u-1.37)+(v+.98)*(v+.98)<.38*open)return RGB(0xfffefc);
-                        if(d>=pupilRadius*pupilRadius)return Blend(iris,RGB(0xfff7d7),Ease.Limit(-v/r)*.58);
-                    }
-                    return d>=pupilRadius*pupilRadius?iris:pupil;
+                    double pupilRadius=r-1.54;
+                    double glow=(u+1.32)*(u+1.32)+(v-1.6)*(v-1.6);
+                    if(glow<1.46*open || (u-1.37)*(u-1.37)+(v+.98)*(v+.98)<.38*open)return RGB(0xfffefc);
+                    if(d>=pupilRadius*pupilRadius)return Blend(iris,RGB(0xfff7d7),Ease.Limit(-v/r)*.58);
+                    return pupil;
                 }
             }
         }
@@ -240,20 +224,17 @@ internal sealed partial class Cat
                 return y<-.35+.12*t.x*t.x?peach:RGB(coat==0?0xa32a38:0x7c3235);
             }
         }
-        if(cute)
+        if(t.y<-.8 && t.y>-9 && ax>7.7)
         {
-            if(t.y<-.8 && t.y>-9 && ax>7.7)
-            {
-                double d=(ax-12.65)*(ax-12.65)/17+(t.y+4.15)*(t.y+4.15)/4.5;
-                if(d<1)return Blend(baseColor,RGB(0xff8c92),(.36+.46*p.blush)*(1-d*d));
-            }
-            if(ax<3.5 && t.y<-1.5 && t.y>-6.7)
-            {
-                if(t.y>-3.95 && t.y<-1.96 && ax<(t.y+4.08)*.94 && ax<1.65)
-                    return coat==0||coat==Siamese?RGB(0xfca6a1):RGB(0xae625f);
-                if(p.mouth<.13&&Math.Abs(t.y+4.1+p.smile*.58-.44*(ax-1.5)*(ax-1.5))<.48 && ax<2.94)
-                    return coat==0||coat==Siamese?RGB(0xf7b6a4):RGB(0x673f39);
-            }
+            double d=(ax-12.65)*(ax-12.65)/17+(t.y+4.15)*(t.y+4.15)/4.5;
+            if(d<1)return Blend(baseColor,RGB(0xff8c92),(.36+.46*p.blush)*(1-d*d));
+        }
+        if(ax<3.5 && t.y<-1.5 && t.y>-6.7)
+        {
+            if(t.y>-3.95 && t.y<-1.96 && ax<(t.y+4.08)*.94 && ax<1.65)
+                return coat==0||coat==Siamese?RGB(0xfca6a1):RGB(0xae625f);
+            if(p.mouth<.13&&Math.Abs(t.y+4.1+p.smile*.58-.44*(ax-1.5)*(ax-1.5))<.48 && ax<2.94)
+                return coat==0||coat==Siamese?RGB(0xf7b6a4):RGB(0x673f39);
         }
         return baseColor;
     }
