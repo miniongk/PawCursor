@@ -123,6 +123,27 @@ Preferences are saved in `%LOCALAPPDATA%\PawCursor\settings.txt`.
 
 ---
 
+## ☕ Buy the Author a Coffee
+
+If this little desktop kitten brightens your workday, feel free to leave a **Star ⭐** or buy the author a coffee (or treat the kitty to a snack 🐟) — thank you for supporting open-source development!
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="240">
+        <img src="docs/sponsor_wechat.png" alt="WeChat Pay QR Code" height="270"/><br/>
+        <b>💚 WeChat Pay</b>
+      </td>
+      <td align="center" width="240">
+        <img src="docs/sponsor_alipay.jpg" alt="Alipay QR Code" height="270"/><br/>
+        <b>💙 Alipay</b>
+      </td>
+    </tr>
+  </table>
+</div>
+
+---
+
 <details>
 <summary><b>🛠️ Building Locally, Deterministic Testing & Architecture (Click to expand)</b></summary>
 

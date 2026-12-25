@@ -125,6 +125,27 @@
 
 ---
 
+## ☕ 请作者喝杯咖啡
+
+如果这只桌面小猫陪你度过了开心的工作与学习时光，欢迎点一颗 **Star ⭐**，也可以请作者喝杯咖啡（或给咪咪买根猫条 🐟），感谢支持开源与持续更新！
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="240">
+        <img src="docs/sponsor_wechat.png" alt="微信赞赏码" height="270"/><br/>
+        <b>💚 微信支付 · WeChat Pay</b>
+      </td>
+      <td align="center" width="240">
+        <img src="docs/sponsor_alipay.jpg" alt="支付宝赞赏码" height="270"/><br/>
+        <b>💙 支付宝 · Alipay</b>
+      </td>
+    </tr>
+  </table>
+</div>
+
+---
+
 <details>
 <summary><b>🛠️ 本地构建、自动化回归测试与代码架构（点击展开）</b></summary>
 
