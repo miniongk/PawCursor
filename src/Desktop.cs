@@ -103,15 +103,14 @@ partial class DesktopCat : Form
 
     static readonly string[] coats = { "黑猫", "橘猫", "白猫 · 灰色爱心", "三花", "美短 · 银虎斑", "狸花", "暹罗猫" };
     static readonly string[] actions = { "idle", "walk", "run", "pawLeft", "pawRight", "pawBoth", "stretch", "loading", "roll", "meow", "purr360", "spinFall", "sit", "lieDown", "sleep", "wake" };
-    static readonly string[] labels = { "待机", "散步", "奔跑", "左爪拍击", "右爪拍击", "双爪拍击", "抓毛线球", "加载中", "翻滚", "喵一声", "开心转圈", "转晕跌倒", "坐下", "趴下", "睡觉", "醒来" };
     static readonly int[] levels = { 0, 15, 35, 65, 100 };
     readonly Effects effects;
     readonly HashSet<string> seen = new HashSet<string>();
     readonly string config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PawCursor", "settings.txt");
     static readonly int TestFrames = 512 + 24 * coats.Length;
-    ToolStripMenuItem coatMenu, sizeMenu, soundMenu, pause, yarnMenu, showcase;
+    ToolStripMenuItem coatMenu, sizeMenu, soundMenu, pause, yarnMenu, showcase, langMenu, washItem, kneadItem, swatDemoItem, quitItem;
     bool paused, ready, drawing, started, yarn = true;
-    int coat, wheel, count, priorButtons, priorVol;
+    int coat, lang, wheel, count, priorButtons, priorVol;
     double last, raise, lastVolume = -1;
     Point anchor;
     bool dragging;
@@ -161,7 +160,7 @@ partial class DesktopCat : Form
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(config));
-            File.WriteAllText(config, String.Join(",", coat, selected, effects.Volume, yarn ? 1 : 0));
+            File.WriteAllText(config, String.Join(",", coat, selected, effects.Volume, yarn ? 1 : 0, lang));
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
@@ -169,6 +168,7 @@ partial class DesktopCat : Form
     void LoadOptions()
     {
         int volume = 35;
+        lang = Locale.Detect();
         string source = config;
         if (!File.Exists(source))
         {
@@ -191,6 +191,8 @@ partial class DesktopCat : Form
                     selected = values[1];
                     volume = values[2];
                     yarn = values[3] != 0;
+                    if (source == config && values.Length >= 5 && values[4] >= 0 && values[4] < Locale.Count)
+                        lang = values[4];
                 }
             }
             catch (Exception) {/* Invalid or unavailable settings use defaults. */}
@@ -199,7 +201,32 @@ partial class DesktopCat : Form
         Check(coatMenu, coat);
         Check(sizeMenu, selected);
         Check(soundMenu, Array.IndexOf(levels, volume));
+        Check(langMenu, lang);
         yarnMenu.Checked = yarn;
+        ApplyLanguage();
+    }
+    void ApplyLanguage()
+    {
+        Locale t = Locale.Get(lang);
+        tray.Text = t.TrayText;
+        coatMenu.Text = t.CoatMenu;
+        for (int i = 0; i < t.Coats.Length; i++)
+            coatMenu.DropDownItems[i].Text = t.Coats[i];
+        sizeMenu.Text = t.SizeMenu;
+        for (int i = 0; i < t.Sizes.Length; i++)
+            sizeMenu.DropDownItems[i].Text = t.Sizes[i];
+        soundMenu.Text = t.SoundMenu;
+        soundMenu.DropDownItems[0].Text = t.Mute;
+        yarnMenu.Text = t.YarnMenu;
+        showcase.Text = t.ShowcaseMenu;
+        for (int i = 0; i < t.Actions.Length; i++)
+            showcase.DropDownItems[i].Text = t.Actions[i];
+        washItem.Text = t.Wash;
+        kneadItem.Text = t.Knead;
+        swatDemoItem.Text = t.DemoThreeSwats;
+        langMenu.Text = t.LanguageMenu;
+        pause.Text = paused ? t.Resume : t.Pause;
+        quitItem.Text = t.Quit;
     }
     DesktopCat(EventWaitHandle stop, bool testing)
     {
@@ -222,40 +249,51 @@ partial class DesktopCat : Form
         tray.ContextMenuStrip = menu;
 
         effects = new Effects(test);
-        coatMenu = Options("切换花色", coats, id => { coat = id; Check(coatMenu, id); });
-        sizeMenu = Options("大小", new[] { "小号", "中号", "大号" }, id => { selected = id; ready = false; Check(sizeMenu, id); });
-        soundMenu = Options("音效音量", new[] { "静音", "15%", "35%", "65%", "100%" }, id =>
+        Locale def = Locale.Get(0);
+        coatMenu = Options(def.CoatMenu, def.Coats, id => { coat = id; Check(coatMenu, id); });
+        sizeMenu = Options(def.SizeMenu, def.Sizes, id => { selected = id; ready = false; Check(sizeMenu, id); });
+        soundMenu = Options(def.SoundMenu, new[] { def.Mute, "15%", "35%", "65%", "100%" }, id =>
         {
             effects.SetVolume(levels[id]);
             Check(soundMenu, id);
             if (!paused && id != 0)
                 demo = "meow";
         });
-        yarnMenu = new ToolStripMenuItem("拖动时显示毛线球");
+        yarnMenu = new ToolStripMenuItem(def.YarnMenu);
         yarnMenu.Click += delegate
         {
             yarnMenu.Checked = yarn = !yarn;
             SaveOptions();
         };
         menu.Items.Add(yarnMenu);
-        showcase = Options("动作预览", labels, id => demo = actions[id]);
+        showcase = Options(def.ShowcaseMenu, def.Actions, id => demo = actions[id]);
         showcase.DropDownItems.Add(new ToolStripSeparator());
-        showcase.DropDownItems.Add("洗脸", null, delegate { demo = "wash"; });
-        showcase.DropDownItems.Add("踩奶", null, delegate { demo = "knead"; });
+        washItem = new ToolStripMenuItem(def.Wash, null, delegate { demo = "wash"; });
+        kneadItem = new ToolStripMenuItem(def.Knead, null, delegate { demo = "knead"; });
+        showcase.DropDownItems.Add(washItem);
+        showcase.DropDownItems.Add(kneadItem);
         showcase.DropDownItems.Add(new ToolStripSeparator());
-        showcase.DropDownItems.Add("依次演示三种拍击", null, delegate
+        swatDemoItem = new ToolStripMenuItem(def.DemoThreeSwats, null, delegate
         {
             previewPaw = 1;
             previewAt = clock.Elapsed.TotalSeconds + .45;
         });
+        showcase.DropDownItems.Add(swatDemoItem);
+        langMenu = Options(def.LanguageMenu, Locale.NativeNames, id =>
+        {
+            lang = id;
+            Check(langMenu, id);
+            ApplyLanguage();
+        });
         menu.Items.Add(new ToolStripSeparator());
-        pause = new ToolStripMenuItem("暂停跟随");
+        pause = new ToolStripMenuItem(def.Pause);
         pause.Click += delegate
         {
             paused = !paused;
             ready = false;
             showcase.Enabled = !paused;
-            pause.Text = paused ? "继续跟随" : "暂停跟随";
+            Locale cur = Locale.Get(lang);
+            pause.Text = paused ? cur.Resume : cur.Pause;
             if (paused)
             {
                 previewPaw = 0;
@@ -266,10 +304,11 @@ partial class DesktopCat : Form
             timer.Interval = paused ? 160 : 15;
         };
         menu.Items.Add(pause);
-        menu.Items.Add("退出", null, delegate
+        quitItem = new ToolStripMenuItem(def.Quit, null, delegate
         {
             Close();
         });
+        menu.Items.Add(quitItem);
         LoadOptions();
         tray.Visible = !test;
         timer.Interval = 15;
@@ -459,7 +498,7 @@ partial class DesktopCat : Form
         if (!started)
         {
             if (clock.Elapsed.TotalSeconds > 25)
-                Fail(new TimeoutException("启动超时"));
+                Fail(new TimeoutException(Locale.Get(lang).Timeout));
             return;
         }
         if (paused || drawing)
@@ -525,6 +564,12 @@ partial class DesktopCat : Form
                     throw new InvalidDataException("Missing cue " + name);
                 foreach (int level in levels)
                     effects.SetVolume(level);
+                Locale.VerifyAll(coats.Length, actions.Length);
+                for (int id = 0; id < Locale.Count; id++)
+                {
+                    lang = id;
+                    ApplyLanguage();
+                }
                 Close();
             }
         }
