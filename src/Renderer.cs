@@ -41,6 +41,7 @@ partial class DesktopCat
             grab = input.grab,
             busy = input.busy,
             reset = input.reset,
+            fastRest = test,
             demo = input.demo
         };
 

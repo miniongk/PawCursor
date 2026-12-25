@@ -36,17 +36,25 @@ internal sealed class Pursuit
     }
     public double RestDirection(double left,double right,double top,double bottom)
     {
+        V curGoal=cursor-Forward(yaw)*Radius;
+        double curMargin=Math.Min(curGoal.x-left,right-curGoal.x);
+        double curVertical=Math.Min((curGoal.z-top)*Axes.Below-62,(bottom-curGoal.z)*Axes.Below);
+        // Keep the natural arrival heading whenever inside screen margins and
+        // not facing directly away from the viewer (avoid formulaic forced spins).
+        if(curMargin>=20 && curVertical>=0 && Math.Cos(yaw)>=-.50)
+            return yaw;
+        double prefer=yaw>=0?.88:-.88;
         double best=yaw,score=double.PositiveInfinity;
-        for(int i=-20;i<=21;i++)
+        for(int i=-20;i<=20;i++)
         {
-            double a=i>20?yaw:Math.PI*i*.05;
+            double a=Math.PI*i*.05;
             V goal=cursor-Forward(a)*Radius;
             double margin=Math.Min(goal.x-left,right-goal.x);
             double vertical=Math.Min((goal.z-top)*Axes.Below-62,(bottom-goal.z)*Axes.Below);
-            double cost=Math.Abs(Ease.Delta(a-yaw))+3*Math.Abs(a-Ease.Bound(a,-1.10,-.75));
+            double backPenalty=Math.Cos(a)<-.45?4*Math.Abs(Math.Cos(a)+.45):0;
+            double cost=Math.Abs(Ease.Delta(a-yaw))+1.2*Math.Abs(Ease.Delta(a-prefer))+backPenalty;
             cost+=.06*Math.Max(0,20-margin)+(vertical<0?50:0);
-            if(i>20&&a>-1.35&&a<-.5&&margin>=20&&vertical>=0)return a;
-            if(i<=20&&cost<score){score=cost;best=a;}
+            if(cost<score){score=cost;best=a;}
         }
         return best;
     }
@@ -76,12 +84,16 @@ internal sealed class Pursuit
         screenSpeed=Visible(velocity);
     }
 
-    public void LandAt(V position,double facing)
+    public V ChaseVelocity { get { return chaseVel; } }
+    public void LandAt(V position,double facing,V carryVel)
     {
         center=position;
         yaw=target=facing;
         turnRate=0;
-        chaseVel=new V();
+        chaseVel=carryVel;
+        speed=carryVel.Length;
+        V normal=Forward(yaw);
+        curb=speed*Math.Sqrt(normal.x*normal.x+.72*.72*normal.z*normal.z);
         pivoting=backing=false;
     }
     bool backing;
@@ -133,25 +145,29 @@ internal sealed class Pursuit
                     continue;
                 }
 
-                // Autonomous physical chasing: accelerate smoothly toward the goal
-                // instead of rigidly teleport-binding to the cursor position.
-                V targetSpot=point-front*Radius;
-                V toSpot=targetSpot-center;
-                double spotDist=toSpot.Length;
+                // Multi-tier autonomous physical chasing:
+                //   - Close range (outside <= ~100): calm, unhurried walk (<170)
+                //   - Medium/far range: smooth acceleration into energetic sprint/gallop (up to ~1080)
+                //   - Smooth deceleration back to walk -> idle when closing in on cursor
                 if(distance>Radius)
                 {
                     double outside=distance-Radius;
-                    double maxSpeed=fastReturn?720:Ease.Mix(360,560,Ease.Ramp(outside,20,160));
-                    double desiredSpeed=Math.Min(maxSpeed,outside*12.5+45);
+                    double far=Ease.Ramp(outside,80,250);
+                    double brisk=Ease.Ramp(pace,185,255)*Ease.Ramp(outside,24,54);
+                    double runBlend=fastReturn?1:Math.Max(far,brisk);
+                    double walkCap=Ease.Mix(55,166,Ease.Ramp(outside,4,65));
+                    double runCap=fastReturn?960:Ease.Mix(285,980,Ease.Ramp(outside,80,360));
+                    double desiredSpeed=Ease.Mix(walkCap,runCap,runBlend);
+                    if(runBlend>.15)desiredSpeed=Math.Min(1080,desiredSpeed+pace*.18*runBlend);
                     V desiredVel=ray*(desiredSpeed/Math.Max(.0001,distance));
-                    double accelRate=fastReturn?34:Ease.Mix(18,28,Ease.Ramp(outside,20,150));
+                    double accelRate=fastReturn?30:Ease.Mix(11,24,runBlend);
                     chaseVel=V.Mix(chaseVel,desiredVel,Ease.Follow(accelRate,h));
                     center+=chaseVel*h;
                     ray=point-center;distance=ray.Length;
                 }
                 else
                 {
-                    chaseVel=V.Mix(chaseVel,new V(),Ease.Follow(22,h));
+                    chaseVel=V.Mix(chaseVel,new V(),Ease.Follow(20,h));
                     center+=chaseVel*h;
                     ray=point-center;distance=ray.Length;
                 }
