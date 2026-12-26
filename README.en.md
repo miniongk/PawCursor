@@ -7,7 +7,7 @@ Offline Single-File · Zero Dependencies · Transparent Click-Through · Auto-Hi
 
 [简体中文](README.md) · **English**
 
-[![Release](https://img.shields.io/badge/Release-v1.4.0-E87A2E?style=for-the-badge)](https://github.com/miniongk/PawCursor/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.5.0-E87A2E?style=for-the-badge)](https://github.com/miniongk/PawCursor/releases/latest)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6?style=for-the-badge&logo=windows)](https://github.com/miniongk/PawCursor/releases/latest)
 [![Runtime](https://img.shields.io/badge/Pure%20C%23-Zero%20Deps-512BD4?style=for-the-badge)](src/)
 [![Languages](https://img.shields.io/badge/i18n-5%20Languages-2EA043?style=for-the-badge)](src/Locale.cs)
@@ -15,7 +15,7 @@ Offline Single-File · Zero Dependencies · Transparent Click-Through · Auto-Hi
 
 <br/>
 
-**[⬇️ Download Windows x64 (v1.4.0)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** &nbsp;·&nbsp; [📦 Releases](https://github.com/miniongk/PawCursor/releases) &nbsp;·&nbsp; [🐞 Issues & Ideas](https://github.com/miniongk/PawCursor/issues)
+**[⬇️ Download Windows x64 (v1.5.0)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** &nbsp;·&nbsp; [📦 Releases](https://github.com/miniongk/PawCursor/releases) &nbsp;·&nbsp; [🐞 Issues & Ideas](https://github.com/miniongk/PawCursor/issues)
 
 <br/>
 
@@ -51,12 +51,12 @@ Not a stiff cursor sticker — PawCursor behaves with real feline pace, curiosit
 
 ---
 
-## 🐱 7 Seamless 3D Plush Coats
+## 🐱 12 Seamless 3D Plush Coats
 
-Real-time articulated 3D projection with **C1 polynomial smooth-max limb fusion** eliminates shoulder and hip creases while flowing every stripe, saddle, and tricolor patch continuously across the body:
+Real-time articulated 3D projection with **C1 polynomial smooth-max limb fusion** eliminates shoulder and hip creases while flowing every stripe, saddle, shaded tipping, and bicolor patch continuously across the body:
 
 <div align="center">
-  <img src="docs/coats.png" alt="7 coats: Black Cat, Orange Tabby, White with Grey Heart, Calico, Silver Tabby, Mackerel Tabby, and Siamese" width="900"/>
+  <img src="docs/coats.png" alt="12 coats: Black Cat, Orange Tabby, White Heart, Calico, Silver Tabby, Mackerel Tabby, Siamese, Tuxedo Cat, Ragdoll, British Blue, Golden Shaded, and Silver Shaded" width="900"/>
 </div>
 
 ---
@@ -66,7 +66,7 @@ Real-time articulated 3D projection with **C1 polynomial smooth-max limb fusion*
 No more clunky taskbar right-click menus! Press **`Alt + P`** anytime (or `Alt + Middle-Click`, or click the tray icon) to open the frameless rounded Studio window:
 
 - **Live 60fps 3D Interactive Stage** on the left — preview coats, toy cursors, gestures, and live eye-tracking
-- Clean 4-tab layout for **7 Coats (+ Surprise Me) & Size / Toy Cursor Pointers (Laser Dot, Dried Fish, Yarn Ball, Feather, Toy Mouse & Custom Import) / 12 Action Previews / Volume, Yarn, Capture Hide & 5 Languages**
+- Clean 4-tab layout for **12 Coats (+ Surprise Me) & Size / Toy Cursor Pointers (Laser Dot, Dried Fish, Yarn Ball, Feather, Toy Mouse & Custom Import) / 12 Action Previews / Volume, Yarn, Capture Hide & 5 Languages**
 - Automatic **Windows Light & Dark theme** adaptation and crisp **100%–200% multi-monitor HiDPI** rendering
 
 <div align="center">
@@ -157,7 +157,7 @@ Run from 64-bit Windows PowerShell in the repository root using the built-in 64-
 .\bin\PawCursor.exe
 ```
 
-The automated test renders **680 deterministic frames** in a hidden window and silently verifies all 7 coats, 16 core actions, timed left/right/both paw impacts, yarn dragging, queued meow during fall, 11 audio cues, and all 5 UI locales across `100%–200%` physical DPI snapshots. Set `PAWCURSOR_TEST_FRAMES` to an existing empty directory to export every frame as PNG.
+The automated test renders **800 deterministic frames** in a hidden window and silently verifies all 12 coats, 16 core actions, timed left/right/both paw impacts, yarn dragging, queued meow during fall, 11 audio cues, and all 5 UI locales across `100%–200%` physical DPI snapshots. Set `PAWCURSOR_TEST_FRAMES` to an existing empty directory to export every frame as PNG.
 
 ### Project Layout
 

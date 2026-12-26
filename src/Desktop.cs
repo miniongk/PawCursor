@@ -115,7 +115,7 @@ partial class DesktopCat : Form
         }
     }
 
-    static readonly string[] coats = { "黑猫", "橘猫", "白猫 · 灰色爱心", "三花", "美短 · 银虎斑", "狸花", "暹罗猫" };
+    static readonly string[] coats = { "黑猫", "橘猫", "白猫 · 灰心", "三花", "美短 · 银虎斑", "狸花", "暹罗猫", "奶牛猫", "布偶猫", "英短蓝猫", "金渐层", "银渐层" };
     static readonly string[] actions = { "idle", "walk", "run", "pawLeft", "pawRight", "pawBoth", "stretch", "loading", "roll", "meow", "purr360", "spinFall", "sit", "lieDown", "sleep", "wake" };
     static readonly int[] levels = { 0, 15, 35, 65, 100 };
     readonly Effects effects;

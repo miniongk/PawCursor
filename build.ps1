@@ -18,7 +18,7 @@ try {
         $check = Start-Process -FilePath "$out\PawCursor.exe" -ArgumentList '--test' -WindowStyle Hidden -PassThru
         if (!$check.WaitForExit(60000)) { $check.Kill(); throw 'Test timed out' }
         if ($check.ExitCode -ne 0) { throw "Animation or audio test failed ($($check.ExitCode))" }
-        Write-Output 'PASS: 680 frames / 7 coats / 16 actions / 3 timed paw hits / 11 cues'
+        Write-Output 'PASS: 800 frames / 12 coats / 16 actions / 3 timed paw hits / 11 cues'
     }
     Get-FileHash "$out\PawCursor.exe"
 } finally {

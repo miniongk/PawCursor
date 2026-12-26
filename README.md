@@ -7,7 +7,7 @@
 
 **简体中文** · [English](README.en.md)
 
-[![Release](https://img.shields.io/badge/Release-v1.4.0-E87A2E?style=for-the-badge)](https://github.com/miniongk/PawCursor/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.5.0-E87A2E?style=for-the-badge)](https://github.com/miniongk/PawCursor/releases/latest)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6?style=for-the-badge&logo=windows)](https://github.com/miniongk/PawCursor/releases/latest)
 [![Runtime](https://img.shields.io/badge/Pure%20C%23-Zero%20Deps-512BD4?style=for-the-badge)](src/)
 [![Languages](https://img.shields.io/badge/i18n-5%20Languages-2EA043?style=for-the-badge)](src/Locale.cs)
@@ -15,7 +15,7 @@
 
 <br/>
 
-**[⬇️ 立即下载 Windows x64 正式版 (v1.4.0)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** &nbsp;·&nbsp; [📦 历史版本](https://github.com/miniongk/PawCursor/releases) &nbsp;·&nbsp; [🐞 反馈建议](https://github.com/miniongk/PawCursor/issues)
+**[⬇️ 立即下载 Windows x64 正式版 (v1.5.0)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** &nbsp;·&nbsp; [📦 历史版本](https://github.com/miniongk/PawCursor/releases) &nbsp;·&nbsp; [🐞 反馈建议](https://github.com/miniongk/PawCursor/issues)
 
 <br/>
 
@@ -51,12 +51,12 @@
 
 ---
 
-## 🐱 7 种 3D 无缝毛绒花色
+## 🐱 12 种 3D 无缝毛绒花色
 
 纯 C# 实时 3D 关节投影 + **多项式平滑深度融合（Smooth-Max）**，彻底消除肩部与大腿根折痕，毛纹跨肩臀自然延续，转身、翻滚、抬爪绝不穿模、不脱色：
 
 <div align="center">
-  <img src="docs/coats.png" alt="7 种花色：黑猫、橘猫、白猫·灰色爱心、三花、美短·银虎斑、狸花与暹罗猫" width="900"/>
+  <img src="docs/coats.png" alt="12 种花色：黑猫、橘猫、白猫·灰心、三花、美短·银虎斑、狸花、暹罗猫、奶牛猫、布偶猫、英短蓝猫、金渐层、银渐层" width="900"/>
 </div>
 
 ---
@@ -66,7 +66,7 @@
 告别粗糙的任务栏右键菜单！随时按全局快捷键 **`Alt + P`**（或 `Alt + 中键`、单击托盘猫头）即可呼出无边框圆角控制面板：
 
 - 左侧内置 **60fps 真实 3D 互动舞台**，切花色、换指针、点预览、视线跟随实时可见
-- 右侧四大分区管理 **7 花色（含随机换猫） / 逗猫鼠标指针（激光红点·小鱼干·毛线球·逗猫羽毛·小老鼠·自定义导入） / 12 项动作预览 / 音量·毛线球·截图隐身·5 国语言**
+- 右侧四大分区管理 **12 种花色（含随机换猫） / 逗猫鼠标指针（激光红点·小鱼干·毛线球·逗猫羽毛·小老鼠·自定义导入） / 12 项动作预览 / 音量·毛线球·截图隐身·5 国语言**
 - 原生自动适配 **Windows 浅色 / 深色主题** 与 **100% ~ 200% 多屏高 DPI**
 
 <div align="center">

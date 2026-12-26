@@ -261,10 +261,26 @@ sealed class StudioWindow : Form
 
     static void DrawMiniCat(Graphics g, float cx, float cy, float size, int coat)
     {
-        Color[] furs = { Color.FromArgb(29,26,41), Color.FromArgb(255,157,73), Color.FromArgb(255,253,248), Color.FromArgb(255,241,216), Color.FromArgb(200,207,216), Color.FromArgb(192,144,107), Color.FromArgb(245,223,192) };
-        Color[] marks = { Color.FromArgb(13,11,23), Color.FromArgb(193,91,39), Color.FromArgb(134,138,148), Color.FromArgb(50,43,55), Color.FromArgb(66,72,85), Color.FromArgb(77,48,39), Color.FromArgb(66,45,50) };
-        Color[] eyes = { Color.FromArgb(255,204,83), Color.FromArgb(255,237,175), Color.FromArgb(85,200,197), Color.FromArgb(230,186,80), Color.FromArgb(175,212,92), Color.FromArgb(190,214,100), Color.FromArgb(93,202,250) };
-        Color[] rims = { Color.FromArgb(244,244,240), Color.FromArgb(255,245,234), Color.FromArgb(130,124,145), Color.FromArgb(139,105,91), Color.FromArgb(88,98,114), Color.FromArgb(107,71,53), Color.FromArgb(137,103,96) };
+        Color[] furs = {
+            Color.FromArgb(29,26,41), Color.FromArgb(255,157,73), Color.FromArgb(255,253,248), Color.FromArgb(255,241,216),
+            Color.FromArgb(200,207,216), Color.FromArgb(192,144,107), Color.FromArgb(245,223,192), Color.FromArgb(255,253,249),
+            Color.FromArgb(255,250,242), Color.FromArgb(118,130,150), Color.FromArgb(255,223,176), Color.FromArgb(247,249,252)
+        };
+        Color[] marks = {
+            Color.FromArgb(13,11,23), Color.FromArgb(193,91,39), Color.FromArgb(134,138,148), Color.FromArgb(50,43,55),
+            Color.FromArgb(66,72,85), Color.FromArgb(77,48,39), Color.FromArgb(66,45,50), Color.FromArgb(34,31,43),
+            Color.FromArgb(106,74,59), Color.FromArgb(82,93,112), Color.FromArgb(158,96,46), Color.FromArgb(117,127,144)
+        };
+        Color[] eyes = {
+            Color.FromArgb(255,204,83), Color.FromArgb(255,237,175), Color.FromArgb(85,200,197), Color.FromArgb(230,186,80),
+            Color.FromArgb(175,212,92), Color.FromArgb(190,214,100), Color.FromArgb(93,202,250), Color.FromArgb(136,223,116),
+            Color.FromArgb(72,176,250), Color.FromArgb(245,166,56), Color.FromArgb(90,214,124), Color.FromArgb(80,214,138)
+        };
+        Color[] rims = {
+            Color.FromArgb(244,244,240), Color.FromArgb(255,245,234), Color.FromArgb(130,124,145), Color.FromArgb(139,105,91),
+            Color.FromArgb(88,98,114), Color.FromArgb(107,71,53), Color.FromArgb(137,103,96), Color.FromArgb(88,83,100),
+            Color.FromArgb(139,112,100), Color.FromArgb(232,236,242), Color.FromArgb(142,99,64), Color.FromArgb(109,118,136)
+        };
 
         var st = g.Save();
         g.TranslateTransform(cx, cy);
@@ -274,8 +290,8 @@ sealed class StudioWindow : Form
 
         Color fur = furs[coat], mark = marks[coat], eye = eyes[coat], rim = rims[coat];
         Color apricot = Color.FromArgb(244, 140, 69);
-        Color earL = coat == 6 || coat == 3 ? mark : fur;
-        Color earR = coat == 6 ? mark : coat == 3 ? apricot : fur;
+        Color earL = coat == 6 || coat == 3 || coat == 7 || coat == 8 ? mark : fur;
+        Color earR = coat == 6 || coat == 7 || coat == 8 ? mark : coat == 3 ? apricot : fur;
 
         PointF[] leftEar = { new PointF(15, 29), new PointF(14, 11), new PointF(28, 20) };
         PointF[] rightEar = { new PointF(49, 29), new PointF(50, 11), new PointF(36, 20) };
@@ -295,6 +311,36 @@ sealed class StudioWindow : Form
         {
             using (var m = new SolidBrush(Color.FromArgb(236, mark)))
                 g.FillEllipse(m, 18.5f, 27f, 27f, 19f);
+        }
+        else if (coat == 7 || coat == 8)
+        {
+            using (var clip = new GraphicsPath())
+            {
+                clip.AddEllipse(12, 19, 40, 34);
+                var st2 = g.Save();
+                g.SetClip(clip, CombineMode.Intersect);
+                using (var b1 = new SolidBrush(mark))
+                {
+                    // Classic parted tuxedo / Ragdoll seal bicolor inverted-V mask
+                    g.FillEllipse(b1, 7, 11, 26, 22);
+                    g.FillEllipse(b1, 31, 11, 26, coat == 7 ? 23 : 22);
+                }
+                g.Restore(st2);
+            }
+        }
+        else if (coat == 10 || coat == 11)
+        {
+            // Soft shaded crown mist for Golden / Silver Shaded
+            using (var clip = new GraphicsPath())
+            {
+                clip.AddEllipse(12, 19, 40, 34);
+                var st2 = g.Save();
+                g.SetClip(clip, CombineMode.Intersect);
+                using (var b1 = new LinearGradientBrush(new RectangleF(12, 18, 40, 18),
+                    Color.FromArgb(155, mark), Color.FromArgb(0, mark), 90f))
+                    g.FillRectangle(b1, 12, 18, 40, 18);
+                g.Restore(st2);
+            }
         }
         else if (coat == 3)
         {
@@ -344,7 +390,7 @@ sealed class StudioWindow : Form
             g.FillEllipse(bl, 15, 39.2f, 6.4f, 3.6f);
             g.FillEllipse(bl, 42.6f, 39.2f, 6.4f, 3.6f);
         }
-        using (var nb = new SolidBrush(coat == 0 || coat == 6 ? Color.FromArgb(252, 166, 161) : Color.FromArgb(181, 101, 98)))
+        using (var nb = new SolidBrush(coat == 0 || coat == 6 ? Color.FromArgb(252, 166, 161) : coat == 7 || coat == 8 ? Color.FromArgb(242, 144, 152) : coat == 9 ? Color.FromArgb(67, 72, 87) : coat == 10 || coat == 11 ? Color.FromArgb(216, 112, 110) : Color.FromArgb(181, 101, 98)))
             g.FillPolygon(nb, new[] { new PointF(30, 39.2f), new PointF(34, 39.2f), new PointF(32, 41.6f) });
 
         g.Restore(st);
@@ -529,42 +575,46 @@ sealed class StudioWindow : Form
 
             if (activeTab == 0)
             {
-                // Tab 0: 7 Coats + Random 2x4 Grid + Size 3-segment selector
-                g.DrawString(loc.CoatSection, secFont, mutedB, new RectangleF(rx, contentY, rw, 20), fmtL);
-                float cy = contentY + 26, cGap = 12f, rGap = 11f;
-                float cw = (rw - cGap) / 2f, ch = 53f;
-                for (int i = 0; i < 7; i++)
-                {
-                    int col = i % 2, row = i / 2;
-                    var cr = new RectangleF(rx + col * (cw + cGap), cy + row * (ch + rGap), cw, ch);
-                    bool sel = current.Coat == i, hov = IsHover("coat", i);
-                    FillRound(g, cr, 13f, sel ? accentSoft : hov ? cardHover : card, sel ? accent : hov ? accent : border, sel ? 1.8f : 1.05f);
-                    DrawMiniCat(g, cr.X + 26, cr.Y + ch * .5f, 34, i);
-                    using (var tb = new SolidBrush(sel ? (darkMode ? Color.White : Color.FromArgb(148, 66, 18)) : ink))
-                        g.DrawString(loc.Coats[i], itemFont, tb, new RectangleF(cr.X + 50, cr.Y, cr.Width - 58, ch), fmtL);
-                    if (recordZones) AddZone(cr, "coat", i);
-                }
+                // Tab 0: 12 Coats 3x4 Grid + Compact Random Pill in Header + Size 3-segment selector
+                g.DrawString(loc.CoatSection, secFont, mutedB, new RectangleF(rx, contentY, rw * 0.5f, 20), fmtL);
 
-                // 8th symmetric slot: Surprise / Random Coat button
-                var randR = new RectangleF(rx + (cw + cGap), cy + 3 * (ch + rGap), cw, ch);
+                float randW = Math.Max(84f, g.MeasureString(loc.RandomCoat, noteFont).Width + 32f);
+                var randR = new RectangleF(rx + rw - randW, contentY - 3, randW, 24);
                 bool rHov = IsHover("randomCoat", 0);
-                FillRound(g, randR, 13f, rHov ? accentSoft : stagePane, rHov ? accent : border, rHov ? 1.5f : 1.05f);
-                float dx = randR.X + 26, dy = randR.Y + ch * .5f;
+                FillRound(g, randR, 8f, rHov ? accentSoft : stagePane, rHov ? accent : border, rHov ? 1.25f : 1f);
+                float dx = randR.X + 13, dy = randR.Y + randR.Height * .5f;
                 Color dCol = rHov ? accent : muted;
-                using (var dp = new Pen(dCol, 1.6f))
-                using (var dr = RoundedRect(new RectangleF(dx - 8.5f, dy - 8.5f, 17, 17), 4f))
+                using (var dp = new Pen(dCol, 1.3f))
+                using (var dr = RoundedRect(new RectangleF(dx - 5.5f, dy - 5.5f, 11, 11), 2.5f))
                     g.DrawPath(dp, dr);
                 using (var db = new SolidBrush(dCol))
                 {
-                    g.FillEllipse(db, dx - 5.2f, dy - 5.2f, 2.8f, 2.8f);
-                    g.FillEllipse(db, dx + 2.4f, dy - 5.2f, 2.8f, 2.8f);
-                    g.FillEllipse(db, dx - 1.4f, dy - 1.4f, 2.8f, 2.8f);
-                    g.FillEllipse(db, dx - 5.2f, dy + 2.4f, 2.8f, 2.8f);
-                    g.FillEllipse(db, dx + 2.4f, dy + 2.4f, 2.8f, 2.8f);
+                    g.FillEllipse(db, dx - 3.2f, dy - 3.2f, 2.0f, 2.0f);
+                    g.FillEllipse(db, dx + 1.2f, dy - 3.2f, 2.0f, 2.0f);
+                    g.FillEllipse(db, dx - 1.0f, dy - 1.0f, 2.0f, 2.0f);
+                    g.FillEllipse(db, dx - 3.2f, dy + 1.2f, 2.0f, 2.0f);
+                    g.FillEllipse(db, dx + 1.2f, dy + 1.2f, 2.0f, 2.0f);
                 }
                 using (var tb = new SolidBrush(rHov ? accent : muted))
-                    g.DrawString(loc.RandomCoat, itemFont, tb, new RectangleF(randR.X + 50, randR.Y, randR.Width - 58, ch), fmtL);
+                    g.DrawString(loc.RandomCoat, noteFont, tb, new RectangleF(randR.X + 24, randR.Y, randR.Width - 28, randR.Height), fmtL);
                 if (recordZones) AddZone(randR, "randomCoat", 0);
+
+                float cy = contentY + 26, cGap = 9f, rGap = 9f;
+                float cw = (rw - cGap * 2f) / 3f, ch = 55f;
+                using (var coatFont = new Font("Microsoft YaHei UI", 11.8f, FontStyle.Bold, GraphicsUnit.Pixel))
+                {
+                    for (int i = 0; i < 12; i++)
+                    {
+                        int col = i % 3, row = i / 3;
+                        var cr = new RectangleF(rx + col * (cw + cGap), cy + row * (ch + rGap), cw, ch);
+                        bool sel = current.Coat == i, hov = IsHover("coat", i);
+                        FillRound(g, cr, 12f, sel ? accentSoft : hov ? cardHover : card, sel ? accent : hov ? accent : border, sel ? 1.8f : 1.05f);
+                        DrawMiniCat(g, cr.X + 21, cr.Y + ch * .5f, 29, i);
+                        using (var tb = new SolidBrush(sel ? (darkMode ? Color.White : Color.FromArgb(148, 66, 18)) : ink))
+                            g.DrawString(loc.Coats[i], coatFont, tb, new RectangleF(cr.X + 39, cr.Y, cr.Width - 43, ch), fmtL);
+                        if (recordZones) AddZone(cr, "coat", i);
+                    }
+                }
 
                 // Size Selector at bottom of Tab 0
                 float sy = LogicalH - 86;
@@ -830,7 +880,7 @@ sealed class StudioWindow : Form
         if (tag == "coat") { if (CoatPicked != null) CoatPicked(idx); currentActionLabel = ""; return; }
         if (tag == "randomCoat")
         {
-            int next = (current.Coat + 1 + new Random(Environment.TickCount).Next(6)) % 7;
+            int next = (current.Coat + 1 + new Random(Environment.TickCount).Next(11)) % 12;
             if (CoatPicked != null) CoatPicked(next);
             currentActionLabel = "";
             return;
