@@ -366,7 +366,7 @@ internal sealed partial class Kitten
             (inPetZone&&path.screenSpeed<560)||
             (hoverY<26&&hoverY>-49&&Math.Abs(hoverX)<40&&path.screenSpeed<420)||
             (visibleGap<path.RestRadius+16&&restMove<15&&path.screenSpeed<180));
-        bool sitWatch=!f.fastRest&&action=="sit"&&!eventNow&&!idleQuirkPlaying&&visibleGap<96;
+        bool sitWatch=!f.fastRest&&(action=="sit"||action=="loading")&&!eventNow&&!idleQuirkPlaying&&visibleGap<96;
         bool moved=f.fastRest?restMove>2.5:(restingSleep?(!inPetZone&&restMove>34):(!sitWatch&&!inDeadzone&&restMove>2.5));
         // Tiny accidental mouse nudge while sleeping triggers a lazy ear-twitch & eye-slit peek without yanking awake!
         if(!f.fastRest&&restingSleep&&!eventNow&&restMove>2.5&&restMove<=34&&path.screenSpeed>12)
@@ -601,8 +601,21 @@ internal sealed partial class Kitten
         heldTime=willHold?heldTime+dt:0;
         hold=Ease.Bound(hold+(willHold?dt/.24:-dt/.2),0,1);
         ball=willHold;
+        // Start a chase from planted paws. Bringing the hips up takes a few
+        // frames; allowing Follow to accelerate through them drags a seated cat.
+        bool lowRest=action=="sit"||action=="loading"||action=="idle";
+        if(!f.fastRest && manual=="" && visibleGap>=96 && !willHold && lowRest && body.hips.y<23)
+        {
+            pause=0;
+            path.pivoting=false;
+            Change("rise",.18);
+        }
+        bool rising=action=="rise" && age<.18;
+        bool waking=action=="wake" && fastWake && age<.29 && !eventNow;
+        bool watching=sitWatch||inDeadzone||(!f.fastRest&&petCharge>.08&&visibleGap<96)||
+            (restingSleep&&!moved&&!eventNow);
         if(moved||eventNow||(manual!=""&&!idleQuirkPlaying)||calling>=0||playing||pouncing||petting||startling||
-            action=="roll"||action=="wake"||ball||f.demo!=null&&f.demo!="")
+            action=="roll"||action=="wake"||rising||ball||f.demo!=null&&f.demo!="")
         {
             if(moved||eventNow||playing||pouncing||petting||startling||action=="roll"||action=="wake"||ball)
             {
@@ -613,13 +626,13 @@ internal sealed partial class Kitten
                 rest=0;standing=false;
             }
         }
-        else if(!idleQuirkPlaying&&paw==0&&!(inDeadzone&&path.screenSpeed>15))rest+=dt;
+        else if(!idleQuirkPlaying&&paw==0&&!(inDeadzone&&path.screenSpeed>15)&&path.Settled(watching))rest+=dt;
         // Subtle natural energy rhythm: sprinting/pouncing tires slightly; resting/petting recovers
         if(action=="run")energy=Math.Max(.25,energy-dt*.055);
         else if(pouncing)energy=Math.Max(.25,energy-dt*.22);
         else if(action=="sleep"||action=="lieDown"||action=="sit"||petting)energy=Math.Min(1,energy+dt*.085);
         else energy=Math.Min(1,energy+dt*.02);
-        if(rest>.5&&!standing&&!path.pivoting&&!inPetZone&&!sitWatch)
+        if(rest>.5&&!standing&&path.Settled(watching)&&!inPetZone&&!sitWatch)
         {
             standing=true;
             double goal=path.RestDirection(0,f.width/f.unit,0,f.height/f.unit/Axes.Below);
@@ -684,11 +697,10 @@ internal sealed partial class Kitten
         if(action=="purr360")pursuer=centerOfPlay;
         else if(brake)pursuer=Plane(shakes.Middle,f.unit);
         releaseTime=Math.Max(0,releaseTime-dt);
-        bool watching=sitWatch||inDeadzone||(!f.fastRest&&petCharge>.08);
-        bool holdStill=action=="spinFall"||pouncing||petting||startling||
+        bool holdStill=action=="spinFall"||pouncing||petting||startling||rising||waking||
             (!path.pivoting&&watching&&!eventNow&&paw==0&&calling<0);
         path.Follow(pursuer,brake?new V():path.velocity,dt,holdStill,brake,releaseTime>0);
-        if(playing||pouncing||petting||startling||action=="roll"||manual!=""&&manual!="stretch")return;
+        if(playing||pouncing||petting||startling||rising||action=="roll"||manual!=""&&manual!="stretch")return;
         if(action=="wake"&&age<(fastWake?.29:2.8)&&manual==""&&!eventNow)return;
         quickRest=f.fastRest;
         double sitAt=quickRest?1.0:1.55;
@@ -742,13 +754,14 @@ internal sealed partial class Kitten
                 }
             }
         }
-        if(busyAge>.22&&path.screenSpeed<25)Change("loading",.31);
-        else if(rest>lieAt&&!path.pivoting)
+        bool settled=path.Settled(watching);
+        if(busyAge>.22&&path.screenSpeed<25&&settled&&rest>=.10)Change("loading",.31);
+        else if(rest>lieAt&&settled)
         {
             if(action=="lieDown"&&age>=1.51&&rest>=sleepAt)Change("sleep",.22);
             else if(action!="sleep")Change("lieDown",.18);
         }
-        else if(rest>=sitAt&&!path.pivoting)Change("sit",.34);
+        else if(rest>=sitAt&&settled)Change("sit",.34);
         else if(pause>0)pause-=dt;
         else TrackGait(dt);
     }
@@ -761,10 +774,10 @@ internal sealed partial class Kitten
             case "run": return Gait(dt,true);
             case "sit": return Moves.Sit(age,false);
             case "loading":
-                if(manual=="loading"||rest>=1)return Moves.Sit(age,true);
+                if(manual=="loading"||rest>=1.14)return Moves.Sit(age,true);
                 Posture lp=Moves.Idle(age);
                 lp.spinner=1;
-                return lp;
+                return Posture.Mix(lp,Moves.Sit(age,true),Ease.Ramp(rest,.80,1.14));
             case "lieDown":
             {
                 double u=Ease.Limit((manual=="lieDown"?0:.2775)+age/2.1);

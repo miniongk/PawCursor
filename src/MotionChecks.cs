@@ -11,10 +11,56 @@ internal static class MotionChecks
             throw new InvalidDataException("Motion at " + hz + " Hz: " + message);
     }
 
+    // The cursor stops early in a long chase. Sitting, dozing and the busy
+    // cursor pose must all wait for the kitten to arrive and come to rest.
+    static void CheckArrival(int hz, bool busy, bool redirect, bool wake)
+    {
+        var cat = new Kitten();
+        // Leave time for the optional grooming animation before sleep.
+        int settleFrames = (wake ? 17 : 3) * hz;
+        bool ran = false;
+        int quiet = 0;
+        for (int i = -settleFrames; i < 12 * hz; i++)
+        {
+            bool turn = redirect && i >= hz;
+            var sample = new FrameInput
+            {
+                time = 1 + (i + settleFrames) / (double)hz, dt = 1.0 / hz,
+                reset = i == -settleFrames, width = 3840, height = 2160, unit = 1.16,
+                x = i < 0 ? 130 : turn ? 260 : 3580, y = i < 0 ? 130 : 1980,
+                busy = busy && i >= 0, demo = ""
+            };
+            double x = cat.x, y = cat.y;
+            if (i == 0)
+                Require(cat.state == (wake ? "sleep" : "sit"), hz, "chase must start at rest");
+            cat.Step(sample);
+            if (i < 0) continue;
+            double step = Math.Abs(cat.x - x) + Math.Abs(cat.y - y);
+            if (i == 0 || cat.state == "rise" || cat.state == "wake")
+                Require(step < .01, hz, "moved before standing up");
+            ran |= cat.state == "run";
+            bool resting = cat.state == "sit" || cat.state == "loading" ||
+                cat.state == "lieDown" || cat.state == "sleep";
+            if (resting)
+            {
+                double gap = Pursuit.Visible(cat.path.cursor - cat.path.center);
+                Require(gap < 58 && !cat.path.pivoting, hz, "rested before reaching the pointer");
+                Require(step < .01, hz, "sliding at rest");
+            }
+            quiet = cat.state == (busy ? "loading" : "sit") ? quiet + 1 : 0;
+            if (quiet >= hz) break;
+        }
+        Require(ran && quiet >= hz, hz, "long chase did not finish at rest");
+    }
+
     public static void Verify()
     {
         foreach (int hz in new[] { 30, 60, 120 })
         {
+            CheckArrival(hz, false, false, false);
+            CheckArrival(hz, true, false, false);
+            CheckArrival(hz, false, true, false);
+            CheckArrival(hz, false, false, true);
             var cat = new Kitten();
             for (int scenario = 0; scenario < 5; scenario++)
             {

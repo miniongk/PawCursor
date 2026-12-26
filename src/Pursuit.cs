@@ -23,6 +23,15 @@ internal sealed class Pursuit
     {
         return Math.Sqrt(v.x*v.x+v.z*v.z*Axes.Below*Axes.Below);
     }
+    // A quiet pointer can still be an entire screen ahead of us. Check the
+    // ground-plane range (including depth) and the kitten's actual last step.
+    // A near hover may deliberately hold the kitten off the pursuit radius.
+    public bool Settled(bool watching)
+    {
+        double range=RestRadius+2;
+        return !pivoting && speed<9 && travel.Squared<36 && Math.Abs(turnRate)<.25 &&
+            (watching || (cursor-center).Squared<=range*range);
+    }
     public void Reset(V point)
     {
         index=count=0; yaw=target=-Math.PI/4;
