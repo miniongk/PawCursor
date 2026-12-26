@@ -97,12 +97,12 @@ internal static partial class Moves
     {
         Posture p=Posture.Stand();
         p.pitch=Ease.Tau*phase;
-        p.pivot=22;
+        p.pivot=25.5;
         p.offset.y=2.2*Ease.Smooth(.5+.5*C(phase-.36));
-        p.hips=new V(0,20,-11);p.chest=new V(0,27,0);
-        p.head=new V(0,21,12);p.look.y=.62;
-        p.fl=new V(7,5,6);p.fr=new V(-7,5,6);
-        p.bl=new V(8,5,-3);p.br=new V(-8,5,-3);
+        p.hips=new V(0,27,-14);p.chest=new V(0,30.5,0);
+        p.head=new V(0,29.5,18.5);p.look.y=.62;
+        p.fl=new V(11,5,5.5);p.fr=new V(-11,5,5.5);
+        p.bl=new V(10,6,-11.5);p.br=new V(-10,6,-11.5);
         p.curlFL=p.curlFR=p.curlBL=p.curlBR=1;
         p.Tail(.84,0,.83,0);p.tuck=1;
         p.Ears(1.17,0);
@@ -165,13 +165,13 @@ internal static partial class Moves
         double peek=Fade(t,.01,.128),rise=Fade(t,.18,.338),bow=Fade(t,.34,.5),up=Fade(t,.604,.752);
         double yawn=Hold(t,.37,.44,.51,.59);
         p.snooze=1-Fade(t,0,.05);
-        p.head.y+=10*peek;p.look=V.Mix(p.look,new V(.45,0,.07),peek);
+        p.head.y+=6.8*peek;p.look=V.Mix(p.look,new V(.45,0,.07),peek);
         p=Posture.Mix(p,Posture.Stand(),rise);
         p.open=Ease.Limit(.52*peek-.45*Bump(t,.175,.042)+.14*rise-.66*bow+.46*up+.54*Fade(t,.865,.935)-.43*Bump(t,.85,.057));
         p.hips.y=L(12,22,Fade(t,.209,.367))+11.5*bow-4.8*up;
         p.hips.z=L(-15,-14,rise)-5.0*bow+2.2*up;
         p.chest=V.Mix(new V(-2,12,5),new V(0,19,7),rise)+new V(0,-7.2,0)*bow;
-        p.head=V.Mix(new V(4,p.head.y,22),new V(0,39.5,18),rise)+new V(0,-14.0,3.2)*bow;
+        p.head=V.Mix(new V(4,p.head.y,24.5),new V(0,39.5,18),rise)+new V(0,-14.0,3.2)*bow;
         p.look.y+=.06*rise-.31*bow;
         p.scale=1+.04*bow*(1-up);
         p.mouth=.62*yawn;
@@ -182,7 +182,8 @@ internal static partial class Moves
         p.bend=.98*Fade(t,.21,.419)-.25*Fade(t,.5,.65);
         p.hook=2.44-2.88*Fade(t,.225,.421);
         p.tiltTip=.42*yawn*S(t*14);
-        p.fl.z=p.fr.z=9+9*rise+22*Fade(t,.32,.502);
+        p.fl.z=9+9*rise+22*Fade(t,.32,.502);
+        p.fr.z=12+6*rise+22*Fade(t,.32,.502);
         p.fl.y=4*Bump(t,.30,.07)+5*Bump(t,.669,.067);
         p.fr.y=3*Bump(t,.325,.07)+4*Bump(t,.695,.063);
         p.bl.z=p.br.z=L(p.bl.z,-18,rise);
@@ -320,30 +321,38 @@ internal static partial class Moves
     public static Posture Wash(double t)
     {
         Posture p=Sit(t*2.45,false);
-        double active=Hold(t,.05,.15,.85,.96);
-        // Two authentic cat-grooming cycles: dip to lick paw, then sweep up
-        // over cheek and fold the ear down before springing it back up.
-        double cyc=Ease.Fraction(Ease.Limit((t-.12)/.76)*2);
-        double lick=Hold(cyc,0,.18,.30,.46);
-        double sweep=Ease.Limit((cyc-.38)/.56);
-        double arc=Lift(sweep);
-        double earBrush=Bump(sweep,.48,.22);
+        // Each stroke starts and ends beside the muzzle. Lift out around the
+        // cheek, fold the ear, then brush down along the surface of the face.
+        double active=Hold(t,.035,.165,.86,.975);
+        double u=Ease.Fraction(Ease.Limit((t-.145)/.71)*2);
+        double lick=Hold(u,0,.105,.16,.30);
+        double side=Hold(u,.15,.47,.55,.955);
+        double high=Hold(u,.235,.505,.555,.83);
+        double reach=Bump(u,.32,.166);
+        double brush=Bump(u,.545,.135);
+        p.chest.y+=1.3*active;
+        p.head+=new V(.65+1.4*high,-3.8-2.8*lick-1.35*high,1.4+.8*lick)*active;
+        p.look=V.Mix(p.look,new V(.24-.15*side,.24+.13*lick-.11*high,-.11-.21*high),active);
 
-        p.chest.y+=2.2*active;
-        p.head+=new V(2.8*active-1.8*lick,-4.8*active-2.8*lick+3.0*arc,3.5*active+2.0*lick);
-        p.look=new V(.32*active-.14*lick,.24*active+.22*lick-.12*arc,-.22*active-.18*arc);
-        V idlePaw=p.fl;
-        V lickPos=new V(13.5,35.5,29.5);
-        V wipePos=new V(22.0-4.5*sweep,46+13.0*arc,20.5+4.5*Math.Cos(sweep*Math.PI));
-        V pawGoal=V.Mix(wipePos,lickPos,lick);
-        p.fl=V.Mix(idlePaw,pawGoal,active);
-        p.curlFL=(.35+.48*lick+.35*arc)*active;
-        // Fold the ear under the brushing paw, then pop back up!
-        p.earL+=(.78*earBrush-.14*Bump(sweep,.78,.14))*active;
-        p.spreadL+=.32*earBrush*active;
-        p.mouth=.34*lick*active;
-        p.happy=(.76*arc+.38*lick)*active;
-        p.open=1-(.85*arc+.48*lick)*active;
+        // Work in the moving face frame. The normal offset leaves room for
+        // the pad, so it passes over the cheek instead of through the eye.
+        double az=.155+.98*side, el=-.46+.925*high+.035*lick;
+        V n=new V(Math.Sin(az)*Math.Cos(el),Math.Sin(el),Math.Cos(az)*Math.Cos(el));
+        V r=Posture.SkullRadii;
+        V surface=new V(r.x*n.x,r.y*n.y,r.z*n.z)*1.075;
+        V normal=new V(n.x/r.x,n.y/r.y,n.z/r.z).Unit(V.Z);
+        Axes face=new Axes(V.X,V.Y,V.Z).Turn(p.look.x,p.look.y,p.look.z);
+        V aim=face.Transform(surface+normal*(5.65+5.4*reach-.26*lick));
+        double horizontal=Math.Sqrt(p.scale);
+        V wrist=p.HeadCenter+new V(aim.x*horizontal,aim.y/p.scale-Posture.AnkleHeight,aim.z*horizontal);
+        p.fl=V.Mix(p.fl,wrist,active)+new V(3,0,6)*(4*active*(1-active));
+        p.groom=active;
+        p.curlFL=(.45+.12*lick-.11*high)*active;
+        p.earL+=(.73*brush-.13*Bump(u,.716,.112))*active;
+        p.spreadL+=.25*brush*active;
+        p.mouth=.46*lick*active;
+        p.happy=(.84*high+.34*lick)*active;
+        p.open=1-(.97*high+.64*lick)*active;
         p.blush=.62*active;
         p.smile=.78*active;
         p.tiltTip=.48*S(t*2);
@@ -353,32 +362,32 @@ internal static partial class Moves
     public static Posture Knead(double t)
     {
         Posture p=Posture.Stand();
-        double active=Hold(t,.05,.16,.84,.96);
-        double step=t*4.0;
+        double active=Hold(t,.012,.18,.82,.99);
+        double step=4*Ease.Limit((t-.035)/.93);
         double wave=S(step);
-        double left=Math.Max(0,wave),right=Math.Max(0,-wave);
-        double pressL=Math.Max(0,-wave),pressR=Math.Max(0,wave);
-        p.hips=new V(-1.8*wave*active,30.2+2.2*active,-17.5);
-        p.chest=new V(2.2*wave*active,20.5-2.6*active+1.8*Math.Abs(wave),13.8);
-        p.head=new V(2.0*wave*active,42.5-2.8*active+1.6*Math.Abs(wave),23.8);
-        p.scale=1-.028*Math.Abs(wave)*active;
-        p.chestTilt=.23*wave*active;
-        p.hipTilt=-.11*wave*active;
-        p.look=new V(.18*active,.22*active+.06*Math.Abs(wave),.18*wave*active);
-        // Alternating soft lift-and-curl vs gentle cushion press.
-        p.fl=new V(8.8+1.2*pressL*active,13.5*left*active,21.5+6.2*left*active-1.2*pressL*active);
-        p.fr=new V(-8.8-1.2*pressR*active,13.5*right*active,21.5+6.2*right*active-1.2*pressR*active);
-        p.curlFL=(.18+.80*left)*active;
-        p.curlFR=(.18+.80*right)*active;
-        p.bl=new V(10.5,0,-18);p.br=new V(-10.5,0,-18);
-        p.Tail(1.22,.28*wave,.62,.46*S(step*.5));
-        p.ripple=.18;p.wave=Ease.Tau*t*1.5;
-        p.Ears(.20*active,.18*active);
+        // A brief double-support beat separates each lift. Keep the moving
+        // wrist forward of the chest, then return it to the same footprint.
+        double left=Math.Pow(Math.Max(0,wave),1.65),right=Math.Pow(Math.Max(0,-wave),1.65);
+        double reachL=Hold(step,.08,.42,3.08,3.42);
+        double reachR=Hold(step,.58,.92,3.58,3.92);
+        double sway=wave*active,press=(1-C(step*2-.18))*.5*active;
+        p.hips=new V(.85*sway,28.5+2.0*active,-17);
+        p.chest=new V(-1.65*sway,29.5-4.75*active-1.3*press,13);
+        p.head=new V(-1.35*sway,53-5.2*active-1.6*press,22.8-3.1*active);
+        p.chestTilt=.13*sway;
+        p.hipTilt=-.055*sway;
+        p.look=new V(.27*active,.16*active+.04*press,.11*sway);
+        p.fl=new V(10+1.15*reachL+left,(6.4+2.2*reachL)*left,17+11.6*reachL+3.2*left);
+        p.fr=new V(-10-1.15*reachR-right,(6.4+2.2*reachR)*right,17+11.6*reachR+3.2*right);
+        p.curlFL=.50*left;p.curlFR=.50*right;
+        p.Tail(.94+.25*active,.15*sway,.74,.36*S(step*.5));
+        p.ripple=.13;p.wave=Ease.Tau*t*1.5;
+        p.Ears(.14*active,.13*active);
         p.happy=.86*active;
         p.open=1-.86*active;
         p.blush=.76*active;
         p.smile=.90*active;
-        p.tiltTip=.56*C(step*.5);
+        p.tiltTip=.46*C(step*.5);
         p.hearts=.50*Hold(t,.18,.30,.75,.90);
         p.phase=t*2;
         return p;

@@ -53,10 +53,42 @@ internal static class MotionChecks
         Require(ran && quiet >= hz, hz, "long chase did not finish at rest");
     }
 
+    static void CheckGrooming(int hz)
+    {
+        using (var model = new Cat(2))
+        {
+            foreach (string demo in new[] { "wash", "knead", "switch" })
+            {
+                var cat = new Kitten();
+                bool left = false, right = false, brushed = false;
+                for (int i = -2 * hz; i < 3 * hz; i++)
+                {
+                    string command = i == 0 ? (demo == "switch" ? "wash" : demo) : "";
+                    if (demo == "switch" && i == (int)(.82 * hz)) command = "knead";
+                    cat.Step(new FrameInput {
+                        time = 3 + (double)i / hz, dt = 1.0 / hz, reset = i == -2 * hz,
+                        width = 240, height = 240, unit = 1.16, x = 124, y = 158, demo = command
+                    });
+                    if (i < 0) continue;
+                    Posture pose = cat.pose;
+                    bool knead = cat.state == "knead";
+                    Require(model.PawsClear(pose, knead) && model.PawsClear(pose.Mirror(), knead),
+                        hz, demo + " paw overlap at frame " + i);
+                    left |= knead && pose.fl.y > 5 && pose.fr.y < 1;
+                    right |= knead && pose.fr.y > 5 && pose.fl.y < 1;
+                    brushed |= cat.state == "wash" && pose.fl.y > 48;
+                }
+                if (demo == "wash") Require(brushed, hz, "missing cheek wipe");
+                if (demo == "knead") Require(left && right, hz, "missing alternating presses");
+            }
+        }
+    }
+
     public static void Verify()
     {
         foreach (int hz in new[] { 30, 60, 120 })
         {
+            CheckGrooming(hz);
             CheckArrival(hz, false, false, false);
             CheckArrival(hz, true, false, false);
             CheckArrival(hz, false, true, false);
@@ -127,5 +159,36 @@ internal static class MotionChecks
                 if (scenario == 4) Require(contacts == 3, hz, "lost single click");
             }
         }
+    }
+}
+
+internal sealed partial class Cat
+{
+    // Project both ellipsoids onto a separating axis using the solved wrist
+    // orientation, so a hidden paw cannot pass the test just by being occluded.
+    static double Extent(V radii, V axis)
+    {
+        return new V(radii.x * axis.x, radii.y * axis.y, radii.z * axis.z).Length;
+    }
+
+    internal bool PawsClear(Posture pose, bool kneading)
+    {
+        p = pose;
+        Solve();
+        V skull = Posture.SkullRadii * headSize;
+        for (int i = 0; i < 2; i++)
+        {
+            V d = face.Inverse(pawCenters[i] - head);
+            V n = new V(d.x / (skull.x * skull.x), d.y / (skull.y * skull.y),
+                d.z / (skull.z * skull.z)).Unit(V.Z);
+            double pad = Extent(Posture.PawRadii, pawAxes[i].Inverse(face.Transform(n)));
+            if (d.Dot(n) < Extent(skull, n) + pad) return false;
+            if (!kneading) continue;
+            V delta = pawCenters[i] - chest;
+            double shoulder = (14.65 + 1.75 * stand) * Ease.Bound(Math.Pow(29 / length, .25), .93, 1.13);
+            if (delta.Length < shoulder + Extent(Posture.PawRadii,
+                pawAxes[i].Inverse(delta.Unit(V.Z)))) return false;
+        }
+        return true;
     }
 }

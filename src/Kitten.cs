@@ -74,9 +74,9 @@ internal sealed partial class Kitten
             name=="wash"||name=="knead"||name=="earScratch"||name=="peekBug"||
             name=="wake"||name=="pet";
     }
-    void Change(string next,double seconds)
+    void Change(string next,double seconds,bool replay=false)
     {
-        if(action==next)return;
+        if(action==next&&!replay)return;
         if(OrientedRest(next)&&!OrientedRest(action))restRight=path.yaw>.06;
         bool gaitShift=(action=="walk"&&next=="run")||(action=="run"&&next=="walk");
         if(gaitShift)
@@ -87,7 +87,8 @@ internal sealed partial class Kitten
             return;
         }
         previous=body;
-        action=next;age=0;blend=seconds;
+        action=next;age=0;
+        blend=Math.Max(seconds,.25*Math.Abs(previous.groom));
         if(next=="walk"||next=="run")
         {
             stride=feet.AlignStride(next=="run",body);
@@ -167,7 +168,7 @@ internal sealed partial class Kitten
             name=="earScratch"?2.35:name=="peekBug"?2.75:name=="startle"?.58:
             name=="lieDown"?2.1:name=="sleep"?4.3:name=="stretch"?2.4:3;
         fastWake=false;
-        Change(name=="stretch"?"idle":name,name=="sit"?.34:.18);
+        Change(name=="stretch"?"idle":name,name=="sit"?.34:.18,true);
         age=0;
     }
 
@@ -967,6 +968,14 @@ internal sealed partial class Kitten
         double tailBlend=action=="roll"?Ease.Ramp(age,.045,.219):
             pause>0&&action=="idle"?Ease.Ramp(age,.008,.30):t;
         body=t<1||tailBlend<1?Posture.Mix(previous,target,t,tailBlend):target;
+        if(t<1 && previous.groom!=0)
+        {
+            // An interrupted wipe must travel around the cheek. A straight
+            // crossfade from the ear to a planted pose cuts through the face.
+            int arm=previous.groom>0?0:1;
+            double arc=4*t*(1-t)*Math.Abs(previous.groom)*(1-Math.Abs(target.groom));
+            body.Put(arm,body.Foot(arm)+new V(arm==0?7:-7,0,10)*arc);
+        }
         if(action=="idle"&&pause>0)
         {
             double spring=Ease.Pulse(age,.198,.098);

@@ -7,7 +7,7 @@
 
 **简体中文** · [English](README.en.md)
 
-[![Release](https://img.shields.io/badge/Release-v1.5.2-E87A2E?style=for-the-badge)](https://github.com/miniongk/PawCursor/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.5.3-E87A2E?style=for-the-badge)](https://github.com/miniongk/PawCursor/releases/latest)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6?style=for-the-badge&logo=windows)](https://github.com/miniongk/PawCursor/releases/latest)
 [![Runtime](https://img.shields.io/badge/Pure%20C%23-Zero%20Deps-512BD4?style=for-the-badge)](src/)
 [![Languages](https://img.shields.io/badge/i18n-5%20Languages-2EA043?style=for-the-badge)](src/Locale.cs)
@@ -15,7 +15,7 @@
 
 <br/>
 
-**[⬇️ 立即下载 Windows x64 正式版 (v1.5.2)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** &nbsp;·&nbsp; [📦 历史版本](https://github.com/miniongk/PawCursor/releases) &nbsp;·&nbsp; [🐞 反馈建议](https://github.com/miniongk/PawCursor/issues)
+**[⬇️ 立即下载 Windows x64 正式版 (v1.5.3)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** &nbsp;·&nbsp; [📦 历史版本](https://github.com/miniongk/PawCursor/releases) &nbsp;·&nbsp; [🐞 反馈建议](https://github.com/miniongk/PawCursor/issues)
 
 <br/>
 
@@ -37,7 +37,7 @@ PawCursor 的灵感来自 Bitan 创作的 **Cat Cursor**。第一次看到那只
 
 把鼠标移远，看它从小跑加速到飞扑。等它坐下，再把指针移到头顶轻轻来回摸。点击左键、右键或中键，可以分别看到左爪、右爪和双爪拍击。偶尔停一会儿，还能看到洗脸、踩奶或抬爪扑蝴蝶。
 
-**v1.5.2** 修复了长距离追赶时小猫提前坐下、一路滑向光标的问题。现在它会先站起来，再迈步追赶，跑到光标旁边停稳后才坐下。
+**v1.5.3** 修复了洗脸和踩奶时的穿模。小猫会沿着脸颊擦到耳根，两只前爪交替抬起、按下。翻滚和睡醒时的收爪动作也做了调整。
 
 ---
 
@@ -149,7 +149,7 @@ PawCursor 的灵感来自 Bitan 创作的 **Cat Cursor**。第一次看到那只
 .\bin\PawCursor.exe
 ```
 
-自测会在隐藏窗口渲染 **800 帧**，检查 12 种花色、16 种核心动作、三种拍击的落爪时刻、拖动毛线球、跌倒后补播喵叫、11 个音效事件，以及 5 种语言和不同 DPI 下的 Studio 界面。还会按 30、60、120 Hz 模拟日常操作，检查4K 屏幕内的长距离追赶、途中改向、睡醒起跑、忙碌光标、摸头、连续 17 次点击、翻滚后的恢复和拍击落点。将环境变量 `PAWCURSOR_TEST_FRAMES` 指向已有空目录即可导出 PNG 序列。
+自测会在隐藏窗口渲染 **800 帧**，检查 12 种花色、16 种核心动作、三种拍击的落爪时刻、拖动毛线球、跌倒后补播喵叫、11 个音效事件，以及 5 种语言和不同 DPI 下的 Studio 界面。还会按 30、60、120 Hz 模拟日常操作，检查4K 屏幕内的长距离追赶、途中改向、睡醒起跑、忙碌光标、洗脸、踩奶、动作切换、摸头、连续 17 次点击、翻滚后的恢复和拍击落点。将环境变量 `PAWCURSOR_TEST_FRAMES` 指向已有空目录即可导出 PNG 序列。
 
 ### 代码结构
 

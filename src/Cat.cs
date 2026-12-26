@@ -47,13 +47,22 @@ internal sealed partial class Cat : IDisposable
         headSize=1.066+.012*p.spark;
         // Leave a little neck above the shoulders, including at the top
         // of a stride. The floor guard below takes care of tucked poses.
-        head=Place(V.Mix(p.chest,p.head,.93));
+        head=Place(p.HeadCenter);
         // The chin can brush the floor, but should never fold through it.
         double y=head.Dot(Axes.Camera.up)-p.offset.y;
-        double right=face.side.Dot(Axes.Camera.up)*20.8, nose=face.nose.Dot(Axes.Camera.up)*17.2;
-        double brow=face.up.Dot(Axes.Camera.up)*16;
+        V radii=Posture.SkullRadii;
+        double right=face.side.Dot(Axes.Camera.up)*radii.x, nose=face.nose.Dot(Axes.Camera.up)*radii.z;
+        double brow=face.up.Dot(Axes.Camera.up)*radii.y;
         double bottom=Math.Sqrt(right*right+nose*nose+brow*brow)*headSize;
-        if(y<bottom)head+=Axes.Camera.up*(bottom-y);
+        if(y<bottom)
+        {
+            V rise=Axes.Camera.up*(bottom-y);
+            head+=rise;
+            // During a roll the entire tucked pose goes over the crown.
+            // Moving only the skull would push it through the folded paws.
+            V carry=rise*p.tuck;
+            center+=carry;hips+=carry;chest+=carry;
+        }
         for(int i=0;i<4;i++) SolveLeg(i,flat);
         SolveTail(flat);
     }
@@ -66,7 +75,7 @@ internal sealed partial class Cat : IDisposable
         V joint=(front?p.chest:p.hips)+flat*(front?1+9.5*stand:2.5*stand)
             +across*(width*Math.Cos(twist)+drop*Math.Sin(twist))
             +V.Y*(width*Math.Sin(twist)-drop*Math.Cos(twist));
-        V target=p.Foot(i)+V.Y*4.6;
+        V target=p.Foot(i)+V.Y*Posture.AnkleHeight;
         V ray=target-joint;
         V axis=ray.Unit(V.Y*(-1));
         double reach=ray.Length;
@@ -87,8 +96,25 @@ internal sealed partial class Cat : IDisposable
             V hinge=V.Mix(joint,target,.54)+across*(sign*5)-V.Y*5+flat*2;
             elbow=V.Mix(elbow,hinge,wrist);
         }
+        if(front && sign*p.groom>0)
+        {
+            // Turn the elbow out below the cheek. The inside bend used for a
+            // walking leg would cut diagonally through the head on the wipe.
+            double up=Ease.Ramp(target.y,43,57);
+            V outside=V.Mix(joint,target,.52)+across*(sign*(5+4.0*up))
+                +flat*(5.8+3.9*up)-V.Y*9.7;
+            elbow=V.Mix(elbow,outside,sign*p.groom);
+        }
+        if(p.tuck>0)
+        {
+            // Fold alongside the ribs. Opposing running bends would cross
+            // the forelegs and hind legs when the body curls into a ball.
+            V folded=V.Mix(joint,target,.48)+across*(sign*(front?6:4.8))+flat*(front?-3:.8);
+            elbow=V.Mix(elbow,folded,p.tuck);
+        }
         knees[i]=Place(elbow);
         paws[i]=Place(target);
+        SolvePaw(i);
     }
     void SolveTail(V flat)
     {
@@ -189,7 +215,13 @@ internal sealed partial class Cat : IDisposable
             // Fuse the shoulder/hip root socket directly into Trunk for organic plush continuity
             Round(V.Quad(a,hinge,b,t),r,t<=.16?Trunk:Leg+i);
         }
-        V path=(b-knees[i]).Unit(body.nose);
+        V rTip=Posture.PawRadii;
+        Oval(pawCenters[i],pawAxes[i],rTip.x,rTip.y,rTip.z,Tip+i);
+    }
+    void SolvePaw(int i)
+    {
+        bool front=i<2;
+        V b=paws[i],path=(b-knees[i]).Unit(body.nose);
         V ahead=body.Transform(across.Cross(V.Y));
         V dir=V.Mix(ahead,(path+ahead*(front?.92:0)).Unit(ahead),Ease.Ramp(p.Foot(i).y,4,16)*.85);
         dir=V.Mix(dir,body.up*(-1)-body.nose*.25,p.Curl(i)*.82).Unit(ahead);
@@ -204,13 +236,11 @@ internal sealed partial class Cat : IDisposable
             x=V.Mix(x,body.side,wrist).Reject(dir).Unit(body.side);
         }
         V y=x.Cross(dir).Unit(body.up);
-        const double radius=1.055;
         V pawCenter=b+dir*(1.8+1.7*wrist)-body.up*.2+body.nose*(2.1*wrist);
         Axes pawFrame=new Axes(x,y,dir);
         pawCenters[i]=pawCenter;
         pawAxes[i]=pawFrame;
         legSole[i]=-pawFrame.up.z;
-        Oval(pawCenter,pawFrame,5.2*radius,4.5*radius,7.0*radius,Tip+i);
     }
     void Ears(int sign)
     {
@@ -256,7 +286,8 @@ internal sealed partial class Cat : IDisposable
                         Round(V.Mix(paws[i],chest,k/7.0)-V.Z*8,press*stand*(7+.79*k),Trunk);
             }
         }
-        Oval(head,face,20.8*headSize,16*headSize,17.2*headSize,Skull);
+        V skull=Posture.SkullRadii*headSize;
+        Oval(head,face,skull.x,skull.y,skull.z,Skull);
         Ears(-1);Ears(1);
         yarnRadius=0;
         if(p.stretch>.06)

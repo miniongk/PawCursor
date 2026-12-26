@@ -63,10 +63,11 @@ internal static partial class Moves
         Posture p=Posture.Stand();
         double t=Ease.Fraction(time/3.6),breath=.5-.5*C(t);
         p.hips=new V(6,12+1.25*breath,-15);p.chest=new V(-2,12+1.55*breath,5);
-        p.head=new V(4,14.32-.48*C(t-.10),22);p.look=new V(.91,.17+.03*breath,.244);
-        p.fl=new V(13,0,9);p.fr=new V(-4,0,16);
+        // Rest the chin on the folded forepaws, above the floor guard.
+        p.head=new V(4,23.45-.38*C(t-.10),24.5);p.look=new V(.91,.17+.03*breath,.244);
+        p.fl=new V(13,0,9);p.fr=new V(-4,0,12);
         p.bl=new V(17,0,1);p.br=new V(-9,0,-10);
-        p.curlFL=p.curlFR=1;p.curlBL=p.curlBR=.6;
+        p.curlFL=p.curlFR=.68;p.curlBL=p.curlBR=.6;
         p.scale=1+.038*breath;
         p.Tail(-.174,1.47,0,2.44+.12*breath);
         // Subtle dream ear twitch once per sleep breath cycle.
@@ -110,8 +111,8 @@ internal static partial class Moves
         p.chest.y+=1*Bump(t,.78,.115);
         p.hips.x=6*Fade(t,.61,.81);
         p.head.x=5*tuck-chin;
-        p.head.y=62.5-1.1*Fade(t,.28,.365)-29.4*Fade(t,.36,.61)-9*Fade(t,.58,.8)-9.4*Fade(t,.78,.895)+.45*Fade(t,.89,.94);
-        p.head.z=12+4*Fade(t,.38,.6)+5*Fade(t,.58,.815)+chin;
+        p.head.y=L(62.5-1.1*Fade(t,.28,.365)-29.4*Fade(t,.36,.61)-7*Fade(t,.58,.8),bed.head.y,chin);
+        p.head.z=L(12+4*Fade(t,.38,.6)+5*Fade(t,.58,.815),bed.head.z,chin);
         p.look=new V(.47-.33*Fade(t,.38,.594)+.77*Fade(t,.605,.913),
             .05+.05*lower-.07*tuck+.14*chin,.15-.06*tuck+.15*chin);
         p.fl=V.Mix(new V(7.5,p.fl.y,18+lower*6),new V(13,0,19),tuck);

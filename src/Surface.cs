@@ -650,7 +650,13 @@ internal sealed partial class Cat
         int bw = (right - left) * samples, bh = (bottom - top) * samples;
         if (bw <= 0 || bh <= 0) return;
 
+        // Studio scales the crop with a bicubic filter. Its taps extend past
+        // the source rectangle, so refresh the transparent border as well.
+        // Otherwise a shrinking pose can pick up pieces of the previous tail.
         var lockRect = new Rectangle(lx, ly, bw, bh);
+        int guard = 2 * samples + 2;
+        lockRect.Inflate(guard, guard);
+        lockRect.Intersect(new Rectangle(0, 0, w, h));
         var map = surface.LockBits(lockRect, ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
         try
         {
@@ -658,11 +664,11 @@ internal sealed partial class Cat
             {
                 byte* dstBase = (byte*)map.Scan0;
                 int stride = map.Stride;
-                for (int y = 0; y < bh; y++)
+                for (int y = 0; y < lockRect.Height; y++)
                 {
-                    int* srcRow = pSrc + (ly + y) * w + lx;
+                    int* srcRow = pSrc + (lockRect.Y + y) * w + lockRect.X;
                     int* dstRow = (int*)(dstBase + y * stride);
-                    int n = bw;
+                    int n = lockRect.Width;
                     while (n >= 4)
                     {
                         dstRow[0] = srcRow[0]; dstRow[1] = srcRow[1];

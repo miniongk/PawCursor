@@ -67,12 +67,18 @@ internal static class Ease
 // The ankle targets remain in model space until the support/IK pass.
 internal struct Posture
 {
+    // Shared by the gesture paths, joint solver and surface renderer.
+    public static readonly V SkullRadii=new V(20.8,16,17.2);
+    public static readonly V PawRadii=new V(5.2,4.5,7)*1.055;
+    public const double AnkleHeight=4.6;
+    public V HeadCenter { get {return V.Mix(chest,head,.93);} }
     public V offset, hips, chest, head;
     public double yaw, pitch, roll, pivot, scale, hipTilt, chestTilt;
     public V look; // turn, nod, tilt
     public V fl, fr, bl, br;
     public double curlFL,curlFR,curlBL,curlBR;
     public double wristL,wristR;
+    public double groom; // Elbow fold, positive for left and negative for right.
     public double earL,earR,spreadL,spreadR;
     public double tailRise,tailSide,bend,hook,ripple,wave,ground,tuck;
     public double open,gazeX,gazeY,happy,dizzy,mouth;
@@ -107,7 +113,7 @@ internal struct Posture
         p.look=new V(-look.x,look.y,-look.z);
         p.fl=Across(fr);p.fr=Across(fl);p.bl=Across(br);p.br=Across(bl);
         p.curlFL=curlFR;p.curlFR=curlFL;p.curlBL=curlBR;p.curlBR=curlBL;
-        p.wristL=wristR;p.wristR=wristL;
+        p.wristL=wristR;p.wristR=wristL;p.groom=-groom;
         p.earL=earR;p.earR=earL;p.spreadL=spreadR;p.spreadR=spreadL;
         p.tailSide=-tailSide;p.hook=-hook;p.ripple=-ripple;p.tiltTip=-tiltTip;
         p.gazeX=-gazeX;p.slapL=slapR;p.slapR=slapL;
@@ -167,6 +173,7 @@ internal struct Posture
         a.slapR=Ease.Mix(a.slapR,b.slapR,t);
         a.wristL=Ease.Mix(a.wristL,b.wristL,t);
         a.wristR=Ease.Mix(a.wristR,b.wristR,t);
+        a.groom=Ease.Mix(a.groom,b.groom,t);
         a.call=Ease.Mix(a.call,b.call,t);
         a.spinner=Ease.Mix(a.spinner,b.spinner,t);
         a.phase=Ease.Mix(a.phase,b.phase,t);

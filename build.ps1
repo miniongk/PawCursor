@@ -19,7 +19,7 @@ try {
         if (!$check.WaitForExit(60000)) { $check.Kill(); throw 'Test timed out' }
         if ($check.ExitCode -ne 0) { throw "Animation or audio test failed ($($check.ExitCode))" }
         Write-Output 'PASS: 800 frames / 12 coats / 16 actions / 3 timed paw hits / 11 cues'
-        Write-Output 'PASS: live motion at 30, 60 and 120 Hz / short and long chases, turns, wake-up, busy cursor, pet, 17-click burst, roll and paw placement'
+        Write-Output 'PASS: live motion at 30, 60 and 120 Hz / short and long chases, turns, wake-up, busy cursor, wash, knead, gesture switching, pet, 17-click burst, roll and paw placement'
     }
     Get-FileHash "$out\PawCursor.exe"
 } finally {
