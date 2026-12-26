@@ -64,6 +64,7 @@ partial class DesktopCat
         float drawY = (float)(kitten.y - oy);
 
         ClearDib();
+        model.Body = bodySettings;
         model.DrawDirect(dibPixels, side, bmpGraphics, drawX, drawY, unit, coat, kitten.pose, input.time);
 
         var pose = new Pose

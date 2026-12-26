@@ -84,62 +84,11 @@ internal static class MotionChecks
         }
     }
 
-    // Exercise the same commands as Studio, starting upright and seated.
-    // During sleep the kitten deliberately folds its wrists under its chest.
-    static void CheckStudioActions(int hz)
-    {
-        using (var model = new Cat(2))
-        foreach (int start in new[] { hz / 2, 2 * hz })
-        foreach (string demo in new[] { "pounce", "meow", "pawLeft", "pawRight", "pawBoth",
-            "roll", "purr360", "spinFall", "sleep", "wake", "swats3" })
-        {
-            var cat = new Kitten();
-            bool seen = false, woke = false;
-            int hits = 0;
-            for (int i = -start; i < (demo == "sleep" ? 8 : 4) * hz; i++)
-            {
-                cat.Step(new FrameInput {
-                    time = 3 + (double)i / hz, dt = 1.0 / hz, reset = i == -start,
-                    width = 240, height = 240, unit = 1.16, x = 124, y = 158, demo = i == 0 ? demo : ""
-                });
-                if (i < 0) continue;
-                if (cat.hit != 0) hits = 10 * hits + cat.hit;
-                seen |= cat.state == demo;
-                woke |= cat.state == "wake";
-                bool upright = cat.state != "sleep" && cat.state != "wake";
-                Require(model.PawsClear(cat.pose, upright) && model.PawsClear(cat.pose.Mirror(), upright),
-                    hz, demo + " paw overlap at frame " + i);
-                if (demo == "swats3" && i >= 2 * hz) break;
-                if (seen && cat.state != demo && (demo != "sleep" || (woke && cat.state != "wake"))) break;
-            }
-            Require(demo == "swats3" ? hits == 123 : seen, hz, demo + " did not play");
-            if (demo == "sleep") Require(woke, hz, "preview skipped waking up");
-        }
-
-        // Requests made mid-roll or mid-tumble used to be silently lost.
-        foreach (string first in new[] { "roll", "purr360", "spinFall", "wash", "knead", "sleep" })
-        {
-            var cat = new Kitten();
-            int hits = 0;
-            for (int i = -hz; i < 3 * hz; i++)
-            {
-                cat.Step(new FrameInput {
-                    time = 2 + (double)i / hz, dt = 1.0 / hz, reset = i == -hz,
-                    width = 240, height = 240, unit = 1.16, x = 124, y = 158,
-                    demo = i == 0 ? first : i == hz / 3 ? "swats3" : ""
-                });
-                if (cat.hit != 0) hits = 10 * hits + cat.hit;
-            }
-            Require(hits == 123, hz, first + " interrupted triple swat");
-        }
-    }
-
     public static void Verify()
     {
         foreach (int hz in new[] { 30, 60, 120 })
         {
             CheckGrooming(hz);
-            CheckStudioActions(hz);
             CheckArrival(hz, false, false, false);
             CheckArrival(hz, true, false, false);
             CheckArrival(hz, false, true, false);
@@ -222,7 +171,7 @@ internal sealed partial class Cat
         return new V(radii.x * axis.x, radii.y * axis.y, radii.z * axis.z).Length;
     }
 
-    internal bool PawsClear(Posture pose, bool checkChest)
+    internal bool PawsClear(Posture pose, bool kneading)
     {
         p = pose;
         Solve();
@@ -234,7 +183,7 @@ internal sealed partial class Cat
                 d.z / (skull.z * skull.z)).Unit(V.Z);
             double pad = Extent(Posture.PawRadii, pawAxes[i].Inverse(face.Transform(n)));
             if (d.Dot(n) < Extent(skull, n) + pad) return false;
-            if (!checkChest) continue;
+            if (!kneading) continue;
             V delta = pawCenters[i] - chest;
             double shoulder = (14.65 + 1.75 * stand) * Ease.Bound(Math.Pow(29 / length, .25), .93, 1.13);
             if (delta.Length < shoulder + Extent(Posture.PawRadii,

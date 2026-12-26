@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -6,79 +6,80 @@ using System.Threading.Tasks;
 
 internal sealed partial class Cat
 {
-    const int Width=210,Height=198,X0=105,Y0=139;
-    readonly int w,h,samples,radius,softD;
+    const int Width = 210, Height = 198, X0 = 105, Y0 = 139;
+    readonly int w, h, samples, radius, softD;
     readonly float[] depth;
     readonly byte[] parts;
-    readonly int[] pixels,rim,integral;
+    readonly int[] pixels, rim, integral;
     readonly Bitmap surface;
-    int xMin,xMax,yMin,yMax;
-    int dirtyX0,dirtyX1,dirtyY0,dirtyY1;
+    int xMin, xMax, yMin, yMax;
+    int dirtyX0, dirtyX1, dirtyY0, dirtyY1;
 
     public Cat(int density)
     {
-        samples=density;w=Width*samples;h=Height*samples;
-        depth=new float[w*h];parts=new byte[w*h];pixels=new int[w*h];integral=new int[w*h];
-        surface=new Bitmap(w,h,PixelFormat.Format32bppPArgb);
-        radius=(int)Math.Round(3.15*samples);
-        softD=(int)Math.Round(2.05*samples);
-        rim=new int[radius+1];
-        for(int i=0;i<=radius;i++)rim[i]=(int)Math.Round(Math.Sqrt(radius*radius-i*i));
-        dirtyX0=0;dirtyX1=-1;dirtyY0=0;dirtyY1=-1;
+        Body = new BodySettings();
+        samples = density; w = Width * samples; h = Height * samples;
+        depth = new float[w * h]; parts = new byte[w * h]; pixels = new int[w * h]; integral = new int[w * h];
+        surface = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
+        radius = (int)Math.Round(3.15 * samples);
+        softD = (int)Math.Round(2.05 * samples);
+        rim = new int[radius + 1];
+        for (int i = 0; i <= radius; i++) rim[i] = (int)Math.Round(Math.Sqrt(radius * radius - i * i));
+        dirtyX0 = 0; dirtyX1 = -1; dirtyY0 = 0; dirtyY1 = -1;
     }
     public void Dispose()
     {
         surface.Dispose();
-        if(shadowBrush!=null){shadowBrush.Dispose();shadowBrush=null;}
+        if (shadowBrush != null) { shadowBrush.Dispose(); shadowBrush = null; }
     }
     unsafe void Clear()
     {
-        if(dirtyX1>=dirtyX0 && dirtyY1>=dirtyY0)
+        if (dirtyX1 >= dirtyX0 && dirtyY1 >= dirtyY0)
         {
-            int x0=Math.Max(0,dirtyX0), x1=Math.Min(w-1,dirtyX1);
-            int y0=Math.Max(0,dirtyY0), y1=Math.Min(h-1,dirtyY1);
-            int rowSpan=x1-x0+1;
-            int byteSpan=rowSpan*4;
-            fixed(byte* pParts=parts)
-            fixed(int* pPix=pixels)
+            int x0 = Math.Max(0, dirtyX0), x1 = Math.Min(w - 1, dirtyX1);
+            int y0 = Math.Max(0, dirtyY0), y1 = Math.Min(h - 1, dirtyY1);
+            int rowSpan = x1 - x0 + 1;
+            int byteSpan = rowSpan * 4;
+            fixed (byte* pParts = parts)
+            fixed (int* pPix = pixels)
             {
-                for(int y=y0;y<=y1;y++)
+                for (int y = y0; y <= y1; y++)
                 {
-                    int off=y*w+x0;
+                    int off = y * w + x0;
                     // Clear parts and pixels only within previous dirty bounding box!
-                    byte* bp=pParts+off;
-                    int* ip=pPix+off;
-                    int n=rowSpan;
-                    while(n>=8)
+                    byte* bp = pParts + off;
+                    int* ip = pPix + off;
+                    int n = rowSpan;
+                    while (n >= 8)
                     {
-                        *(long*)bp=0; bp+=8;
-                        ip[0]=0;ip[1]=0;ip[2]=0;ip[3]=0;ip[4]=0;ip[5]=0;ip[6]=0;ip[7]=0; ip+=8;
-                        n-=8;
+                        *(long*)bp = 0; bp += 8;
+                        ip[0] = 0; ip[1] = 0; ip[2] = 0; ip[3] = 0; ip[4] = 0; ip[5] = 0; ip[6] = 0; ip[7] = 0; ip += 8;
+                        n -= 8;
                     }
-                    while(n-->0){*bp++=0;*ip++=0;}
+                    while (n-- > 0) { *bp++ = 0; *ip++ = 0; }
                 }
             }
-            if(byteSpan<0)return;
+            if (byteSpan < 0) return;
         }
-        xMin=w;yMin=h;xMax=yMax=0;
+        xMin = w; yMin = h; xMax = yMax = 0;
     }
-    void Round(V center,double size,int part)
+    void Round(V center, double size, int part)
     {
-        double y=center.Dot(Axes.Camera.up)-p.offset.y;
-        if(y<size-.3 && part<Tail)
+        double y = center.Dot(Axes.Camera.up) - p.offset.y;
+        if (y < size - .3 && part < Tail)
         {
-            double fraction=Ease.Bound(y/size,.24,1);
-            double r=size*Math.Pow(fraction,.26);
-            Oval(center,Axes.Camera,r,size*fraction,r,part);
+            double fraction = Ease.Bound(y / size, .24, 1);
+            double r = size * Math.Pow(fraction, .26);
+            Oval(center, Axes.Camera, r, size * fraction, r, part);
         }
-        else Ball(center,(float)size,part);
+        else Ball(center, (float)size, part);
     }
 
     // Intersect camera rays with an oriented ellipsoid. Precompute the
     // quadratic coefficients once per joint and keep only the nearest sample.
     void Oval(V center, Axes axes, double a, double b, double c, int part)
     {
-        double ia=1/a, ib=1/b, ic=1/c;
+        double ia = 1 / a, ib = 1 / b, ic = 1 / c;
         V u = axes.side * ia, v = axes.up * ib, q = axes.nose * ic;
         float xx = (float)(u.x * u.x + v.x * v.x + q.x * q.x);
         float yy = (float)(u.y * u.y + v.y * v.y + q.y * q.y);
@@ -318,36 +319,36 @@ internal sealed partial class Cat
     struct Footprint
     {
         public int first;
-        public uint a,b,c,d;
-        public Footprint(double center,double width)
+        public uint a, b, c, d;
+        public Footprint(double center, double width)
         {
-            first=(int)Math.Floor(center)-1;
-            double left=center-first-.5*width, k=256/width;
-            uint ab=(uint)Ease.Bound((1.5-left)*k+.5,0,256);
-            uint abc=(uint)Ease.Bound((2.5-left)*k+.5,0,256);
-            a=(uint)Ease.Bound((.5-left)*k+.5,0,256);
-            b=ab-a;c=abc-ab;d=256-abc;
+            first = (int)Math.Floor(center) - 1;
+            double left = center - first - .5 * width, k = 256 / width;
+            uint ab = (uint)Ease.Bound((1.5 - left) * k + .5, 0, 256);
+            uint abc = (uint)Ease.Bound((2.5 - left) * k + .5, 0, 256);
+            a = (uint)Ease.Bound((.5 - left) * k + .5, 0, 256);
+            b = ab - a; c = abc - ab; d = 256 - abc;
         }
-        const ulong Mask=0x00ff00ff00ff00ffUL, Half=0x0080008000800080UL;
+        const ulong Mask = 0x00ff00ff00ff00ffUL, Half = 0x0080008000800080UL;
         static ulong Channels(uint color)
         {
-            return ((ulong)color|((ulong)color<<24))&Mask;
+            return ((ulong)color | ((ulong)color << 24)) & Mask;
         }
         public unsafe ulong Row(uint* src)
         {
-            uint* p=src+first;
-            ulong sum=Channels(p[1])*b+Channels(p[2])*c;
-            if(a!=0)sum+=Channels(p[0])*a;
-            if(d!=0)sum+=Channels(p[3])*d;
-            return ((sum+Half)>>8)&Mask;
+            uint* p = src + first;
+            ulong sum = Channels(p[1]) * b + Channels(p[2]) * c;
+            if (a != 0) sum += Channels(p[0]) * a;
+            if (d != 0) sum += Channels(p[3]) * d;
+            return ((sum + Half) >> 8) & Mask;
         }
-        public unsafe int Sample(uint* src,int stride,Footprint x)
+        public unsafe int Sample(uint* src, int stride, Footprint x)
         {
-            ulong sum=x.Row(src+stride)*b+x.Row(src+stride*2)*c;
-            if(a!=0)sum+=x.Row(src)*a;
-            if(d!=0)sum+=x.Row(src+stride*3)*d;
-            ulong color=((sum+Half)>>8)&Mask;
-            return unchecked((int)(color|(color>>24)));
+            ulong sum = x.Row(src + stride) * b + x.Row(src + stride * 2) * c;
+            if (a != 0) sum += x.Row(src) * a;
+            if (d != 0) sum += x.Row(src + stride * 3) * d;
+            ulong color = ((sum + Half) >> 8) & Mask;
+            return unchecked((int)(color | (color >> 24)));
         }
     }
 
@@ -410,29 +411,29 @@ internal sealed partial class Cat
             if (dx0 <= dx1 && dy0 <= dy1)
             {
                 double invScale = samples / (double)unit;
-                double baseSx=(dx0+.5-drawX)*invScale+X0*samples-.5;
-                double baseSy=(dy0+.5-drawY)*invScale+Y0*samples-.5;
-                double width=Ease.Bound(invScale,1,3);
-                int count=dx1-dx0+1;
-                Footprint* columns=stackalloc Footprint[count];
-                for(int j=0;j<count;j++)
-                    columns[j]=new Footprint(baseSx+j*invScale,width);
+                double baseSx = (dx0 + .5 - drawX) * invScale + X0 * samples - .5;
+                double baseSy = (dy0 + .5 - drawY) * invScale + Y0 * samples - .5;
+                double width = Ease.Bound(invScale, 1, 3);
+                int count = dx1 - dx0 + 1;
+                Footprint* columns = stackalloc Footprint[count];
+                for (int j = 0; j < count; j++)
+                    columns[j] = new Footprint(baseSx + j * invScale, width);
 
-                fixed(int* pSrc=pixels)
+                fixed (int* pSrc = pixels)
                 {
-                    for(int dy=dy0;dy<=dy1;dy++)
+                    for (int dy = dy0; dy <= dy1; dy++)
                     {
-                        var row=new Footprint(baseSy+(dy-dy0)*invScale,width);
-                        if(row.first<0||row.first>h-4)continue;
-                        uint* src=(uint*)pSrc+row.first*w;
-                        int* dst=(int*)dibPixels+dy*side+dx0;
-                        for(int j=0;j<count;j++,dst++)
+                        var row = new Footprint(baseSy + (dy - dy0) * invScale, width);
+                        if (row.first < 0 || row.first > h - 4) continue;
+                        uint* src = (uint*)pSrc + row.first * w;
+                        int* dst = (int*)dibPixels + dy * side + dx0;
+                        for (int j = 0; j < count; j++, dst++)
                         {
-                            if(columns[j].first<0||columns[j].first>w-4)continue;
-                            int color=row.Sample(src,w,columns[j]);
-                            int sa=(int)((uint)color>>24);
-                            if(sa==0)continue;
-                            int sr=(color>>16)&255,sg=(color>>8)&255,sb=color&255;
+                            if (columns[j].first < 0 || columns[j].first > w - 4) continue;
+                            int color = row.Sample(src, w, columns[j]);
+                            int sa = (int)((uint)color >> 24);
+                            if (sa == 0) continue;
+                            int sr = (color >> 16) & 255, sg = (color >> 8) & 255, sb = color & 255;
                             if (sa >= 255)
                             {
                                 *dst = unchecked((int)0xff000000) | (sr << 16) | (sg << 8) | sb;

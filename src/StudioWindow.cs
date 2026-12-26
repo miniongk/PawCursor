@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -27,6 +27,7 @@ sealed class StudioWindow : Form
         public bool Yarn, HideFromCapture, Paused, LaserTrail, ToyReaction;
         public string CustomCursorPath;
         public float Dpi;
+        public double[] BodyParams = new BodySettings().ToArray();
     }
 
     public event Action<int> CoatPicked;
@@ -40,6 +41,9 @@ sealed class StudioWindow : Form
     public event Action YarnToggled;
     public event Action CaptureHideToggled;
     public event Action<int> LangPicked;
+    public event Action<int, double> BodyParameterChanged;
+    public event Action BodyParametersCommitted;
+    public event Action BodyParametersReset;
     public event Action PauseToggled;
     public event Action QuitRequested;
 
@@ -69,11 +73,13 @@ sealed class StudioWindow : Form
 
     float dpi = 1f;
     bool dark;
-    int activeTab; // 0 = Coats, 1 = Cursor, 2 = Actions, 3 = Settings
+    int activeTab; // 0 = Coats, 1 = Cursor, 2 = Body, 3 = Actions, 4 = Settings
+    int draggingBodyParameter = -1;
     string hoverTag = "";
     int hoverIndex = -1;
     double lastTick;
     string queuedPreviewDemo = "";
+    int queuedPreviewPress;
     PointF stagePointer = new PointF(124, 158);
     bool stageReset = true;
     string currentActionLabel = "";
@@ -168,6 +174,8 @@ sealed class StudioWindow : Form
         int h = (int)Math.Ceiling(LogicalH * dpi);
         Size = new Size(w, h);
         if (previewCat == null) previewCat = new Cat(2);
+        if (previewCat.Body == null) previewCat.Body = new BodySettings();
+        previewCat.Body.FromArray(current.BodyParams);
 
         int x = workArea.Left + (workArea.Width - w) / 2;
         int y = workArea.Top + (workArea.Height - h) / 2;
@@ -225,12 +233,14 @@ sealed class StudioWindow : Form
             width = 240,
             height = 240,
             unit = 1.16,
+            press = queuedPreviewPress,
             toy = current.CursorToy,
             toyReaction = current.ToyReaction,
             demo = queuedPreviewDemo,
             reset = stageReset
         };
         queuedPreviewDemo = "";
+        queuedPreviewPress = 0;
         stageReset = false;
         previewKitten.Step(f);
     }
@@ -504,6 +514,8 @@ sealed class StudioWindow : Form
             if (recordZones) AddZone(stageR, "stage", 0);
 
             if (previewCat == null) previewCat = new Cat(2);
+            if (previewCat.Body == null) previewCat.Body = new BodySettings();
+            previewCat.Body.FromArray(current.BodyParams);
             if (stageReset) StepPreview(1.0, .016);
             using (var clip = RoundedRect(stageR, 18f))
             {
@@ -511,6 +523,7 @@ sealed class StudioWindow : Form
                 g.SetClip(clip, CombineMode.Intersect);
                 g.TranslateTransform(stageR.X + stageR.Width * .5f, stageR.Y + stageR.Height * .73f);
                 g.ScaleTransform(1.24f, 1.24f);
+                previewCat.Body.FromArray(current.BodyParams);
                 previewCat.Draw(g, current.Coat, previewKitten.pose, watch.Elapsed.TotalSeconds);
                 g.Restore(st);
             }
@@ -555,9 +568,9 @@ sealed class StudioWindow : Form
             var tabBarR = new RectangleF(rx, TitleH + 18, rw, 40);
             FillRound(g, tabBarR, 13f, stagePane, border, 1f);
 
-            string[] tabLabels = { loc.TabLook, loc.TabCursor, loc.TabActions, loc.TabSettings };
-            float tabW = (rw - 8) / 4f;
-            for (int i = 0; i < 4; i++)
+            string[] tabLabels = { loc.TabLook, loc.TabCursor, loc.TabBody, loc.TabActions, loc.TabSettings };
+            float tabW = (rw - 8) / 5f;
+            for (int i = 0; i < 5; i++)
             {
                 var tr = new RectangleF(tabBarR.X + 4 + i * tabW, tabBarR.Y + 4, tabW, 32);
                 bool active = activeTab == i, hov = IsHover("tab", i);
@@ -695,7 +708,36 @@ sealed class StudioWindow : Form
             }
             else if (activeTab == 2)
             {
-                // Tab 2: 12 Action Preview Buttons (2 cols x 6 rows)
+                // Body proportions editor. Sliders are drawn in the same GDI+ style as the rest of Studio.
+                var resetR = new RectangleF(rx + rw - 88, contentY - 2, 88, 25);
+                bool resetHover = IsHover("bodyReset", 0);
+                FillRound(g, resetR, 8f, resetHover ? accentSoft : stagePane, resetHover ? accent : border, 1f);
+                using (var rb = new SolidBrush(resetHover ? accent : muted)) g.DrawString("恢复默认", noteFont, rb, resetR, fmtC);
+                if (recordZones) AddZone(resetR, "bodyReset", 0);
+                g.DrawString("身体比例 · 0.55x — 1.65x", secFont, mutedB, new RectangleF(rx, contentY, rw - 100, 20), fmtL);
+                double[] vals = current.BodyParams ?? new BodySettings().ToArray();
+                float rowY = contentY + 32, rowH = 23.4f;
+                for (int i = 0; i < BodySettings.Count; i++)
+                {
+                    float y = rowY + i * rowH;
+                    string name = loc.BodyLabels[i];
+                    using (var nb = new SolidBrush(ink)) g.DrawString(name, noteFont, nb, new RectangleF(rx + 2, y, 112, rowH), fmtL);
+                    float sx = rx + 124, swidth = rw - 180;
+                    var track = new RectangleF(sx, y + 9, swidth, 4);
+                    FillRound(g, track, 2, border, Color.Transparent, 0);
+                    double value = i < vals.Length ? vals[i] : 1.0;
+                    float t = (float)((value - .55) / 1.10);
+                    float kx = sx + t * swidth;
+                    using (var pen = new Pen(accent, 3f)) g.DrawLine(pen, sx, y + 11, kx, y + 12);
+                    using (var knob = new SolidBrush(IsHover("bodyParam", i) || draggingBodyParameter == i ? accent : ink)) g.FillEllipse(knob, kx - 5, y + 6, 10, 10);
+                    using (var vb = new SolidBrush(muted)) g.DrawString(value.ToString("0.00"), noteFont, vb, new RectangleF(rx + rw - 48, y, 48, rowH), fmtR);
+                    if (recordZones) AddZone(new RectangleF(sx - 5, y + 1, swidth + 10, 19), "bodyParam", i);
+                }
+                g.DrawString("参数实时应用到舞台预览和桌面猫咪。", noteFont, mutedB, new RectangleF(rx, rowY + BodySettings.Count * rowH + 4, rw, 22), fmtL);
+            }
+            else if (activeTab == 3)
+            {
+                // Tab 3: 12 Action Preview Buttons (2 cols x 6 rows)
                 float ay = contentY, cGap = 12f, rGap = 11f;
                 float aw = (rw - cGap) / 2f, ah = 51f;
                 for (int i = 0; i < ActionKeys.Length; i++)
@@ -714,7 +756,7 @@ sealed class StudioWindow : Form
             }
             else
             {
-                // Tab 2: Volume + Yarn Toggle + Capture-Hide Toggle + 5 Languages + Hotkey Hint
+                // Tab 4: Volume + Yarn Toggle + Capture-Hide Toggle + 5 Languages + Hotkey Hint
                 var volCard = new RectangleF(rx, contentY, rw, 86);
                 FillRound(g, volCard, 14f, card, border, 1.05f);
                 g.DrawString(loc.VolumeSection, secFont, mutedB, new RectangleF(volCard.X + 16, volCard.Y + 10, 180, 20), fmtL);
@@ -824,11 +866,26 @@ sealed class StudioWindow : Form
         return false;
     }
 
+    void SetBodyValue(int index, float logicalX)
+    {
+        if (index < 0 || index >= BodySettings.Count) return;
+        float rx = LeftW + 24, rw = LogicalW - LeftW - 48;
+        float sx = rx + 124, swidth = rw - 180;
+        double value = .55 + 1.10 * Math.Max(0, Math.Min(1, (logicalX - sx) / swidth));
+        if (current.BodyParams == null || current.BodyParams.Length != BodySettings.Count) current.BodyParams = new BodySettings().ToArray();
+        if (Math.Abs(current.BodyParams[index] - value) < .005) return;
+        current.BodyParams[index] = value;
+        if (BodyParameterChanged != null) BodyParameterChanged(index, value);
+        Invalidate();
+    }
+
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
         string tag; int idx;
         FindZone(e.Location, out tag, out idx);
+        if (draggingBodyParameter >= 0 && (Control.MouseButtons & MouseButtons.Left) != 0)
+            SetBodyValue(draggingBodyParameter, e.X / dpi);
         if (tag == "stage")
         {
             float lx = e.X / dpi, ly = e.Y / dpi;
@@ -854,6 +911,7 @@ sealed class StudioWindow : Form
         if (e.Button != MouseButtons.Left) return;
         string tag; int idx;
         FindZone(e.Location, out tag, out idx);
+        if (tag == "bodyParam") { draggingBodyParameter = idx; SetBodyValue(idx, e.X / dpi); return; }
         if (tag == "" && e.Y / dpi <= TitleH)
         {
             ReleaseCapture();
@@ -865,6 +923,14 @@ sealed class StudioWindow : Form
     {
         base.OnMouseUp(e);
         if (e.Button != MouseButtons.Left) return;
+        int completedBodyDrag = draggingBodyParameter;
+        draggingBodyParameter = -1;
+        if (completedBodyDrag >= 0)
+        {
+            if (BodyParametersCommitted != null) BodyParametersCommitted();
+            Invalidate();
+            return;
+        }
         string tag; int idx;
         if (!FindZone(e.Location, out tag, out idx)) return;
 
@@ -873,7 +939,9 @@ sealed class StudioWindow : Form
         if (tag == "pause") { if (PauseToggled != null) PauseToggled(); return; }
         if (tag == "quit") { HidePanel(); if (QuitRequested != null) QuitRequested(); return; }
         if (tag == "tab") { activeTab = idx; Invalidate(); return; }
-        if (tag == "stage") { queuedPreviewDemo = "pawLeft"; currentActionLabel = loc.StudioActions[4]; return; }
+        if (tag == "bodyReset") { if (BodyParametersReset != null) BodyParametersReset(); Invalidate(); return; }
+        if (tag == "bodyParam") { SetBodyValue(idx, e.X / dpi); return; }
+        if (tag == "stage") { queuedPreviewPress = 1; currentActionLabel = loc.StudioActions[4]; return; }
         if (tag == "coat") { if (CoatPicked != null) CoatPicked(idx); currentActionLabel = ""; return; }
         if (tag == "randomCoat")
         {
@@ -903,7 +971,8 @@ sealed class StudioWindow : Form
         {
             string key = (tag == "quick" && idx == 2) ? "swats3" : ActionKeys[idx];
             currentActionLabel = tag == "quick" ? loc.QuickChips[idx] : loc.StudioActions[idx];
-            queuedPreviewDemo = key;
+            if (key == "swats3") queuedPreviewPress = 3;
+            else queuedPreviewDemo = key;
             if (ActionPicked != null) ActionPicked(key);
             Invalidate();
         }
@@ -918,6 +987,8 @@ sealed class StudioWindow : Form
         activeTab = tab;
         hoverTag = ""; hoverIndex = -1;
         if (previewCat == null) previewCat = new Cat(2);
+        if (previewCat.Body == null) previewCat.Body = new BodySettings();
+        previewCat.Body.FromArray(current.BodyParams);
         stageReset = true;
         StepPreview(1.0, .016);
         float sc = Math.Max(1f, s.Dpi);

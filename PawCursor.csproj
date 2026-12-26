@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- 对应 Windows 自带的 v4.0.30319 csc.exe -->
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Optimize>true</Optimize>
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationIcon>src\cat.ico</ApplicationIcon>
+    <AssemblyName>PawCursor</AssemblyName>
+    <!-- 避免和 src/ 里的手写 AssemblyInfo 特性冲突 -->
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- 原工程是旧式 C# 语法，关掉 NRT 和隐式 using，就不会有那 94 个警告 -->
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 关键：必须用 EmbeddedResource 并去掉 sounds\ 前缀，对齐 /resource:...,meow.wav -->
+    <EmbeddedResource Include="sounds\*.wav">
+      <LogicalName>%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+</Project>

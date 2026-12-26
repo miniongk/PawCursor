@@ -13,8 +13,8 @@ using System.Collections.Generic;
 
 [assembly: System.Reflection.AssemblyTitle("PawCursor")]
 [assembly: System.Reflection.AssemblyProduct("PawCursor")]
-[assembly: System.Reflection.AssemblyVersion("1.5.4.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.3.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.3.0")]
 
 partial class DesktopCat : Form
 {
@@ -129,11 +129,14 @@ partial class DesktopCat : Form
     static readonly int TestFrames = 512 + 24 * coats.Length;
     bool paused, ready, drawing, started, yarn = true, hideFromCapture = true, laserTrail = true, toyReaction = true;
     int coat, lang, cursorToy, wheel, count, priorButtons, priorVol;
+    readonly BodySettings bodySettings = new BodySettings();
     string customCursorPath = "";
     double last, raise, lastVolume = -1;
     Point anchor;
     bool dragging;
     string demo = "";
+    int previewPaw;
+    double previewAt;
     class Input
     {
         public Point pointer;
@@ -165,7 +168,8 @@ partial class DesktopCat : Form
             ToyReaction = toyReaction,
             CustomCursorPath = customCursorPath,
             Paused = paused,
-            Dpi = monitorDpi
+            Dpi = monitorDpi,
+            BodyParams = bodySettings.ToArray()
         };
     }
     void ApplyCaptureAffinity()
@@ -253,7 +257,7 @@ partial class DesktopCat : Form
         {
             Directory.CreateDirectory(Path.GetDirectoryName(config));
             string line1 = String.Join(",", coat, selected, effects.Volume, yarn ? 1 : 0, lang, hideFromCapture ? 1 : 0, cursorToy, laserTrail ? 1 : 0, toyReaction ? 1 : 0);
-            string body = String.IsNullOrEmpty(customCursorPath) ? line1 : line1 + Environment.NewLine + customCursorPath;
+            string body = line1 + Environment.NewLine + (customCursorPath ?? "") + Environment.NewLine + "body=" + bodySettings.Serialize();
             File.WriteAllText(config, body);
         }
         catch (IOException) { }
@@ -310,6 +314,8 @@ partial class DesktopCat : Form
                     {
                         cursorToy = CursorToys.Default;
                     }
+                    if (source == config && lines.Length >= 3 && lines[2].StartsWith("body=", StringComparison.Ordinal))
+                        bodySettings.TryParse(lines[2].Substring(5));
                 }
             }
             catch (Exception) {/* Invalid or unavailable settings use defaults. */}
@@ -330,7 +336,7 @@ partial class DesktopCat : Form
         Text = "PawCursor";
         icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         tray.Icon = icon;
-        tray.MouseUp += delegate(object s, MouseEventArgs e)
+        tray.MouseUp += delegate (object s, MouseEventArgs e)
         {
             if (e.Button == MouseButtons.Left || e.Button == MouseButtons.Right)
                 ToggleStudio();
@@ -373,7 +379,16 @@ partial class DesktopCat : Form
         };
         studio.ActionPicked += act =>
         {
-            if (!paused) demo = act;
+            if (paused) return;
+            if (act == "swats3")
+            {
+                previewPaw = 1;
+                previewAt = clock.Elapsed.TotalSeconds + .35;
+            }
+            else
+            {
+                demo = act;
+            }
         };
         studio.SizePicked += id =>
         {
@@ -409,13 +424,25 @@ partial class DesktopCat : Form
             SaveOptions();
             SyncStudio();
         };
+        studio.BodyParameterChanged += (id, value) =>
+        {
+            bodySettings[id] = value;
+            SyncStudio();
+        };
+        studio.BodyParametersCommitted += delegate { SaveOptions(); };
+        studio.BodyParametersReset += delegate
+        {
+            bodySettings.Reset();
+            SaveOptions();
+            SyncStudio();
+        };
         studio.PauseToggled += delegate
         {
             paused = !paused;
             ready = false;
             if (paused)
             {
-                demo = "";
+                previewPaw = 0;
                 Hide();
                 effects.Stop();
                 wheel = 0;
@@ -621,6 +648,18 @@ partial class DesktopCat : Form
             lastVolume = now;
         }
         priorVol = vol;
+        // Use the animation input only. No synthetic Windows clicks.
+        if (previewPaw != 0)
+        {
+            if (input.press != 0 || input.grab || input.scroll != 0 || input.volume != 0 || input.demo != "" || overStudio)
+                previewPaw = 0;
+            else if (now >= previewAt)
+            {
+                input.press = previewPaw;
+                previewPaw = previewPaw == 3 ? 0 : previewPaw + 1;
+                previewAt = now + .95;
+            }
+        }
         return input;
     }
     async void Tick(object sender, EventArgs args)
@@ -691,19 +730,25 @@ partial class DesktopCat : Form
             if (++count == TestFrames && test)
             {
                 foreach (string key in actions)
-                if (!seen.Contains(key))
-                    throw new InvalidDataException("Missing action " + key);
+                    if (!seen.Contains(key))
+                        throw new InvalidDataException("Missing action " + key);
                 if (!seen.Contains("yarn"))
                     throw new InvalidDataException("No yarn");
                 if (!seen.Contains("queued"))
                     throw new InvalidDataException("Lost a volume event during a fall");
                 foreach (string name in Effects.Names)
-                if (!effects.Tested.Contains(name))
-                    throw new InvalidDataException("Missing cue " + name);
+                    if (!effects.Tested.Contains(name))
+                        throw new InvalidDataException("Missing cue " + name);
                 foreach (int level in levels)
                     effects.SetVolume(level);
                 MotionChecks.Verify();
                 Locale.VerifyAll(coats.Length, 12);
+                var bodyRoundTrip = new BodySettings();
+                bodyRoundTrip[0] = 1.35;
+                bodyRoundTrip[13] = .72;
+                var bodyCopy = new BodySettings();
+                if (!bodyCopy.TryParse(bodyRoundTrip.Serialize()) || Math.Abs(bodyCopy[0] - 1.35) > .001 || Math.Abs(bodyCopy[13] - .72) > .001)
+                    throw new InvalidDataException("Body settings persistence failed");
                 for (int toyId = 0; toyId < CursorToys.Custom; toyId++)
                 {
                     int hx, hy;
@@ -720,7 +765,7 @@ partial class DesktopCat : Form
                 float[] testDpis = { 1f, 1.25f, 1.5f, 1.75f, 2f };
                 for (int id = 0; id < Locale.Count; id++)
                 {
-                    using (var snap = studio.Snapshot(new StudioWindow.State { Coat = id % coats.Length, Size = 1, VolumeIndex = 2, Lang = id, CursorToy = (id + 1) % CursorToys.Custom, Yarn = true, HideFromCapture = true, LaserTrail = true, ToyReaction = true, Dpi = testDpis[id] }, id % 4, id % 2 == 1))
+                    using (var snap = studio.Snapshot(new StudioWindow.State { Coat = id % coats.Length, Size = 1, VolumeIndex = 2, Lang = id, CursorToy = (id + 1) % CursorToys.Custom, Yarn = true, HideFromCapture = true, LaserTrail = true, ToyReaction = true, Dpi = testDpis[id] }, id % 5, id % 2 == 1))
                     {
                         if (snap.Width < 700 || snap.GetPixel(snap.Width / 2, snap.Height / 2).A < 200)
                             throw new InvalidDataException("StudioWindow render failed for locale " + id);
@@ -747,9 +792,9 @@ partial class DesktopCat : Form
         {
             int painted = 0;
             for (int x = 0; x < side; x += 3)
-            for (int y = 0; y < side; y += 3)
-            if (bitmap.GetPixel(x, y).A > 200)
-                painted++;
+                for (int y = 0; y < side; y += 3)
+                    if (bitmap.GetPixel(x, y).A > 200)
+                        painted++;
             if (painted < 90)
                 throw new InvalidDataException("Empty coat " + coat);
         }

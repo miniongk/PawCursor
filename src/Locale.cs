@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 
 sealed class Locale
@@ -7,11 +7,11 @@ sealed class Locale
 
     public string TrayText;
     public string StudioTitle, StageTitle, HotkeyHint;
-    public string TabLook, TabCursor, TabActions, TabSettings;
+    public string TabLook, TabCursor, TabBody, TabActions, TabSettings;
     public string CoatSection, RandomCoat, SizeSection, VolumeSection, YarnLabel, CaptureHideLabel, LanguageSection;
     public string CursorSection, CursorSafeNote, CursorImport, LaserTrailLabel, ToyReactionLabel, CursorDialogTitle;
     public string Pause, Resume, Quit, Mute, Timeout, RunningNote, PausedNote;
-    public string[] Coats, Cursors, Sizes, StudioActions, QuickChips;
+    public string[] Coats, Cursors, Sizes, StudioActions, QuickChips, BodyLabels;
 
     static readonly Locale[] All =
     {
@@ -24,6 +24,7 @@ sealed class Locale
             HotkeyHint = "按 Alt+P 随时打开/隐藏面板；关闭窗口仅隐藏，小猫继续在桌面陪伴。",
             TabLook = "外观花色",
             TabCursor = "鼠标指针",
+            TabBody = "身体参数",
             TabActions = "动作预览",
             TabSettings = "音效设置",
             CoatSection = "选择花色",
@@ -50,7 +51,8 @@ sealed class Locale
             Cursors = new[] { "系统默认", "激光红点", "小鱼干", "毛线球", "逗猫羽毛", "小老鼠", "自定义指针" },
             Sizes = new[] { "小号", "中号", "大号" },
             StudioActions = new[] { "洗脸", "踩奶", "飞扑跳跃", "喵一声", "左爪拍击", "右爪拍击", "双爪拍击", "团身翻滚", "开心转圈", "转晕跌倒", "睡觉打盹", "伸懒腰醒来" },
-            QuickChips = new[] { "洗脸", "踩奶", "三连拍" }
+            QuickChips = new[] { "洗脸", "踩奶", "三连拍" },
+            BodyLabels = new[] { "头部整体", "头部宽度", "头部高度", "身体长度", "身体宽度", "身体圆润度", "前腿长度", "后腿长度", "腿部粗细", "耳朵大小", "耳朵宽度", "耳朵张开度", "尾巴长度", "尾巴粗细" }
         },
         // 1: Traditional Chinese (zh-TW)
         new Locale
@@ -61,6 +63,7 @@ sealed class Locale
             HotkeyHint = "按 Alt+P 隨時打開/隱藏面板；關閉視窗僅隱藏，小貓繼續陪伴桌面。",
             TabLook = "外觀花色",
             TabCursor = "滑鼠指標",
+            TabBody = "身體參數",
             TabActions = "動作預覽",
             TabSettings = "音效設定",
             CoatSection = "選擇花色",
@@ -87,7 +90,8 @@ sealed class Locale
             Cursors = new[] { "系統預設", "雷射紅點", "小魚乾", "毛線球", "逗貓羽毛", "小老鼠", "自訂指標" },
             Sizes = new[] { "小號", "中號", "大號" },
             StudioActions = new[] { "洗臉", "踩奶", "飛撲跳躍", "喵一聲", "左爪拍擊", "右爪拍擊", "雙爪拍擊", "團身翻滾", "開心轉圈", "轉暈跌倒", "睡覺打盹", "伸懶腰醒來" },
-            QuickChips = new[] { "洗臉", "踩奶", "三連拍" }
+            QuickChips = new[] { "洗臉", "踩奶", "三連拍" },
+            BodyLabels = new[] { "頭部整體", "頭部寬度", "頭部高度", "身體長度", "身體寬度", "身體圓潤度", "前腿長度", "後腿長度", "腿部粗細", "耳朵大小", "耳朵寬度", "耳朵張開度", "尾巴長度", "尾巴粗細" }
         },
         // 2: English (en)
         new Locale
@@ -98,6 +102,7 @@ sealed class Locale
             HotkeyHint = "Press Alt+P anytime to toggle this window. Closing hides it while your kitten stays active.",
             TabLook = "Coats",
             TabCursor = "Cursor",
+            TabBody = "Body",
             TabActions = "Actions",
             TabSettings = "Settings",
             CoatSection = "Choose Coat",
@@ -124,7 +129,8 @@ sealed class Locale
             Cursors = new[] { "System Default", "Laser Dot", "Dried Fish", "Yarn Ball", "Feather Toy", "Toy Mouse", "Custom Image" },
             Sizes = new[] { "Small", "Medium", "Large" },
             StudioActions = new[] { "Wash Face", "Knead", "Pounce Leap", "Meow", "Left Swat", "Right Swat", "Both Swat", "Roll Over", "Happy Spin", "Dizzy Fall", "Take a Nap", "Stretch Wake" },
-            QuickChips = new[] { "Wash", "Knead", "3 Swats" }
+            QuickChips = new[] { "Wash", "Knead", "3 Swats" },
+            BodyLabels = new[] { "Head scale", "Head width", "Head height", "Body length", "Body width", "Body roundness", "Front legs", "Back legs", "Leg thickness", "Ear size", "Ear width", "Ear spread", "Tail length", "Tail thickness" }
         },
         // 3: Japanese (ja)
         new Locale
@@ -135,6 +141,7 @@ sealed class Locale
             HotkeyHint = "Alt+P でいつでも開閉できます。閉じても子猫はデスクトップに残ります。",
             TabLook = "毛色",
             TabCursor = "ポインタ",
+            TabBody = "体型",
             TabActions = "アクション",
             TabSettings = "設定",
             CoatSection = "毛色を選ぶ",
@@ -161,7 +168,8 @@ sealed class Locale
             Cursors = new[] { "システム標準", "レーザー赤点", "煮干し", "毛糸玉", "猫じゃらし", "ネズミ玩具", "カスタム画像" },
             Sizes = new[] { "小", "中", "大" },
             StudioActions = new[] { "顔洗い", "ふみふみ", "飛びつき", "にゃー", "左パンチ", "右パンチ", "両手パンチ", "ごろりん", "ハッピー回転", "めまい転び", "おやすみ", "のび〜起床" },
-            QuickChips = new[] { "顔洗い", "ふみ", "3連打" }
+            QuickChips = new[] { "顔洗い", "ふみ", "3連打" },
+            BodyLabels = new[] { "頭の大きさ", "頭幅", "頭高", "胴体の長さ", "胴体の幅", "胴体の丸み", "前脚の長さ", "後脚の長さ", "脚の太さ", "耳の大きさ", "耳の幅", "耳の開き", "尻尾の長さ", "尻尾の太さ" }
         },
         // 4: Korean (ko)
         new Locale
@@ -172,6 +180,7 @@ sealed class Locale
             HotkeyHint = "Alt+P 로 언제든 패널을 열 수 있습니다. 창을 닫아도 고양이는 계속 함께합니다.",
             TabLook = "털색",
             TabCursor = "커서",
+            TabBody = "체형",
             TabActions = "동작",
             TabSettings = "설정",
             CoatSection = "털 색상 선택",
@@ -198,7 +207,8 @@ sealed class Locale
             Cursors = new[] { "시스템 기본", "레이저 포인트", "말린 생선", "털실 공", "깃털 낚시대", "장난감 쥐", "사용자 이미지" },
             Sizes = new[] { "작게", "보통", "크게" },
             StudioActions = new[] { "세수하기", "꾹꾹이", "점프 덮치기", "야옹", "왼발 펀치", "오른발 펀치", "양발 펀치", "구르기", "신난 회전", "어질 꽈당", "낮잠 자기", "기지개 기상" },
-            QuickChips = new[] { "세수", "꾹꾹이", "3연타" }
+            QuickChips = new[] { "세수", "꾹꾹이", "3연타" },
+            BodyLabels = new[] { "머리 크기", "머리 너비", "머리 높이", "몸통 길이", "몸통 너비", "몸통 둥글기", "앞다리 길이", "뒷다리 길이", "다리 굵기", "귀 크기", "귀 너비", "귀 벌림", "꼬리 길이", "꼬리 굵기" }
         }
     };
 
@@ -239,6 +249,8 @@ sealed class Locale
                 throw new InvalidOperationException("Coat label mismatch for locale " + i);
             if (loc.Cursors == null || loc.Cursors.Length != CursorToys.Count)
                 throw new InvalidOperationException("Cursor label mismatch for locale " + i);
+            if (loc.BodyLabels == null || loc.BodyLabels.Length != BodySettings.Count)
+                throw new InvalidOperationException("Body label mismatch for locale " + i);
             if (loc.StudioActions == null || loc.StudioActions.Length != actionCount)
                 throw new InvalidOperationException("Studio action mismatch for locale " + i);
             if (loc.Sizes == null || loc.Sizes.Length != 3)
