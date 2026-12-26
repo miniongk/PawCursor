@@ -71,7 +71,8 @@ partial class DesktopCat
             origin = new Point(area.X + ox, area.Y + oy),
             state = kitten.state,
             hit = kitten.hit,
-            voice = kitten.voice
+            voice = kitten.voice,
+            motionCue = kitten.motionCue
         };
 
         if (kitten.ball)

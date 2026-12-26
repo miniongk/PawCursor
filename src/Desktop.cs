@@ -13,8 +13,8 @@ using System.Collections.Generic;
 
 [assembly: System.Reflection.AssemblyTitle("PawCursor")]
 [assembly: System.Reflection.AssemblyProduct("PawCursor")]
-[assembly: System.Reflection.AssemblyVersion("1.5.4.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.5.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.5.0")]
 
 partial class DesktopCat : Form
 {
@@ -148,6 +148,7 @@ partial class DesktopCat : Form
         public string state;
         public int hit;
         public bool voice;
+        public string motionCue;
         public PointF? ball;
     }
     StudioWindow.State BuildStudioState(float monitorDpi)
@@ -668,7 +669,7 @@ partial class DesktopCat : Form
             Pose pose = await Render(input);
             if (IsDisposed || paused || !ready)
                 return;
-            effects.Step(pose.state, input.time, coat == 1, pose.hit, pose.voice);
+            effects.Step(pose.state, input.time, coat == 1, pose.hit, pose.voice, pose.motionCue);
             bool laserActive = !test && !paused && cursorToy == CursorToys.Laser && laserTrail;
             if (!test)
                 laserOverlay.Step(input.pointer, input.time, dpi, laserActive, hideFromCapture);

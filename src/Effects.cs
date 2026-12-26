@@ -118,7 +118,7 @@ sealed class Effects : IDisposable
         }
         wake.Set();
     }
-    public void Step(string state, double now, bool orange, int hit, bool voice)
+    public void Step(string state, double now, bool orange, int hit, bool voice, string motionCue)
     {
         if (state != previous)
         {
@@ -137,6 +137,7 @@ sealed class Effects : IDisposable
                 case "roll":
                     Play("roll");
                     break;
+                case "knead":
                 case "purr360":
                 case "pet":
                     Play("purr");
@@ -151,6 +152,8 @@ sealed class Effects : IDisposable
             }
             previous = state;
         }
+        if (motionCue != null && !voice && hit == 0)
+            Play(motionCue);
         if (state == "sleep" && now - lastSleep > 3.5 && now - sleepStart < 14)
         {
             lastSleep = now;

@@ -21,6 +21,7 @@ internal sealed partial class Kitten
     public string state;
     public int hit;
     public bool voice,ball;
+    public string motionCue;
     public double x,y;
 
     Posture body,previous;
@@ -997,6 +998,31 @@ internal sealed partial class Kitten
         }
     }
 
+    // Check the interval actually animated this frame. A long render or a
+    // cancelled preview must not advance a separate wall-clock audio timer.
+    string MotionCue(double before)
+    {
+        switch(state)
+        {
+            case "wash":
+                // Two strokes, each brushing the cheek on the way down.
+                double stroke=2.45*.355;
+                double brush=2.45*.145+stroke*.49;
+                if((before<brush && age>=brush)||(before<brush+stroke && age>=brush+stroke))
+                    return "rub";
+                break;
+            case "pounce":
+                double land=.78*jumpDuration;
+                if(before<land && age>=land)return "drop";
+                break;
+            case "wake":
+                double rise=fastWake?.12:2.8*.37;
+                if(before<rise && age>=rise)return fastWake?"rub":"chirp";
+                break;
+        }
+        return null;
+    }
+
     public void Step(FrameInput f)
     {
         double dt=Ease.Bound(f.dt,.001,.06);
@@ -1013,6 +1039,7 @@ internal sealed partial class Kitten
         path.Observe(point,f.time);
         PrepareDemo(ref f);
         Direct(ref f,pixels,point,dt);
+        double before=age;
         age+=dt;
         if(path.screenSpeed<12)stillTime+=dt; else stillTime=0;
 
@@ -1113,6 +1140,7 @@ internal sealed partial class Kitten
         else if(paw!=0)state=paw==1?"pawLeft":paw==2?"pawRight":"pawBoth";
         else if(calling>=0)state="meow";
         else state=action;
+        motionCue=MotionCue(before);
 
         x=path.center.x*unit;
         y=path.center.z*unit*Axes.Below;

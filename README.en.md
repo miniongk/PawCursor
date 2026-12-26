@@ -7,7 +7,7 @@ Offline Single-File · Zero Dependencies · Transparent Click-Through · Auto-Hi
 
 [简体中文](README.md) · **English**
 
-[![Release](https://img.shields.io/badge/Release-v1.5.4-E87A2E?style=for-the-badge)](https://github.com/miniongk/PawCursor/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.5.5-E87A2E?style=for-the-badge)](https://github.com/miniongk/PawCursor/releases/latest)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6?style=for-the-badge&logo=windows)](https://github.com/miniongk/PawCursor/releases/latest)
 [![Runtime](https://img.shields.io/badge/Pure%20C%23-Zero%20Deps-512BD4?style=for-the-badge)](src/)
 [![Languages](https://img.shields.io/badge/i18n-5%20Languages-2EA043?style=for-the-badge)](src/Locale.cs)
@@ -15,7 +15,7 @@ Offline Single-File · Zero Dependencies · Transparent Click-Through · Auto-Hi
 
 <br/>
 
-**[⬇️ Download Windows x64 (v1.5.4)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** &nbsp;·&nbsp; [📦 Releases](https://github.com/miniongk/PawCursor/releases) &nbsp;·&nbsp; [🐞 Issues & Ideas](https://github.com/miniongk/PawCursor/issues)
+**[⬇️ Download Windows x64 (v1.5.5)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** &nbsp;·&nbsp; [📦 Releases](https://github.com/miniongk/PawCursor/releases) &nbsp;·&nbsp; [🐞 Issues & Ideas](https://github.com/miniongk/PawCursor/issues)
 
 <br/>
 
@@ -37,7 +37,7 @@ If you enjoy the idea, please [support Bitan by buying the original Cat Cursor o
 
 Move the pointer away to coax your kitten into a run and a pounce. Once it sits down, gently stroke its head. Click the left, right or middle button for a left, right or two-paw swat. Leave the pointer still and you might catch the kitten washing its face, kneading or batting at an imaginary butterfly.
 
-**v1.5.4** gives the kitten a steadier crouch before a pounce, clearer swats and planted steps through turns. It stretches as it wakes from a nap. Try the triple swat in Studio to see the left paw, right paw and both paws land in sequence.
+**v1.5.5** adds two soft swishes as the kitten washes its face, a purr while kneading, a soft thump on landing and a chirp as it yawns.
 
 ---
 
@@ -108,7 +108,7 @@ No more clunky taskbar right-click menus! Press **`Alt + P`** anytime (or `Alt +
 
 ## 🔒 Audio & Privacy
 
-Default volume is `35%` and can be muted anytime. PawCursor listens solely to local pointer movement, scroll wheel, volume keys, and cursor busy state. Everything is rendered and played 100% locally — **zero telemetry, zero network requests, zero Registry edits, and zero startup entries**. Toy cursors replace only the in-memory main arrow while active and automatically restore your Windows default cursor on pause or exit.
+Default volume is `35%` and can be muted anytime. If all interactions are silent, check the Windows mute setting, output device and Volume Mixer, then press Alt + P to check the app volume. PawCursor listens solely to local pointer movement, scroll wheel, volume keys, and cursor busy state. Everything is rendered and played 100% locally — **zero telemetry, zero network requests, zero Registry edits, and zero startup entries**. Toy cursors replace only the in-memory main arrow while active and automatically restore your Windows default cursor on pause or exit.
 
 Preferences are saved in `%LOCALAPPDATA%\PawCursor\settings.txt`.
 
@@ -147,7 +147,7 @@ Run from 64-bit Windows PowerShell in the repository root using the built-in 64-
 .\bin\PawCursor.exe
 ```
 
-The automated test renders **800 deterministic frames** in a hidden window and silently verifies all 12 coats, 16 core actions, timed left/right/both paw impacts, yarn dragging, queued meow during fall, 11 audio cues, and all 5 UI locales across `100%–200%` physical DPI snapshots. Additional tests simulate ordinary input at 30, 60 and 120 Hz, including long chases on a 4K display, direction changes, waking up, busy pointers, all 12 Studio actions, triple swats, gesture transitions, petting, 17 rapid clicks, recovery from a roll and paw placement. Set `PAWCURSOR_TEST_FRAMES` to an existing empty directory to export every frame as PNG.
+The automated test renders **800 deterministic frames** in a hidden window and silently verifies all 12 coats, 16 core actions, timed left/right/both paw impacts, yarn dragging, queued meow during fall, 11 audio cues, and all 5 UI locales across `100%–200%` physical DPI snapshots. Additional tests simulate ordinary input at 30, 60 and 120 Hz, including long chases on a 4K display, direction changes, waking up, busy pointers, all 12 Studio actions and their sound triggers, triple swats, muting, gesture transitions, petting, 17 rapid clicks, recovery from a roll and paw placement. Set `PAWCURSOR_TEST_FRAMES` to an existing empty directory to export every frame as PNG.
 
 ### Project Layout
 

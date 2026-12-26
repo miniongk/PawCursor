@@ -134,12 +134,54 @@ internal static class MotionChecks
         }
     }
 
+    // Loading every resource alone cannot detect silent gestures. Verify each
+    // Studio command independently, without sending audio to the test host.
+    static void CheckStudioAudio(int hz)
+    {
+        string[] actions = { "wash", "knead", "pounce", "wake", "meow", "pawLeft",
+            "pawRight", "pawBoth", "roll", "purr360", "spinFall", "sleep", "swats3" };
+        string[] sounds = { "rub", "purr", "drop", "chirp", "meow", "pat",
+            "tap", "both", "roll", "purr", "fall", "sleep", "pat,tap,both" };
+        using (var effects = new Effects(true))
+        {
+            effects.SetVolume(15);
+            for (int n = 0; n < actions.Length; ++n)
+            {
+                effects.Stop();
+                effects.Tested.Clear();
+                var cat = new Kitten();
+                int strokes = 0;
+                for (int i = -2 * hz; i < 3 * hz; ++i)
+                {
+                    double now = 3 + n * 6 + (double)i / hz;
+                    cat.Step(new FrameInput {
+                        time = now, dt = 1.0 / hz, reset = i == -2 * hz,
+                        width = 240, height = 240, unit = 1.16, x = 124, y = 158,
+                        demo = i == 0 ? actions[n] : ""
+                    });
+                    if (i < 0) continue;
+                    if (cat.motionCue == "rub") ++strokes;
+                    if (cat.motionCue == "drop")
+                        Require(cat.pose.offset.y < .1, hz, "landing sound before touchdown");
+                    effects.Step(cat.state, now, false, cat.hit, cat.voice, cat.motionCue);
+                }
+                Require(effects.Tested.SetEquals(sounds[n].Split(',')), hz, actions[n] + " sound mismatch");
+                if (actions[n] == "wash") Require(strokes == 2, hz, "missing wash stroke");
+            }
+            effects.SetVolume(0);
+            effects.Tested.Clear();
+            effects.Step("wash", 100, false, 0, false, "rub");
+            Require(effects.Tested.Count == 0, hz, "sound while muted");
+        }
+    }
+
     public static void Verify()
     {
         foreach (int hz in new[] { 30, 60, 120 })
         {
             CheckGrooming(hz);
             CheckStudioActions(hz);
+            CheckStudioAudio(hz);
             CheckArrival(hz, false, false, false);
             CheckArrival(hz, true, false, false);
             CheckArrival(hz, false, true, false);
