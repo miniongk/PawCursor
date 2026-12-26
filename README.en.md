@@ -1,160 +1,113 @@
 <div align="center">
 
-# 🐾 PawCursor
+# PawCursor 2.0
 
-**A Pure C# Real-Time 3D Desktop Kitten for Windows**  
-Offline Single-File · Zero Dependencies · Transparent Click-Through · Auto-Hidden in Screen Captures
+**In the stands, on the floor, or at your desk… how are you, Mayday fans? 💙**
 
-[简体中文](README.md) · **English**
+Bring a kitten, Bubu and five bouncing balls to your Windows desktop. Move your mouse to start the show.
 
-[![Release](https://img.shields.io/badge/Release-v1.5.5-E87A2E?style=for-the-badge)](https://github.com/miniongk/PawCursor/releases/latest)
-[![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6?style=for-the-badge&logo=windows)](https://github.com/miniongk/PawCursor/releases/latest)
-[![Runtime](https://img.shields.io/badge/Pure%20C%23-Zero%20Deps-512BD4?style=for-the-badge)](src/)
-[![Languages](https://img.shields.io/badge/i18n-5%20Languages-2EA043?style=for-the-badge)](src/Locale.cs)
-[![License](https://img.shields.io/badge/License-MIT-6E7681?style=for-the-badge)](LICENSE)
+[简体中文](README.md) · [繁體中文](README.zh-Hant.md) · **English**
 
-<br/>
+[Releases](https://github.com/miniongk/PawCursor/releases) · [See Studio](docs/studio-duo-en.png) · [Feedback](https://github.com/miniongk/PawCursor/issues)
 
-**[⬇️ Download Windows x64 (v1.5.5)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** &nbsp;·&nbsp; [📦 Releases](https://github.com/miniongk/PawCursor/releases) &nbsp;·&nbsp; [🐞 Issues & Ideas](https://github.com/miniongk/PawCursor/issues)
+<img src="docs/front-row.gif" width="1280" alt="Five colorful balls jump in a wave toward the pointer, reverse direction and send up a shower of hearts."/>
 
-<br/>
-
-<img src="docs/actions.gif" alt="A Siamese kitten runs, pounces, bats at the pointer with both paws, leans into a head scratch and gives chase again" width="1200"/>
-
-<sub>Choreographed with PawCursor’s animation engine. The camera follows the chase and holds still while the kitten sits. Your desktop stays still.</sub>
+<sub>PawCursor animates the characters. The concert backdrop is just for the demo.</sub>
 
 </div>
 
-## Inspiration and thanks
+## Take your seat
 
-Bitan’s **Cat Cursor** inspired PawCursor. Watching that little cat chase the pointer and settle down for a nap made us want a companion like that on our own Windows desktops.
+**Windows 10/11 x64** · Single file · Offline
 
-Since then, PawCursor has grown its own animation system, 12 coats, interactive cursor toys and the Studio control panel. The two products now differ considerably in features and how you interact with them. We’re grateful to Bitan for the idea that got us started.
+1. Look for the **2.0** Windows x64 ZIP in [Releases](https://github.com/miniongk/PawCursor/releases). The **1.x** releases are the original kitten-only edition.
+2. Extract the ZIP and double-click `PawCursor.exe`. No installation needed. Press <kbd>Alt</kbd> + <kbd>P</kbd> to open or hide Studio.
+3. Select a card under **Partners** and try it in the preview on the left. Press <kbd>Enter</kbd> or click **Use on desktop** to apply it. Press <kbd>Esc</kbd> to keep your current companion.
 
-If you enjoy the idea, please [support Bitan by buying the original Cat Cursor on its official website](https://www.catcursor.space/).
+On the desktop, clicks pass through companions to the app underneath. Try moves in Studio’s preview to avoid clicking other windows.
 
-## Play with your kitten
+## Start a wave
 
-Move the pointer away to coax your kitten into a run and a pounce. Once it sits down, gently stroke its head. Click the left, right or middle button for a left, right or two-paw swat. Leave the pointer still and you might catch the kitten washing its face, kneading or batting at an imaginary butterfly.
+In Studio, choose **[Partners → Balls → All five](docs/studio-five-en.png)** and move your pointer into the preview on the left.
 
-**v1.5.5** adds two soft swishes as the kitten washes its face, a purr while kneading, a soft thump on landing and a chirp as it yawns.
+- **Over on the right!** Middle-click in the right half of the preview. Monster jumps first, followed by Guan, Ashin, Masa and Stone.
+- **Encore!** Once Stone lands, middle-click in the left half. This time, Stone leads the way back.
+- **Everybody together!** Right-click to get a heart from each of the five.
 
----
+Press the wheel down for a middle click. If you roll it instead, they’ll roll too. On a trackpad, choose **Actions → Wave**.
 
-## 🐱 12 Seamless 3D Plush Coats
-
-Real-time articulated 3D projection with **C1 polynomial smooth-max limb fusion** eliminates shoulder and hip creases while flowing every stripe, saddle, shaded tipping, and bicolor patch continuously across the body:
+## Who’s joining you today?
 
 <div align="center">
-  <img src="docs/coats.png" alt="12 coats: Black Cat, Orange Tabby, White Heart, Calico, Silver Tabby, Mackerel Tabby, Siamese, Tuxedo Cat, Ragdoll, British Blue, Golden Shaded, and Silver Shaded" width="900"/>
+
+<img src="docs/desktop-tour.gif" width="1240" alt="A calico pounces and swats. In Studio, Bubu cheers and all five balls roll. In Duo, Bubu vaults over a Siamese kitten and they share hearts before we switch back to the calico."/>
+
+<sub>Watch the top right for key presses and mouse buttons. When the pointer turns back, Bubu jumps right over the kitten. The demo uses Studio in Simplified Chinese.</sub>
+
 </div>
 
----
-
-## 🎛️ PawCursor Studio Control Panel
-
-No more clunky taskbar right-click menus! Press **`Alt + P`** anytime (or `Alt + Middle-Click`, or click the tray icon) to open the frameless rounded Studio window:
-
-- **Live 60fps 3D Interactive Stage** on the left — preview coats, toy cursors, gestures, and live eye-tracking
-- Clean 4-tab layout for **12 Coats (+ Surprise Me) & Size / Toy Cursor Pointers (Laser Dot, Dried Fish, Yarn Ball, Feather, Toy Mouse & Custom Import) / 12 Action Previews / Volume, Yarn, Capture Hide & 5 Languages**
-- Automatic **Windows Light & Dark theme** adaptation and crisp **100%–200% multi-monitor HiDPI** rendering
-
-<div align="center">
-  <img src="docs/studio.png" alt="PawCursor Studio Light (Chinese) and Dark (English) mode showcase" width="900"/>
-</div>
-
----
-
-## ✨ Highlights
-
-| Area | What Makes It Special |
+| Companion | Give this a try |
 | --- | --- |
-| 🎨 **Pure C# 3D Engine** | Single-file offline executable with zero WebView2/runtime installs; smooth-max plush limb fusion, sub-millisecond direct renderer (`0.88 ms/frame`) & true 3D Z-buffered yarn ball |
-| 🎯 **Toy Cursor Pointers** | Turn your Windows main cursor into a **Laser Dot (with optional dynamic glow trail), Dried Fish, Yarn Ball, Feather Toy, Toy Mouse**, or custom `.cur/.ico/.png` — with live feline toy reactions and automatic restore on exit/pause |
-| 👀 **True Feline Expressions** | **Dynamic hunter pupil dilation** (relaxed vertical almond vs. excited boba orbs), irregular natural blinking & affectionate slow-blinks, independent ear flicks & spring ear physics |
-| 🏃 **Liquid-Cat Dynamics** | Unified Walk → Trot → Gallop blendspace, **head-first wave turning** (head → shoulders → hips → rudder tail), high-speed brake dip & organic rest-distance variation |
-| 🙈 **Invisible in Screen Capture** | Powered by native Windows `WDA_EXCLUDEFROMCAPTURE` — stays visible on your monitor while automatically hiding from screenshots, recordings & screen shares (toggleable anytime) |
-| 🌐 **5 Built-in Languages** | **简体中文, 繁體中文, English, 日本語, 한국어** — auto-detects Windows locale on first launch and switches live without restarting |
-
----
-
-## 🎮 Interactive Guide
-
-| Your Input | Kitten Reaction |
-| --- | --- |
-| **Gently stroke kitten's head / back** | Stops, closes eyes into happy crescents, leans cheek into your cursor, raises a question-mark tail, purrs & floats hearts |
-| **Move mouse slowly / briskly** | Smoothly blends between calm walking, light trotting & full galloping with anti-slip footwork |
-| **Move mouse very far away** | Sprints into striking range, then probabilistically pauses in a hunter crouch and leaps parabolically onto your cursor |
-| **Dart cursor rapidly right onto resting cat** | Rare Easter egg: startled arched-back mini-hop, airplane ears, puffed tail & dilated hunter pupils |
-| **Left / Right / Middle click** | Winds up left, right, or both paws and arc-swats onto cursor with sound & comic impact rays |
-| **Left-click & drag** | Crouches and playfully bats a rolling pink yarn ball (toggleable in Studio) |
-| **Scroll mouse wheel** | Tucks into a ball and somersault-rolls |
-| **Press volume keys** | Looks up, meows aloud & pops a `MEOW!` speech bubble |
-| **Gentle / Rapid mouse shake** | Happy 360° spin with hearts / Dizzy tumble onto belly with orbiting stars |
-| **Pause mouse** | Keeps natural arrival angle → sits (watches nearby cursor moves; occasionally washes, kneads, pokes, scratches ear or bats invisible butterflies) → curls up & sleeps (`Zzz`) |
-| **Tiny nudge vs. clear move while asleep** | Tiny nudge triggers a lazy ear-twitch & eye-slit peek; moving away wakes it with a big stretch & yawn |
-
----
-
-## 🚀 Getting Started
-
-1. Download [**`PawCursor-win-x64.zip`**](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip) (Windows 10 / 11 x64, uses built-in .NET Framework 4.8).
-2. Extract and double-click **`PawCursor.exe`** — no installer, no admin privileges required.
-3. Press **`Alt + P`** (or **`Alt + Middle-Click`**, or click the tray icon) anytime to open **PawCursor Studio**:
-   - Closing the panel (`×` or `Esc`) hides the window while your kitten stays active on the desktop.
-   - Click **Quit PawCursor** (or double-click the tray icon) to exit completely.
-
----
-
-## 🔒 Audio & Privacy
-
-Default volume is `35%` and can be muted anytime. If all interactions are silent, check the Windows mute setting, output device and Volume Mixer, then press Alt + P to check the app volume. PawCursor listens solely to local pointer movement, scroll wheel, volume keys, and cursor busy state. Everything is rendered and played 100% locally — **zero telemetry, zero network requests, zero Registry edits, and zero startup entries**. Toy cursors replace only the in-memory main arrow while active and automatically restore your Windows default cursor on pause or exit.
-
-Preferences are saved in `%LOCALAPPDATA%\PawCursor\settings.txt`.
-
----
-
-## ☕ Support PawCursor development
-
-If PawCursor brightens your day, a **Star ⭐** is always welcome. The donation codes below support the development of PawCursor. Thank you!
-
-<div align="center">
-  <table>
-    <tr>
-      <td align="center" width="240">
-        <img src="docs/sponsor_wechat.png" alt="WeChat Pay QR Code" height="270"/><br/>
-        <b>💚 WeChat Pay</b>
-      </td>
-      <td align="center" width="240">
-        <img src="docs/sponsor_alipay.jpg" alt="Alipay QR Code" height="270"/><br/>
-        <b>💙 Alipay</b>
-      </td>
-    </tr>
-  </table>
-</div>
-
----
+| **[Cats](docs/studio-cat-en.png)**<br>[12 coats](docs/coats.png) | Click left or right for a one-paw swat, or middle-click for both paws. Stroke the kitten’s head with the pointer and listen for a purr. |
+| **[Bubu](docs/studio-bubu-en.png)**<br>23 looks | Pick the classic orange Bubu. Left-click and watch for the tiny grin on landing. Middle-click to see those starry eyes. |
+| **[Balls](docs/studio-five-en.png)**<br>15 + 1 | Pick one of 15 solo looks or pin all five to a corner. A middle click makes a solo character cheer or sends a wave through the group. |
+| **[Duo](docs/studio-duo-en.png)**<br>Fixed pair | Click **Chase** to watch the Siamese kitten run after the classic orange Bubu. When they settle, right-click for a heart from Bubu and a head tilt from the kitten. |
 
 <details>
-<summary><b>🛠️ Building Locally, Deterministic Testing & Architecture (Click to expand)</b></summary>
+<summary><b>See Studio, pin a companion, switch back or try a toy cursor</b></summary>
 
-### Build & Test
+![Studio in Duo mode, with a live preview on the left and Chase and Settle buttons on the right](docs/studio-duo-en.png)
 
-Run from 64-bit Windows PowerShell in the repository root using the built-in 64-bit `.NET Framework` compiler:
+- **Pick a spot.** Bubu and the balls can follow your mouse or stay in a corner. For a custom spot, keep Studio focused and move the pointer there without clicking. Press <kbd>F2</kbd> to mark the spot, then <kbd>Enter</kbd> to confirm.
+- **Switch back.** Right-click the tray icon and choose **Back to**. While Studio is open, your desktop companions take a break. Only the preview responds.
+- **Play with the kitten.** In solo cat mode, try the fish, yarn ball or laser under **Cursor**. Under **Actions**, preview grooming, kneading, a pounce or a triple swat.
+- **Pause or quit.** Right-click the tray icon and choose **Pause** or **Quit PawCursor**. The × in Studio hides the window and discards unconfirmed selections.
+
+</details>
+
+<details>
+<summary><b>Sound, screen sharing, languages and upgrades</b></summary>
+
+- **No sound?** Click the [volume indicator](docs/studio-volume-en.png) in the top-right corner of the preview. Cats, Bubu, Balls and Duo have separate volume levels. Check the selected group, **Mute all**, **Pause** and the Windows volume mixer. The figures nap quietly.
+- **Screen sharing.** Enable **Hide companions in screen captures** to hide the desktop overlay and pointer trail. Support varies by Windows version and capture tool. Try a short recording before sharing your screen.
+- **Preferences.** Confirm changes to your companion, size and position. Volume, cursor and language settings take effect immediately. Studio supports English, Simplified Chinese, Traditional Chinese, Japanese and Korean.
+- **Upgrading.** If a previous edition is running, use **Legacy app active · switch over** at the top of Studio. On first launch, PawCursor reads existing preferences and keeps its own copies in `%LOCALAPPDATA%\PawCursorFusion`. Animations and sounds run locally.
+
+</details>
+
+## Inspiration and credits
+
+PawCursor began with the little kitten chasing a pointer in [Bitan’s Cat Cursor](https://www.catcursor.space/). We drew our own kitten, wrote a new animation system and added toy cursors, Studio and a two-companion chase. The two projects now look, move and play quite differently. We’re still grateful to Bitan for that first spark. If you enjoyed the idea, please [buy Cat Cursor and support its original creator](https://www.catcursor.space/).
+
+This is an unofficial project for Mayday fans. The PawCursor code is available under the [MIT License](LICENSE). That license does not cover the Bubu and five-ball character designs, artwork, logos or images derived from them.
+
+<details>
+<summary><b>Building and testing on Windows</b></summary>
+
+Open 64-bit PowerShell in the complete source directory containing `assets` and `sounds`. The build uses the .NET Framework 4.x compiler included with Windows.
 
 ```powershell
 .\build.ps1 -Test
-.\bin\PawCursor.exe
+.\checks.ps1
 ```
 
-The automated test renders **800 deterministic frames** in a hidden window and silently verifies all 12 coats, 16 core actions, timed left/right/both paw impacts, yarn dragging, queued meow during fall, 11 audio cues, and all 5 UI locales across `100%–200%` physical DPI snapshots. Additional tests simulate ordinary input at 30, 60 and 120 Hz, including long chases on a 4K display, direction changes, waking up, busy pointers, all 12 Studio actions and their sound triggers, triple swats, muting, gesture transitions, petting, 17 rapid clicks, recovery from a roll and paw placement. Set `PAWCURSOR_TEST_FRAMES` to an existing empty directory to export every frame as PNG.
-
-### Project Layout
-
-- **Window, Studio UI & Localization**: [Desktop.cs](src/Desktop.cs), [StudioWindow.cs](src/StudioWindow.cs), [Locale.cs](src/Locale.cs), [Effects.cs](src/Effects.cs)
-- **Pure C# 3D Surface & Fur Renderer**: [Posture.cs](src/Posture.cs), [Cat.cs](src/Cat.cs), [Surface.cs](src/Surface.cs), [Fur.cs](src/Fur.cs), [Accents.cs](src/Accents.cs)
-- **Chasing Physics, Gait Blendspace & State Machine**: [Movement.cs](src/Movement.cs), [Gestures.cs](src/Gestures.cs), [Pursuit.cs](src/Pursuit.cs), [Footwork.cs](src/Footwork.cs), [Kitten.cs](src/Kitten.cs), [Renderer.cs](src/Renderer.cs)
-
-Pure C# implementation released under the [MIT License](LICENSE).
+The first command builds `bin\PawCursor.exe` and runs regression tests. The second checks input, sound cues, layouts and Duo movement. Tests run without moving your mouse or playing test sounds.
 
 </details>
+
+<details>
+<summary><b>Support PawCursor and treat Mimi the hamster</b></summary>
+
+If PawCursor made your day, a star on the repo would make ours. You can also use the codes below to support development and buy a snack for our hamster, Mimi. Thank you!
+
+| WeChat Pay | Alipay |
+| :---: | :---: |
+| <img src="docs/sponsor_wechat.png" alt="WeChat Pay contribution code" width="180"/> | <img src="docs/sponsor_alipay.jpg" alt="Alipay contribution code" width="180"/> |
+
+</details>
+
+---
+
+**Catch any confetti? We saved [your ticket stub](docs/ticket-en.png). 💙**
+
+[![A Siamese kitten and a starry-eyed Bubu on your ticket. Desk section, row 03, seat 29. Alt + P for entry anytime. Same seat next time.](docs/ticket-en.png)](docs/ticket-en.png)

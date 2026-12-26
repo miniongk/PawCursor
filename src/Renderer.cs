@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Threading.Tasks;
@@ -49,26 +49,11 @@ partial class DesktopCat
 
         kitten.Step(frame);
 
-        int need = unit > 1.85f ? 3 : 2;
-        if (model == null || need != density)
-        {
-            if (model != null)
-                model.Dispose();
-            model = new Cat(need);
-            density = need;
-        }
-
-        int ox = (int)Math.Round(kitten.x - side * .5);
-        int oy = (int)Math.Round(kitten.y - side * .7);
-        float drawX = (float)(kitten.x - ox);
-        float drawY = (float)(kitten.y - oy);
-
-        ClearDib();
-        model.DrawDirect(dibPixels, side, bmpGraphics, drawX, drawY, unit, coat, kitten.pose, input.time);
-
+        Point origin=PaintCat(kitten.x,kitten.y,unit,coat,kitten.pose,input.time);
+        float drawX=(float)(kitten.x-origin.X), drawY=(float)(kitten.y-origin.Y);
         var pose = new Pose
         {
-            origin = new Point(area.X + ox, area.Y + oy),
+            origin = new Point(area.X + origin.X, area.Y + origin.Y),
             state = kitten.state,
             hit = kitten.hit,
             voice = kitten.voice,
@@ -82,5 +67,26 @@ partial class DesktopCat
         }
 
         return Task.FromResult(pose);
+    }
+
+    Point PaintCat(double x,double y,float unit,int id,Posture posture,double time)
+    {
+        int need = unit > 1.85f ? 3 : 2;
+        if (model == null || need != density)
+        {
+            if (model != null)
+                model.Dispose();
+            model = new Cat(need);
+            density = need;
+        }
+
+        int ox = (int)Math.Round(x - side * .5);
+        int oy = (int)Math.Round(y - side * .7);
+        float drawX = (float)(x - ox);
+        float drawY = (float)(y - oy);
+
+        ClearDib();
+        model.DrawDirect(dibPixels, side, bmpGraphics, drawX, drawY, unit, id, posture, time);
+        return new Point(ox,oy);
     }
 }

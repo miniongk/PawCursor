@@ -6,3 +6,5 @@
 *.png binary
 *.wav binary
 *.ico binary
+*.bin binary
+*.jpg binary

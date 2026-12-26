@@ -1,0 +1,27 @@
+PawCursor 2.0.0  ·  作品与许可
+Copyright (c) 2026 miniongk
+
+PawCursor 是为五月天歌迷制作的非官方桌面伙伴。
+PawCursor 的程序代码采用随附的 MIT 许可证。
+
+卜卜、五球的形象、图鉴、标识及其衍生图像不在代码的 MIT 许可范围内。
+这包括程序中的公仔图层、缩略图，以及展示这些形象的截图和动图。
+项目未对上述素材授予额外的使用或再分发许可。相关权利归各自权利人所有。
+
+灵感来自 Bitan Paul 创作的 Cat Cursor。感谢原作者带来的灵感。
+欢迎购买原作支持作者 https://www.catcursor.space/
+
+PawCursor is an unofficial desktop companion for Mayday fans.
+The program code is distributed under the accompanying MIT License.
+
+The MIT License for the code does not cover the Bubu and five-ball
+characters, reference art, logos or derivative images. This includes
+the figure data and thumbnails in the program, as well as screenshots
+and animated previews featuring those designs. This project grants
+no additional rights to use or redistribute that artwork. The respective
+rights holders retain their rights.
+
+PawCursor was inspired by Bitan Paul's Cat Cursor. You can support the
+original creator at https://www.catcursor.space/
+
+https://github.com/miniongk/PawCursor

@@ -1,12 +1,11 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Media;
 using System.Threading;
 
 sealed class Effects : IDisposable
 {
-    readonly Dictionary<string, SoundPlayer> players = new Dictionary<string, SoundPlayer>();
+    readonly Dictionary<string, byte[]> players = new Dictionary<string, byte[]>();
     readonly bool silent;
     readonly object gate = new object();
     readonly AutoResetEvent wake = new AutoResetEvent(false);
@@ -23,6 +22,22 @@ sealed class Effects : IDisposable
     public readonly HashSet<string> Tested = new HashSet<string>();
     public static readonly string[] Names = { "meow", "chirp", "pat", "tap", "both", "rub", "drop", "roll", "fall", "purr", "sleep" };
 
+    public static readonly string[] Extras = { "pop", "love", "tumble", "land", "cheer" };
+    double lastFoley = -2;
+    public void Doll(Pocket.Cue cue, double now)
+    {
+        if (Volume == 0 || cue == Pocket.Cue.Nap) return;
+        if (now - lastFoley < (cue == Pocket.Cue.None ? .245 : .105)) return;
+        int index = cue == Pocket.Cue.Love ? 1 : cue == Pocket.Cue.Tumble ? 2 : cue == Pocket.Cue.None ? 3 :
+            (cue == Pocket.Cue.Cheer || cue == Pocket.Cue.Wave) ? 4 : 0;
+        lastFoley = now;
+        Play(Extras[index]);
+    }
+    public void ResetScene()
+    {
+        Stop();
+        lastFoley = lastVoice = lastPat = lastSleep = -10;
+    }
     public Effects(bool testing)
     {
         silent = testing;
@@ -34,59 +49,58 @@ sealed class Effects : IDisposable
     }
     void AudioLoop()
     {
-        while (true)
+        using(var output=new ClipOutput())
         {
-            wake.WaitOne();
-            int op;
-            string name;
-            SoundPlayer sp = null;
-            lock (gate)
+            bool open=false;
+            while (true)
             {
-                if (exitWorker) return;
-                op = pendingOp;
-                name = pendingName;
-                pendingOp = 0;
-                if (op == 1 && !string.IsNullOrEmpty(name))
-                    players.TryGetValue(name, out sp);
-                else if (op == 2 && !string.IsNullOrEmpty(name))
-                    players.TryGetValue(name, out sp);
+                bool signaled=wake.WaitOne(open?4800:Timeout.Infinite);
+                byte[] clip=null;
+                int op;
+                lock(gate)
+                {
+                    if(exitWorker)return;
+                    op=pendingOp;
+                    pendingOp=0;
+                    if(op==1)players.TryGetValue(pendingName,out clip);
+                }
+                try
+                {
+                    if(op==1 && clip!=null){output.Play(clip);open=true;}
+                    else if(op==2 || !signaled){output.Idle();open=false;}
+                }
+                catch(InvalidOperationException){}
+                catch(System.ComponentModel.Win32Exception){}
             }
-            try
-            {
-                if (op == 1 && sp != null) sp.Play();
-                else if (op == 2 && sp != null) sp.Stop();
-            }
-            catch (InvalidOperationException) { }
         }
     }
     public void SetVolume(int level)
     {
-        lock (gate)
+        if(level==Volume)return;
+        ResetScene();
+        lock(gate)
         {
-            pendingOp = 0;
-            pendingName = "";
-            playing = "";
-            foreach (var sound in players.Values)
-            {
-                try { sound.Stop(); } catch { }
-                var stream = sound.Stream;
-                sound.Dispose();
-                stream.Dispose();
-            }
             players.Clear();
             Volume = level;
             if (level == 0)
                 return;
-            foreach (string name in Names)
+            var bank = new List<string>(Names);
+            bank.AddRange(Extras);
+            foreach (string name in bank)
             {
-                using (var source = typeof(Effects).Assembly.GetManifestResourceStream(name + ".wav"))
+                int synth = Array.IndexOf(Extras, name);
+                using (Stream source = synth >= 0 ? (Stream)new MemoryStream(Pocket.Foley.Synthesize(synth), false)
+                                                   : typeof(Effects).Assembly.GetManifestResourceStream(name + ".wav"))
                 {
                     if (source == null)
                         throw new InvalidDataException(name);
                     byte[] pcm;
                     using (var input = new BinaryReader(source))
                         pcm = input.ReadBytes((int)source.Length);
-                    if (pcm.Length < 48 || BitConverter.ToUInt32(pcm, 36) != 0x61746164 || BitConverter.ToInt16(pcm, 34) != 16)
+                    int rate=pcm.Length>=48?BitConverter.ToInt32(pcm,24):0;
+                    if (pcm.Length < 48 || (rate!=22050 && rate!=24000) || BitConverter.ToInt16(pcm,22)!=1 ||
+                        BitConverter.ToInt16(pcm,20)!=1 || BitConverter.ToInt32(pcm,40)!=pcm.Length-44 ||
+                        BitConverter.ToUInt32(pcm, 36) != 0x61746164 || BitConverter.ToInt16(pcm, 34) != 16)
                         throw new InvalidDataException("Expected PCM16 WAV: " + name);
                     for (int i = 44; i < pcm.Length - 1; i += 2)
                     {
@@ -94,9 +108,7 @@ sealed class Effects : IDisposable
                         pcm[i] = (byte)sample;
                         pcm[i + 1] = (byte)(sample >> 8);
                     }
-                    var player = new SoundPlayer(new MemoryStream(pcm, false));
-                    player.Load();
-                    players.Add(name, player);
+                    players.Add(name,pcm);
                 }
             }
         }
@@ -194,19 +206,8 @@ sealed class Effects : IDisposable
             pendingOp = 0;
         }
         wake.Set();
-        if (worker != null)
-            worker.Join(300);
-        lock (gate)
-        {
-            foreach (var sound in players.Values)
-            {
-                try { sound.Stop(); } catch { }
-                var stream = sound.Stream;
-                sound.Dispose();
-                stream.Dispose();
-            }
-            players.Clear();
-        }
+        if (worker != null)worker.Join();
+        players.Clear();
         wake.Dispose();
     }
 }
