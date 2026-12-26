@@ -104,14 +104,15 @@ internal sealed partial class Cat
     void DrawMeow(Graphics g,double alpha)
     {
         if(alpha<=.02)return;
-        double pop=.86+.14*Ease.Smooth(Math.Min(1,alpha*1.6));
-        float bx=(float)Ease.Bound(head.x+16,-60,60);
-        float by=(float)Ease.Bound(head.y-52,-128,-46)+(float)(Math.Sin(p.phase*Math.PI*2)*1.5);
+        double pop=.74+.26*Ease.Smooth(alpha)+.095*Ease.Pulse(p.phase,.204,.079);
+        float bx=(float)Ease.Bound(head.x+body.nose.x*17,-60,60);
+        float by=(float)Ease.Bound(head.y-62,-124,-52)+(float)(Math.Sin(p.phase*Math.PI*2)*1.5);
         int a=(int)Math.Round(250*Ease.Limit(alpha));
         int strokeA=(int)Math.Round(240*Ease.Limit(alpha));
 
         var state=g.Save();
         g.TranslateTransform(bx,by);
+        g.RotateTransform((float)(-3.2+Math.Sin(p.phase*8)*2.75));
         g.ScaleTransform((float)pop,(float)pop);
 
         using(var fill=new SolidBrush(Color.FromArgb(a,255,253,250)))
@@ -124,22 +125,28 @@ internal sealed partial class Cat
             g.FillEllipse(fill,tx*.88f-2.2f,23.2f,4.4f,3.8f);
             g.DrawEllipse(edge,tx*.88f-2.2f,23.2f,4.4f,3.8f);
 
-            // Main rounded speech bubble.
-            var rect=new RectangleF(-32,-13.5f,64,27);
+            // Rounded, slightly asymmetric balloon and hand-lettered call.
             using(var path=new GraphicsPath())
             {
-                path.AddArc(rect.X,rect.Y,27,27,90,180);
-                path.AddArc(rect.Right-27,rect.Y,27,27,270,180);
+                path.AddBezier(-36,0,-35,-12,-19,-14,0,-14);
+                path.AddBezier(0,-14,23,-14,36,-10,36,1);
+                path.AddBezier(36,1,36,11,22,14,0,13);
+                path.AddBezier(0,13,-25,13,-37,10,-36,0);
                 path.CloseFigure();
                 g.FillPath(fill,path);
                 g.DrawPath(edge,path);
             }
-            using(var font=new Font("Arial",11.5f,FontStyle.Bold,GraphicsUnit.Pixel))
-            using(var textBrush=new SolidBrush(Color.FromArgb(strokeA,28,22,28)))
-            using(var fmt=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center})
-            {
-                g.DrawString("MEOW!",font,textBrush,new RectangleF(-32,-12.5f,64,27),fmt);
-            }
+            edge.StartCap=edge.EndCap=LineCap.Round;
+            edge.LineJoin=LineJoin.Round;
+            edge.Width=2.55f;
+            g.DrawLines(edge,new[]{new Point(-28,5),new Point(-26,-5),new Point(-22,2),
+                new Point(-18,-5),new Point(-17,5)});
+            g.DrawLines(edge,new[]{new Point(-7,-6),new Point(-13,-6),new Point(-14,4),new Point(-7,4)});
+            g.DrawLine(edge,-13,-1,-9,-1);
+            g.DrawEllipse(edge,-4.2f,-6.4f,9.2f,11.3f);
+            g.DrawLines(edge,new[]{new Point(8,-5),new Point(10,5),new Point(15,-2),new Point(17,5),new Point(22,-5)});
+            g.DrawLine(edge,27.5f,-5.5f,26,1);
+            g.DrawLine(edge,25.2f,5,25.7f,5);
         }
         g.Restore(state);
     }
@@ -147,8 +154,8 @@ internal sealed partial class Cat
     void DrawSnooze(Graphics g,double alpha)
     {
         if(alpha<=.02)return;
-        float ox=(float)(head.x+16);
-        float oy=(float)(head.y-18);
+        float ox=(float)(head.x+20);
+        float oy=(float)(head.y-22);
         for(int k=0;k<3;k++)
         {
             double u=Ease.Fraction(beat*.32+k/3.0);
@@ -156,12 +163,15 @@ internal sealed partial class Cat
             if(fade<=.02)continue;
             float x=ox+(float)(u*15+Math.Sin(u*Math.PI*2)*1.8);
             float y=oy-(float)(u*36);
-            float sz=7.5f+(float)(u*7.0);
+            float sz=5.6f+(float)(u*5.5);
             int a=(int)Math.Round(195*fade);
-            using(var font=new Font("Arial",sz,FontStyle.Bold,GraphicsUnit.Pixel))
-            using(var ink=new SolidBrush(Color.FromArgb(a,94,90,98)))
+            using(var ink=new Pen(Color.FromArgb(a,56,51,63),sz*.19f))
             {
-                g.DrawString("Z",font,ink,x,y);
+                ink.StartCap=ink.EndCap=LineCap.Round;
+                ink.LineJoin=LineJoin.Round;
+                float slope=sz*(float)(.15*Math.Sin(9*u));
+                g.DrawLines(ink,new[]{new PointF(x,y),new PointF(x+sz*.83f,y+slope),
+                    new PointF(x-sz*.06f,y+sz),new PointF(x+sz*.83f,y+sz+slope)});
             }
         }
     }

@@ -44,8 +44,10 @@ internal sealed partial class Cat : IDisposable
         double arch=Ease.Mix(Ease.Bound(1.2+.13*(29-length),-.8,3.2),-2.6,rolled);
         spine=V.Mix(p.hips,p.chest,.5)+back*arch;
         face=body.Turn(p.look.x,p.look.y,p.look.z);
-        headSize=1.045+.013*p.spark;
-        head=Place(V.Mix(p.chest,p.head,.85));
+        headSize=1.066+.012*p.spark;
+        // Leave a little neck above the shoulders, including at the top
+        // of a stride. The floor guard below takes care of tucked poses.
+        head=Place(V.Mix(p.chest,p.head,.93));
         // The chin can brush the floor, but should never fold through it.
         double y=head.Dot(Axes.Camera.up)-p.offset.y;
         double right=face.side.Dot(Axes.Camera.up)*20.8, nose=face.nose.Dot(Axes.Camera.up)*17.2;
@@ -77,7 +79,15 @@ internal sealed partial class Cat : IDisposable
         double radius=bone*extension;
         double flex=Math.Sqrt(Math.Max(.01,radius*radius-.25*reach*reach));
         mounts[i]=Place(joint);
-        knees[i]=Place((joint+target)*.5+bend*flex);
+        V elbow=(joint+target)*.5+bend*flex;
+        double wrist=i==0?p.wristL:i==1?p.wristR:0;
+        if(wrist>0)
+        {
+            // The elbow swings first and stays below the rounded wrist.
+            V hinge=V.Mix(joint,target,.54)+across*(sign*5)-V.Y*5+flat*2;
+            elbow=V.Mix(elbow,hinge,wrist);
+        }
+        knees[i]=Place(elbow);
         paws[i]=Place(target);
     }
     void SolveTail(V flat)
@@ -93,7 +103,8 @@ internal sealed partial class Cat : IDisposable
         V point=Place(root);
         double floor=4.55+p.offset.y;
         double altitude=point.Dot(Axes.Camera.up);
-        point+=Axes.Camera.up*(p.ground*Math.Max(0,floor-altitude));
+        double floorWeight=p.ground*(1-p.tuck);
+        point+=Axes.Camera.up*(floorWeight*Math.Max(0,floor-altitude));
         tail[0]=point;
         double step=52.0/Segments;
         V flatMotion=body.Transform(aim).Reject(Axes.Camera.up).Unit(body.nose*(-1));
@@ -118,8 +129,26 @@ internal sealed partial class Cat : IDisposable
                 next=body.Inverse(move).Unit(aim);
             }
             flatMotion=move.Reject(Axes.Camera.up).Unit(flatMotion);
+            // Wind the tail around the belly. Blend the continuous *paths*,
+            // not the two very different angles at which they meet the
+            // ground. A vertical tangent has no unique horizontal heading.
             point+=move*step;
             tail[j]=point;
+            if(p.tuck>0)
+            {
+                double arc=(double)j/Segments;
+                double a=-2.01, end=a-2.09*arc;
+                V folded=tail[0]+body.Transform(flat*(Math.Sin(end)-Math.Sin(a))+
+                    V.Y*(Math.Cos(end)-Math.Cos(a)))*(52/2.09);
+                V trail=tail[0]-body.Transform(flat)*(arc*49);
+                double floorGap=minY-trail.Dot(Axes.Camera.up);
+                trail+=Axes.Camera.up*(floorGap*Ease.Ramp(arc,0,.84));
+                double uFold=Ease.Limit(p.tuck+.14*arc*Math.Sin(p.tuck*Math.PI));
+                V outwards=V.Mix(point,trail,Ease.Ramp(uFold,0,.57));
+                V q=V.Mix(outwards,folded,Ease.Ramp(uFold,.39,1));
+                q+=Axes.Camera.up*Math.Max(0,minY-q.Dot(Axes.Camera.up));
+                tail[j]=q;
+            }
             right=right.Reject(next).Unit(right);
             up=right.Cross(next).Unit(up);
             aim=next;
@@ -164,13 +193,23 @@ internal sealed partial class Cat : IDisposable
         V ahead=body.Transform(across.Cross(V.Y));
         V dir=V.Mix(ahead,(path+ahead*(front?.92:0)).Unit(ahead),Ease.Ramp(p.Foot(i).y,4,16)*.85);
         dir=V.Mix(dir,body.up*(-1)-body.nose*.25,p.Curl(i)*.82).Unit(ahead);
-        V x=body.up.Cross(dir).Unit(body.side);
-        V y=dir.Cross(x).Unit(body.up);
+        // Camera y points down, reversing handedness. Preserve a consistent
+        // local wrist frame as the toes rotate up past vertical.
+        V x=dir.Cross(body.up).Unit(body.side);
+        double wrist=i==0?p.wristL:i==1?p.wristR:0;
+        if(wrist>0)
+        {
+            V raised=body.Project(i==0?.32:-.32,1,.08).Unit(body.up);
+            dir=V.Mix(dir,raised,wrist).Unit(raised);
+            x=V.Mix(x,body.side,wrist).Reject(dir).Unit(body.side);
+        }
+        V y=x.Cross(dir).Unit(body.up);
         const double radius=1.055;
-        V pawCenter=b+dir*1.8-body.up*.2;
+        V pawCenter=b+dir*(1.8+1.7*wrist)-body.up*.2+body.nose*(2.1*wrist);
         Axes pawFrame=new Axes(x,y,dir);
         pawCenters[i]=pawCenter;
         pawAxes[i]=pawFrame;
+        legSole[i]=-pawFrame.up.z;
         Oval(pawCenter,pawFrame,5.2*radius,4.5*radius,7.0*radius,Tip+i);
     }
     void Ears(int sign)

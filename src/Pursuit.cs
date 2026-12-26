@@ -41,9 +41,9 @@ internal sealed class Pursuit
         V curGoal=cursor-Forward(yaw)*Radius;
         double curMargin=Math.Min(curGoal.x-left,right-curGoal.x);
         double curVertical=Math.Min((curGoal.z-top)*Axes.Below-62,(bottom-curGoal.z)*Axes.Below);
-        // Keep the natural arrival heading whenever inside screen margins and
-        // not facing directly away from the viewer (avoid formulaic forced spins).
-        if(curMargin>=20 && curVertical>=0 && Math.Cos(yaw)>=-.50)
+        // Keep a good three-quarter view. A cat settling with its back to us
+        // takes a few more steps around the pointer before sitting down.
+        if(curMargin>=20 && curVertical>=0 && Math.Cos(yaw)>=.47)
             return yaw;
         double prefer=yaw>=0?.88:-.88;
         double best=yaw,score=double.PositiveInfinity;
@@ -53,7 +53,7 @@ internal sealed class Pursuit
             V goal=cursor-Forward(a)*Radius;
             double margin=Math.Min(goal.x-left,right-goal.x);
             double vertical=Math.Min((goal.z-top)*Axes.Below-62,(bottom-goal.z)*Axes.Below);
-            double backPenalty=Math.Cos(a)<-.45?4*Math.Abs(Math.Cos(a)+.45):0;
+            double backPenalty=5*Math.Max(0,.47-Math.Cos(a));
             double cost=Math.Abs(Ease.Delta(a-yaw))+1.2*Math.Abs(Ease.Delta(a-prefer))+backPenalty;
             cost+=.06*Math.Max(0,20-margin)+(vertical<0?50:0);
             if(cost<score){score=cost;best=a;}
@@ -62,7 +62,9 @@ internal sealed class Pursuit
     }
     public void Observe(V pointer,double time)
     {
-        if(count==0 || (pointer-cursor).Squared>.0001)
+        // Include stationary samples. Otherwise the first movement after a
+        // pause looks like zero velocity for a whole frame.
+        if(count==0 || time>times[index])
         {
             index=(index+1)%recent.Length;
             times[index]=time;recent[index]=pointer;
@@ -155,23 +157,29 @@ internal sealed class Pursuit
                 if(distance>rad)
                 {
                     double outside=distance-rad;
-                    double far=Ease.Ramp(outside,165,360);
-                    double brisk=Ease.Ramp(pace,290,520)*Ease.Ramp(outside,65,155);
+                    double far=Ease.Ramp(outside,94,265);
+                    double brisk=Ease.Ramp(pace,185,475)*Ease.Ramp(outside,22,95);
                     double runBlend=fastReturn?1:Math.Max(far,brisk);
-                    double walkCap=Ease.Mix(55,240,Ease.Ramp(outside,4,135));
-                    double runCap=fastReturn?960:Ease.Mix(320,980,Ease.Ramp(outside,155,440));
+                    // Match the cursor's forward velocity and close the
+                    // residual gap. A still target should never be overshot.
+                    double alongRay=Ease.Bound(lead.Dot(ray)/distance,0,700);
+                    double walkCap=Math.Min(260,alongRay+outside*9);
+                    double runCap=fastReturn?960:Ease.Mix(340,980,Ease.Ramp(outside,90,400));
                     double desiredSpeed=Ease.Mix(walkCap,runCap,runBlend);
                     if(runBlend>.12)desiredSpeed=Math.Min(1060,desiredSpeed+pace*.16*runBlend);
                     V desiredVel=ray*(desiredSpeed/Math.Max(.0001,distance));
-                    double accelRate=fastReturn?30:Ease.Mix(10.5,22,runBlend);
+                    double accelRate=fastReturn?30:Ease.Mix(16,22,runBlend);
                     chaseVel=V.Mix(chaseVel,desiredVel,Ease.Follow(accelRate,h));
+                    double closing=chaseVel.Dot(ray)/distance;
+                    double limit=outside*15+alongRay;
+                    if(closing>limit)chaseVel-=ray*((closing-limit)/distance);
                     center+=chaseVel*h;
                     ray=point-center;distance=ray.Length;
                 }
                 else
                 {
-                    chaseVel=V.Mix(chaseVel,new V(),Ease.Follow(20,h));
-                    center+=chaseVel*h;
+                    chaseVel=V.Mix(chaseVel,new V(),Ease.Follow(26,h));
+                    center+=chaseVel*(h*Ease.Ramp(pace,20,110));
                     ray=point-center;distance=ray.Length;
                 }
 
@@ -181,9 +189,9 @@ internal sealed class Pursuit
                 V error=ray-front*rad;
                 double along=lead.Dot(front);
                 double walkBack=Ease.Ramp(pace,4,13)*Ease.Ramp(pace,125,95);
-                if(error.Squared>.000001 && distance<=rad+4)
+                if(error.Squared>.000001 && distance<=rad+12)
                 {
-                    double rest=210*alignment*(1-.90*Ease.Ramp(pace,260,700))*(backing?.15:1);
+                    double rest=210*alignment*(1-.90*Ease.Ramp(pace,260,700))*(backing?.15:1)*Ease.Ramp(distance,rad+12,rad);
                     double limit=rest*h/Math.Max(.0001,Visible(error));
                     double weight=1-.85*walkBack*Ease.Ramp(-along,4,25);
                     center+=error*(weight*Math.Min(Ease.Follow(1/.06,h),limit));

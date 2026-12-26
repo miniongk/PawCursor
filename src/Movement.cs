@@ -39,12 +39,22 @@ internal static partial class Moves
         p.hips=new V(0,14,-6);p.chest=new V(0,33.1+breath*1.05,3.5);
         p.scale=1+.014*breath;
         p.head=new V(.6*w,63.2-.75*C(2*t-.09),12.2);
-        p.look=new V(busy?.42:.06*w,-.035+.025*breath,(busy?.17:.065)*w);
+        // Look up from the pointer after sitting down. One ear tips first,
+        // then the chin catches up, followed by a slow return to attention.
+        double listen=Hold(t,.08,.205,.28,.43);
+        p.look=new V(busy?.42:.36+.055*w+.105*listen,-.04+.023*breath-.075*listen,
+            busy?.17*w:.075+.042*w+.14*listen);
+        p.head.x+=1.65*listen;
+        p.gazeX=.17*Bump(t,.15,.11)-.23*Bump(t,.34,.10);
+        p.earL+=.17*Bump(t,.10,.052);
+        p.earR-=.08*Bump(t,.175,.075);
+        p.spreadL=.17*Bump(t,.116,.075);
+        p.smile=.23*listen;
         p.fl=new V(7.5,0,18);p.fr=new V(-7.5,0,18);
         p.bl=new V(16,0,8);p.br=new V(-16,0,8);
         p.Tail(.03,2.35+.09*w,.25*Bump(t,.55,.135),-2.1+.34*S(t-.10));
         p.tiltTip=.28*S(t-.25);
-        p.open=1-Hold(t,.366,.392,.411,.448);
+        p.open=1-Hold(t,.366,.393,.412,.46);
         if(busy){p.Ears(.11*w,.12*w);p.spinner=1;}
         return p;
     }
@@ -61,6 +71,9 @@ internal static partial class Moves
         p.Tail(-.174,1.47,0,2.44+.12*breath);
         // Subtle dream ear twitch once per sleep breath cycle.
         double dream=.24*Bump(t,.72,.042)-.09*Bump(t,.77,.035);
+        p.tiltTip=.34*Bump(t,.78,.08)-.21*Bump(t,.91,.08);
+        p.fl.y+=1.65*Bump(t,.685,.048);
+        p.fl.z+=2.2*Bump(t,.681,.06);
         p.Ears(.14,.07);p.earL+=dream;p.spreadL=.1+dream*.8;
         p.open=0;p.snooze=1;
         return p;
@@ -147,8 +160,8 @@ internal static partial class Moves
             r.head=new V(0,49.2+2.9*arch+bob*.85,27.2+5.4*arch);
             r.scale=1+.048*C(t-.30);
             r.look.y=.122+.125*C(t+.04);
-            r.Tail(.52+.22*C(t-.18),.12*S(t),.62+.36*C(t-.42),.30*S(t-.16));
-            r.ripple=.36;r.wave=-Ease.Tau*t;
+            r.Tail(.30+.17*C(t-.18),.115*S(t),.18+.37*C(t-.42),.28*S(t-.16));
+            r.ripple=.16;r.wave=-Ease.Tau*t;
             r.tiltTip=.32*S(t-.25);
             double earLag=.15+.14*C(t-.08);
             r.earL=earLag;r.earR=earLag+.03*S(t);

@@ -11,6 +11,11 @@ using System.Threading.Tasks;
 using System.Drawing.Drawing2D;
 using System.Collections.Generic;
 
+[assembly: System.Reflection.AssemblyTitle("PawCursor")]
+[assembly: System.Reflection.AssemblyProduct("PawCursor")]
+[assembly: System.Reflection.AssemblyVersion("1.5.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.1.0")]
+
 partial class DesktopCat : Form
 {
     [StructLayout(LayoutKind.Sequential)]
@@ -720,6 +725,7 @@ partial class DesktopCat : Form
                     throw new InvalidDataException("Missing cue " + name);
                 foreach (int level in levels)
                     effects.SetVolume(level);
+                MotionChecks.Verify();
                 Locale.VerifyAll(coats.Length, 12);
                 for (int toyId = 0; toyId < CursorToys.Custom; toyId++)
                 {

@@ -7,7 +7,7 @@ Offline Single-File · Zero Dependencies · Transparent Click-Through · Auto-Hi
 
 [简体中文](README.md) · **English**
 
-[![Release](https://img.shields.io/badge/Release-v1.5.0-E87A2E?style=for-the-badge)](https://github.com/miniongk/PawCursor/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.5.1-E87A2E?style=for-the-badge)](https://github.com/miniongk/PawCursor/releases/latest)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6?style=for-the-badge&logo=windows)](https://github.com/miniongk/PawCursor/releases/latest)
 [![Runtime](https://img.shields.io/badge/Pure%20C%23-Zero%20Deps-512BD4?style=for-the-badge)](src/)
 [![Languages](https://img.shields.io/badge/i18n-5%20Languages-2EA043?style=for-the-badge)](src/Locale.cs)
@@ -15,39 +15,29 @@ Offline Single-File · Zero Dependencies · Transparent Click-Through · Auto-Hi
 
 <br/>
 
-**[⬇️ Download Windows x64 (v1.5.0)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** &nbsp;·&nbsp; [📦 Releases](https://github.com/miniongk/PawCursor/releases) &nbsp;·&nbsp; [🐞 Issues & Ideas](https://github.com/miniongk/PawCursor/issues)
+**[⬇️ Download Windows x64 (v1.5.1)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** &nbsp;·&nbsp; [📦 Releases](https://github.com/miniongk/PawCursor/releases) &nbsp;·&nbsp; [🐞 Issues & Ideas](https://github.com/miniongk/PawCursor/issues)
 
 <br/>
 
-<img src="docs/actions.gif" alt="PawCursor live showcase: multi-tier chasing, run-up pounce, blissful petting purr, paw swats, and butterfly Easter egg" width="740"/>
+<img src="docs/actions.gif" alt="A Siamese kitten runs, pounces, bats at the pointer with both paws, leans into a head scratch and gives chase again" width="740"/>
+
+<sub>Choreographed with PawCursor’s animation engine. The camera follows the kitten in this demo. Your desktop stays still.</sub>
 
 </div>
 
----
+## Inspiration and thanks
 
-## 🎬 Lifelike Feline Motion & Reactions
+Bitan’s **Cat Cursor** inspired PawCursor. Watching that little cat chase the pointer and settle down for a nap made us want a companion like that on our own Windows desktops.
 
-Not a stiff cursor sticker — PawCursor behaves with real feline pace, curiosity, eye focus, and spontaneous quirks:
+Since then, PawCursor has grown its own animation system, 12 coats, interactive cursor toys and the Studio control panel. The two products now differ considerably in features and how you interact with them. We’re grateful to Bitan for the idea that got us started.
 
-<table>
-  <tr>
-    <td align="center" width="33%">
-      <img src="docs/demo_pounce.gif" alt="Continuous gait blendspace and run-up pounce" width="270"/><br/>
-      <b>🐾 Continuous Gait & Run-Up Pounce</b><br/>
-      <sub>Silky Walk → Trot → Gallop transitions. When your pointer moves far away, it sprints into range and probabilistically crouches & pounces onto the cursor.</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/demo_pet.gif" alt="Sitting cursor watch and blissful petting" width="270"/><br/>
-      <b>💗 Sit-Watching & Blissful Petting</b><br/>
-      <sub>Follows nearby cursor moves with its head & dynamic hunter pupils while seated; stroke its head gently to make it purr, lean in, and float hearts!</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/demo_eggs.gif" alt="Pre-sleep rituals and hidden Easter eggs" width="270"/><br/>
-      <b>✨ Idle Rituals & Easter Eggs</b><br/>
-      <sub>Spontaneous face-washing, kneading, curious pokes, plus hidden Easter eggs: standing air-bats at an invisible butterfly & hind-leg ear scratches!</sub>
-    </td>
-  </tr>
-</table>
+If you enjoy the idea, please [support Bitan by buying the original Cat Cursor on its official website](https://www.catcursor.space/).
+
+## Play with your kitten
+
+Move the pointer away to coax your kitten into a run and a pounce. Once it sits down, gently stroke its head. Click the left, right or middle button for a left, right or two-paw swat. Leave the pointer still and you might catch the kitten washing its face, kneading or batting at an imaginary butterfly.
+
+**v1.5.1** refines the timing of takeoffs, turns, rolls and wake-ups. The kitten stays low between quick swats and is less likely to mistake a pass by its feet for a head scratch.
 
 ---
 
@@ -124,9 +114,9 @@ Preferences are saved in `%LOCALAPPDATA%\PawCursor\settings.txt`.
 
 ---
 
-## ☕ Buy the Author a Coffee
+## ☕ Support PawCursor development
 
-If this little desktop kitten brightens your workday, feel free to leave a **Star ⭐** or buy the author a coffee (or treat the kitty to a snack 🐟) — thank you for supporting open-source development!
+If PawCursor brightens your day, a **Star ⭐** is always welcome. The donation codes below support the development of PawCursor. Thank you!
 
 <div align="center">
   <table>
@@ -157,7 +147,7 @@ Run from 64-bit Windows PowerShell in the repository root using the built-in 64-
 .\bin\PawCursor.exe
 ```
 
-The automated test renders **800 deterministic frames** in a hidden window and silently verifies all 12 coats, 16 core actions, timed left/right/both paw impacts, yarn dragging, queued meow during fall, 11 audio cues, and all 5 UI locales across `100%–200%` physical DPI snapshots. Set `PAWCURSOR_TEST_FRAMES` to an existing empty directory to export every frame as PNG.
+The automated test renders **800 deterministic frames** in a hidden window and silently verifies all 12 coats, 16 core actions, timed left/right/both paw impacts, yarn dragging, queued meow during fall, 11 audio cues, and all 5 UI locales across `100%–200%` physical DPI snapshots. Additional tests simulate ordinary input at 30, 60 and 120 Hz, including chasing, petting, 17 rapid clicks, recovery from a roll and paw placement. Set `PAWCURSOR_TEST_FRAMES` to an existing empty directory to export every frame as PNG.
 
 ### Project Layout
 

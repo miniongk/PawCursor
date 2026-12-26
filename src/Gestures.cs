@@ -16,25 +16,26 @@ internal static partial class Moves
         int hand=sign==1?0:1;
         double turn=sign*facing;
         double rear=1-Fade(turn,-.68,.68)*Fade(turn,2.22,1.53);
-        double coil=pair?Hold(t,0,.084,.086,.27):0;
-        double up=pair?Fade(t,.075,.265):Fade(t,0,.24);
-        double down=Ease.Limit((t-(pair?.27:.24))/(pair?.13:.16));
+        double coil=pair?Hold(t,0,.084,.086,.27):.37*Bump(t,.056,.056);
+        double up=pair?Fade(t,.07,.238):Fade(t,.012,.212);
+        double release=pair?.282:.25;
+        double down=Ease.Limit((t-release)/(.4-release));
         down*=down;
         double high=up*(1-down), press=down*(1-Fade(t,pair?.58:.565,.765));
-        double wind=pair?-.663*Math.Sin(facing)*Hold(t,.04,.25,.276,.4):sign*.419*rear*high;
+        double wind=pair?-.78*Math.Sin(facing)*Hold(t,.04,.24,.29,.4):sign*.45*rear*high;
         double mass=1-.55*moving;
         double push=Hold(t,.4,.536,.54,.619);
-        double recovering=Fade(t,pair?.58:.55,.775);
         double shift=pair?0:sign*(-4*high+2*press);
-        double arch=high*(pair?13.5:6.5)-(pair?4.5*coil:0);
+        double arch=high*(pair?13.5:6.5)-4.5*coil;
         p.yaw+=wind*(1-.6*moving);
         p.hips+=new V(0,(pair?-7*Ease.Limit(coil+high):-7*high-1.5*press),
             (pair?3.1:L(1.5,3.5,rear))*high+(pair?5.5:4.5)*press)*mass;
         p.chest+=new V(shift,arch-press*(pair?10:9)-push*(pair?.86:.7),
             high*(pair?-14:-12+5*rear)+(pair?-.5*coil:0)+4*press)*(1-.3*moving);
-        double headUp=(pair?12:4)*high-7*coil;
-        double recover=down*(1-Fade(t,pair?.58:.55,1));
-        double load=down*(1-Fade(t,pair?.56:.54,.87));
+        // Lead with the wrist, then let the head and ears catch up with
+        // the shoulders. One small counter-bob follows the landing.
+        double headUp=(pair?12:4)*high-6*coil+2.6*Bump(t,.716,.143);
+        double load=Fade(t,.275,.446)*(1-Fade(t,pair?.56:.54,.87));
         p.head+=new V(pair?0:-9*sign*high,headUp-load*(pair?16:14)-push*(pair?1.45:1),
             (pair?-14:-11+2.5*rear)*high+(pair?3:2)*load)*(1-.15*moving);
         p.look+=new V(pair?0:sign*((.07-.04*rear)*high+.105*press),
@@ -45,11 +46,15 @@ internal static partial class Moves
         p.earL+=ear;p.earR+=ear;
         p.spreadL+=.17*load;p.spreadR+=.17*load;
         // Elastic squash-and-stretch: lengthen at peak windup, compress on impact, rebound softly.
-        double squash=Bump(t,.44,.075)*(pair?.09:.06);
-        double rebound=Bump(t,.60,.085)*(pair?.035:.022);
+        double squash=Bump(t,.45,.095)*(pair?.085:.055);
+        double rebound=Bump(t,.63,.12)*(pair?.034:.022);
         p.scale*=1+(pair?.062:.035)*high-squash+rebound;
         p.spark=Math.Max(p.spark,Ease.Limit((high+press)*.95));
         p.blush=Math.Max(p.blush,.48*Ease.Limit(high+press));
+        p.open*=1-.21*coil-.34*Bump(t,.452,.068);
+        p.gazeY+=.34*high-.48*press;
+        p.look.y+=.066*high;
+        p.tiltTip+=sign*.32*Bump(t,.66,.24);
         double tailAction=Hold(t,.29,.46,.59,.83);
         p.tailRise+=pair?-.42*Hold(t,.13,.31,.34,.45)+.44*tailAction:.22*tailAction;
         p.tailSide+=pair?0:sign*(-.19*high+.10*press);
@@ -64,12 +69,18 @@ internal static partial class Moves
             if(i<2&&(i==hand||pair))
             {
                 V start=p.Foot(i);
-                V raise=pair?new V(39*side,58,9):new V((27+11*rear)*side,47+8*rear,25.6-15.6*rear);
-                V contact=new V(side*(pair?7.5:5),0,40+(pair?0:.6*push));
-                V takeoff=V.Mix(start,raise,high)+new V(side*1.4,5.2,2)*coil;
+                V raise=pair?new V(34*side,56,12):new V((24+11*rear)*side,49+5*rear,27-14*rear);
+                V contact=new V(side*(pair?7.5:5),0,40);
+                // Fold inward along the cheek. The downstroke sweeps out in
+                // front of the chest in a separate arc, never through it.
+                V tucked=new V(12*side,31,27);
+                V takeoff=V.Quad(start,tucked,raise,up)+new V(side*1.4,4.2,2)*coil;
                 V goal=V.Mix(contact,start,recovery)+V.Y*recoil;
-                p.Put(i,V.Mix(takeoff,goal,down));
-                double curl=.52*coil+(pair?.26:.24-.06*rear)*high+.08*recoil;
+                V sweep=new V((pair?28:22)*side,34,45);
+                p.Put(i,V.Quad(takeoff,sweep,goal,down));
+                double wrist=Hold(t,pair?.09:.055,.21,release,.38);
+                if(i==0)p.wristL=wrist;else p.wristR=wrist;
+                double curl=.52*coil+.48*Bump(t,.10,.095)+.08*recoil;
                 if(i==0){p.curlFL=curl;p.slapL=flare;}else{p.curlFR=curl;p.slapR=flare;}
             }
             else
@@ -87,14 +98,16 @@ internal static partial class Moves
         Posture p=Posture.Stand();
         p.pitch=Ease.Tau*phase;
         p.pivot=22;
-        p.offset.y=2*Ease.Smooth(.5+.5*C(phase-.36));
-        p.hips=new V(0,18,-10);p.chest=new V(0,26,0);
-        p.head=new V(0,21,14);p.look.y=.56;
-        p.fl=new V(7,3,6);p.fr=new V(-7,3,6);
-        p.bl=new V(9,2,-2);p.br=new V(-9,2,-2);
+        p.offset.y=2.2*Ease.Smooth(.5+.5*C(phase-.36));
+        p.hips=new V(0,20,-11);p.chest=new V(0,27,0);
+        p.head=new V(0,21,12);p.look.y=.62;
+        p.fl=new V(7,5,6);p.fr=new V(-7,5,6);
+        p.bl=new V(8,5,-3);p.br=new V(-8,5,-3);
         p.curlFL=p.curlFR=p.curlBL=p.curlBR=1;
-        p.Tail(-2.01,0,-2.09,0);p.ground=0;
+        p.Tail(.84,0,.83,0);p.tuck=1;
         p.Ears(1.17,0);
+        p.open=1-Hold(Ease.Fraction(phase),.035,.15,.61,.83);
+        p.happy=.86*(1-p.open);
         return p;
     }
 

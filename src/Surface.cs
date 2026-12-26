@@ -276,21 +276,31 @@ internal sealed partial class Cat
         float x2 = (float)(b.x + r * .23), y2 = (float)(Axes.Below * (b.Dot(Axes.Camera.nose) + r * .08));
         double alt = Math.Max(0, Math.Min(l, r) - 22);
         double shrink = 1.0 / (1.0 + alt * .012);
-        int bodyAlpha = Math.Max(8, (int)Math.Round(22 * shrink));
+        int bodyAlpha = Math.Max(6, (int)Math.Round(32 * shrink * shrink));
         float cx = drawX + (x1 + x2) * .5f * unit;
         float cy = drawY + (y1 + y2) * .5f * unit;
-        float rx = (Math.Abs(x1 - x2) * .5f + (float)(19.5 * shrink)) * unit;
-        float ry = (Math.Abs(y1 - y2) * .5f + (float)(6.8 * shrink)) * unit;
+        float rx = (Math.Abs(x1 - x2) * .5f + (float)(28 * shrink)) * unit;
+        float ry = (Math.Abs(y1 - y2) * .5f + (float)(10.8 * shrink)) * unit;
         StampSoftEllipse(pDstBase, side, cx, cy, rx, ry, bodyAlpha);
+        // The head casts a soft separate lobe. Keep it on the ground while
+        // the ears, muzzle and paws bob above it.
+        double hh = head.Dot(Axes.Camera.up);
+        float hx = drawX + (float)(head.x + hh * .20) * unit;
+        float hy = drawY + (float)(Axes.Below * (head.Dot(Axes.Camera.nose) + hh * .08)) * unit;
+        StampSoftEllipse(pDstBase, side, hx, hy, 24 * unit, 10 * unit,
+            (int)(21 * Ease.Ramp(hh, 110, 17)));
 
-        int footAlpha = Math.Max(6, (int)Math.Round(18 * shrink));
         for (int k = 0; k < 4; k++)
         {
-            V foot = paws[k];
-            if (foot.Dot(Axes.Camera.up) > 14) continue;
+            V foot = pawCenters[k];
+            double height = foot.Dot(Axes.Camera.up);
+            if (height > 25) continue;
+            double contact = Ease.Ramp(height, 25, 4);
+            int footAlpha = (int)(46 * contact);
             float fx = drawX + (float)foot.x * unit;
             float fy = drawY + (float)(Axes.Below * foot.Dot(Axes.Camera.nose)) * unit;
-            StampSoftEllipse(pDstBase, side, fx, fy, 8.6f * unit, 3.4f * unit, footAlpha);
+            float radius = (float)(15 - 3 * contact) * unit;
+            StampSoftEllipse(pDstBase, side, fx, fy, radius, radius * .44f, footAlpha);
         }
         if (yarnRadius > 2)
         {
@@ -298,6 +308,46 @@ internal sealed partial class Cat
             float yy = drawY + (float)(Axes.Below * yarnPos.Dot(Axes.Camera.nose)) * unit;
             float ys = (float)(yarnRadius * 1.25) * unit;
             StampSoftEllipse(pDstBase, side, yx, yy, ys, ys * .38f, 20);
+        }
+    }
+
+    // Coverage of a desktop pixel in supersampled model space. For the
+    // smallest cursor one display pixel spans almost three source samples.
+    // Integrating their actual overlap keeps fine whiskers and glints from
+    // winking out during slow motion. At magnification this becomes bilinear.
+    struct Footprint
+    {
+        public int first;
+        public uint a,b,c,d;
+        public Footprint(double center,double width)
+        {
+            first=(int)Math.Floor(center)-1;
+            double left=center-first-.5*width, k=256/width;
+            uint ab=(uint)Ease.Bound((1.5-left)*k+.5,0,256);
+            uint abc=(uint)Ease.Bound((2.5-left)*k+.5,0,256);
+            a=(uint)Ease.Bound((.5-left)*k+.5,0,256);
+            b=ab-a;c=abc-ab;d=256-abc;
+        }
+        const ulong Mask=0x00ff00ff00ff00ffUL, Half=0x0080008000800080UL;
+        static ulong Channels(uint color)
+        {
+            return ((ulong)color|((ulong)color<<24))&Mask;
+        }
+        public unsafe ulong Row(uint* src)
+        {
+            uint* p=src+first;
+            ulong sum=Channels(p[1])*b+Channels(p[2])*c;
+            if(a!=0)sum+=Channels(p[0])*a;
+            if(d!=0)sum+=Channels(p[3])*d;
+            return ((sum+Half)>>8)&Mask;
+        }
+        public unsafe int Sample(uint* src,int stride,Footprint x)
+        {
+            ulong sum=x.Row(src+stride)*b+x.Row(src+stride*2)*c;
+            if(a!=0)sum+=x.Row(src)*a;
+            if(d!=0)sum+=x.Row(src+stride*3)*d;
+            ulong color=((sum+Half)>>8)&Mask;
+            return unchecked((int)(color|(color>>24)));
         }
     }
 
@@ -345,7 +395,7 @@ internal sealed partial class Cat
                 PaintRows(yMin, yMax, gap, gapW, k, nz);
             }
 
-            // Direct fixed-point 2x2 bilinear alpha-over blit straight into DIBSection!
+            // Resolve coverage in premultiplied alpha before compositing the shadow.
             int sxMin = Math.Max(0, xMin - radius - 2);
             int syMin = Math.Max(0, yMin - radius - 2);
             int sxMax = Math.Min(w - 2, xMax + radius + 2);
@@ -360,46 +410,29 @@ internal sealed partial class Cat
             if (dx0 <= dx1 && dy0 <= dy1)
             {
                 double invScale = samples / (double)unit;
-                int stepX16 = (int)Math.Round(invScale * 65536.0);
-                double baseSx = ((dx0 + 0.5 - drawX) * invScale + X0 * samples - 0.5);
-                double baseSy = ((dy0 + 0.5 - drawY) * invScale + Y0 * samples - 0.5);
-                int startSx16 = (int)Math.Round(baseSx * 65536.0);
-                int maxSx = w - 2, maxSy = h - 2;
+                double baseSx=(dx0+.5-drawX)*invScale+X0*samples-.5;
+                double baseSy=(dy0+.5-drawY)*invScale+Y0*samples-.5;
+                double width=Ease.Bound(invScale,1,3);
+                int count=dx1-dx0+1;
+                Footprint* columns=stackalloc Footprint[count];
+                for(int j=0;j<count;j++)
+                    columns[j]=new Footprint(baseSx+j*invScale,width);
 
-                fixed (int* pSrc = pixels)
+                fixed(int* pSrc=pixels)
                 {
-                    int* pDstBase = (int*)dibPixels;
-                    for (int dy = dy0; dy <= dy1; dy++)
+                    for(int dy=dy0;dy<=dy1;dy++)
                     {
-                        int sy16 = (int)Math.Round((baseSy + (dy - dy0) * invScale) * 65536.0);
-                        int sy = sy16 >> 16;
-                        if (sy < 0 || sy > maxSy) continue;
-                        int fy = (sy16 >> 8) & 255;
-                        int ify = 256 - fy;
-                        int* row0 = pSrc + sy * w;
-                        int* row1 = row0 + w;
-                        int* dst = pDstBase + dy * side + dx0;
-                        int sx16 = startSx16;
-                        for (int dx = dx0; dx <= dx1; dx++, sx16 += stepX16, dst++)
+                        var row=new Footprint(baseSy+(dy-dy0)*invScale,width);
+                        if(row.first<0||row.first>h-4)continue;
+                        uint* src=(uint*)pSrc+row.first*w;
+                        int* dst=(int*)dibPixels+dy*side+dx0;
+                        for(int j=0;j<count;j++,dst++)
                         {
-                            int sx = sx16 >> 16;
-                            if (sx < 0 || sx > maxSx) continue;
-                            int c00 = row0[sx], c10 = row0[sx + 1], c01 = row1[sx], c11 = row1[sx + 1];
-                            if ((c00 | c10 | c01 | c11) == 0) continue;
-
-                            int fx = (sx16 >> 8) & 255;
-                            int ifx = 256 - fx;
-                            int w00 = (ifx * ify) >> 8;
-                            int w10 = (fx * ify) >> 8;
-                            int w01 = (ifx * fy) >> 8;
-                            int w11 = (fx * fy) >> 8;
-
-                            int sa = (((c00 >> 24) & 255) * w00 + ((c10 >> 24) & 255) * w10 + ((c01 >> 24) & 255) * w01 + ((c11 >> 24) & 255) * w11 + 128) >> 8;
-                            if (sa == 0) continue;
-                            int sr = (((c00 >> 16) & 255) * w00 + ((c10 >> 16) & 255) * w10 + ((c01 >> 16) & 255) * w01 + ((c11 >> 16) & 255) * w11 + 128) >> 8;
-                            int sg = (((c00 >> 8) & 255) * w00 + ((c10 >> 8) & 255) * w10 + ((c01 >> 8) & 255) * w01 + ((c11 >> 8) & 255) * w11 + 128) >> 8;
-                            int sb = ((c00 & 255) * w00 + (c10 & 255) * w10 + (c01 & 255) * w01 + (c11 & 255) * w11 + 128) >> 8;
-
+                            if(columns[j].first<0||columns[j].first>w-4)continue;
+                            int color=row.Sample(src,w,columns[j]);
+                            int sa=(int)((uint)color>>24);
+                            if(sa==0)continue;
+                            int sr=(color>>16)&255,sg=(color>>8)&255,sb=color&255;
                             if (sa >= 255)
                             {
                                 *dst = unchecked((int)0xff000000) | (sr << 16) | (sg << 8) | sb;

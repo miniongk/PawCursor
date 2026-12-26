@@ -72,8 +72,9 @@ internal struct Posture
     public V look; // turn, nod, tilt
     public V fl, fr, bl, br;
     public double curlFL,curlFR,curlBL,curlBR;
+    public double wristL,wristR;
     public double earL,earR,spreadL,spreadR;
-    public double tailRise,tailSide,bend,hook,ripple,wave,ground;
+    public double tailRise,tailSide,bend,hook,ripple,wave,ground,tuck;
     public double open,gazeX,gazeY,happy,dizzy,mouth;
     public double snooze,hearts,stars,slapL,slapR,call,spinner,phase;
     public double smile,blush,spark,stretch,tiltTip,pupil;
@@ -94,6 +95,24 @@ internal struct Posture
         return p;
     }
 
+
+    // Mirror model-space choreography, leaving the coat on the animal.
+    // Reassign left and right feet as well as their joint controls.
+    static V Across(V a){return new V(-a.x,a.y,a.z);}
+    public Posture Mirror()
+    {
+        Posture p=this;
+        p.offset=Across(offset);p.hips=Across(hips);p.chest=Across(chest);p.head=Across(head);
+        p.yaw=-yaw;p.roll=-roll;p.hipTilt=-hipTilt;p.chestTilt=-chestTilt;
+        p.look=new V(-look.x,look.y,-look.z);
+        p.fl=Across(fr);p.fr=Across(fl);p.bl=Across(br);p.br=Across(bl);
+        p.curlFL=curlFR;p.curlFR=curlFL;p.curlBL=curlBR;p.curlBR=curlBL;
+        p.wristL=wristR;p.wristR=wristL;
+        p.earL=earR;p.earR=earL;p.spreadL=spreadR;p.spreadR=spreadL;
+        p.tailSide=-tailSide;p.hook=-hook;p.ripple=-ripple;p.tiltTip=-tiltTip;
+        p.gazeX=-gazeX;p.slapL=slapR;p.slapR=slapL;
+        return p;
+    }
 
     public static Posture Mix(Posture a,Posture b,double t,double tail=-1)
     {
@@ -134,6 +153,7 @@ internal struct Posture
         a.ripple=Ease.Mix(a.ripple,b.ripple,tail);
         a.wave=Ease.Mix(a.wave,b.wave,tail);
         a.ground=Ease.Mix(a.ground,b.ground,tail);
+        a.tuck=Ease.Mix(a.tuck,b.tuck,tail);
         a.open=Ease.Mix(a.open,b.open,t);
         a.gazeX=Ease.Mix(a.gazeX,b.gazeX,t);
         a.gazeY=Ease.Mix(a.gazeY,b.gazeY,t);
@@ -145,6 +165,8 @@ internal struct Posture
         a.stars=Ease.Mix(a.stars,b.stars,t);
         a.slapL=Ease.Mix(a.slapL,b.slapL,t);
         a.slapR=Ease.Mix(a.slapR,b.slapR,t);
+        a.wristL=Ease.Mix(a.wristL,b.wristL,t);
+        a.wristR=Ease.Mix(a.wristR,b.wristR,t);
         a.call=Ease.Mix(a.call,b.call,t);
         a.spinner=Ease.Mix(a.spinner,b.spinner,t);
         a.phase=Ease.Mix(a.phase,b.phase,t);

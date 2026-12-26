@@ -34,14 +34,18 @@ internal sealed partial class Kitten
     double petCharge,petPhase,petLean,startleCooldown,sleepPeek,energy,pupilSmooth;
     double blinkTimer,nextBlink,blinkDur,earTwitchTimer,earTwitchNext;
     int paw,pending,wheelSign,blinkKind,earTwitchSide,activeToy;
+    int lastPaw,afterNext;
+    double tempo;
+    Posture lastStrike,strokeFrom;
     string action,manual;
     double duration;
     bool initialized,standing,fastWake,pouncePreview,jumpLaunched,quickRest,petWasSitting;
-    bool approachActive,approachWillPounce,idleQuirkTried,idleQuirkPlaying;
+    bool approachActive,approachWillPounce,idleQuirkTried,idleQuirkPlaying,restRight;
 
     public void Reset(V point,V pixels,double time)
     {
         path.Reset(point);
+        restRight=false;
         restAnchor=point;
         shakes.Clear(pixels,time);
         feet.Reset();
@@ -56,16 +60,24 @@ internal sealed partial class Kitten
         petCharge=petPhase=petLean=startleCooldown=sleepPeek=pupilSmooth=0;energy=.85;
         blinkTimer=0;nextBlink=2.6;blinkDur=.18;blinkKind=0;
         earTwitchTimer=0;earTwitchNext=3.8;earTwitchSide=1;
-        paw=pending=0;
+        paw=pending=lastPaw=afterNext=0;
+        tempo=1;
         blend=1;
         standing=fastWake=pouncePreview=jumpLaunched=petWasSitting=approachActive=approachWillPounce=idleQuirkTried=idleQuirkPlaying=ball=voice=false;
         previous=pose=body=Moves.Idle(0);
         initialized=true;
     }
 
+    static bool OrientedRest(string name)
+    {
+        return name=="sit"||name=="loading"||name=="lieDown"||name=="sleep"||
+            name=="wash"||name=="knead"||name=="earScratch"||name=="peekBug"||
+            name=="wake"||name=="pet";
+    }
     void Change(string next,double seconds)
     {
         if(action==next)return;
+        if(OrientedRest(next)&&!OrientedRest(action))restRight=path.yaw>.06;
         bool gaitShift=(action=="walk"&&next=="run")||(action=="run"&&next=="walk");
         if(gaitShift)
         {
@@ -163,11 +175,11 @@ internal sealed partial class Kitten
     {
         bool run=action=="run",walking=action=="walk";
         double speed=path.curb;
-        double targetMix=Ease.Ramp(speed,255,435);
-        // Smooth, unhurried gear-shift (~0.35s) between Walk -> Trot/Canter -> Gallop
-        gaitMix=Ease.Mix(gaitMix,targetMix,Ease.Follow(targetMix>gaitMix?5.4:4.6,dt));
+        // Start trotting before the walk has to slide its planted feet.
+        double targetMix=Ease.Ramp(speed,130,265);
+        gaitMix=Ease.Mix(gaitMix,targetMix,Ease.Follow(targetMix>gaitMix?10:9,dt));
         slow=speed<9?slow+dt:0;
-        if(gaitMix>.38)Change("run",0);
+        if(gaitMix>.40)Change("run",0);
         else if((run&&gaitMix<.22)||(!run&&!walking&&speed>18)||path.pivoting)Change("walk",.16);
         else if(!run&&(!walking||slow>.06))Change("idle",.20);
     }
@@ -193,35 +205,87 @@ internal sealed partial class Kitten
         tapDelay+=dt;
         if(button!=0)
         {
-            if(paw==0||swatTime>.68)
+            if(paw==0)
             {
-                paw=button;pending=0;swatTime=0;
+                paw=button;swatTime=0;tempo=1;
             }
-            else if(swatTime<.14 && (button|paw)==3)
+            else if(tapDelay<.039 && swatTime<.20 && paw!=button && (button|paw)==3)
                 paw=3;
-            else pending=button;
+            else
+            {
+                // Only buffer a short flourish; never spend seconds replaying
+                // stale clicks after a burst. Let distinct buttons alternate.
+                if(pending==0)pending=button;
+                else afterNext=button;
+                tempo=Ease.Bound(.34/Math.Max(.08,tapDelay),1.45,3.6);
+            }
             tapDelay=0;
         }
         if(paw==0)return;
-        double old=swatTime;
-        swatTime+=dt/(paw==3?.52:.42)*(swatTime>=.4?1.25:1)*(pending!=0?1.7:1);
-        if(old<.4 && swatTime>=.4)hit=paw;
-        if(swatTime>=1||pending!=0&&swatTime>.72)
+        if(pending!=0 && swatTime>=.54)
         {
-            paw=pending;pending=0;swatTime=0;
+            // The previous contact becomes the starting point for the next
+            // stroke, so a double tap doesn't teleport back to a standing paw.
+            lastPaw=paw;strokeFrom=lastStrike;
+            paw=pending;pending=afterNext;afterNext=0;swatTime=0;
+        }
+        double old=swatTime;
+        double rate=pending!=0?tempo:swatTime<.4?Math.Min(tempo,2.45):1;
+        swatTime+=dt/(paw==3?.52:.42)*(swatTime>=.4?1.25:1)*rate;
+        if(old<.4 && swatTime>=.4)hit=paw;
+        if(swatTime>=1&&pending==0&&hit==0)
+        {
+            paw=lastPaw=0;swatTime=0;
         }
     }
 
     void Strike(ref Posture p,V point,double weight)
     {
-        Moves.Swat(ref p,paw,swatTime,path.yaw,weight);
-        V forward=Pursuit.Forward(path.yaw+p.yaw);
-        V side=Pursuit.Right(path.yaw+p.yaw);
-        V offset=point-path.center-forward*40-side*(paw==3?0:paw==1?5:-5);
-        offset*=Math.Min(1,26/Math.Max(.1,offset.Length))*Ease.Window(swatTime,.16,.40,.55,.83);
+        Posture prior=p;
+        double t=hit!=0?.4:swatTime;
+        Moves.Swat(ref p,paw,t,path.yaw,weight);
+        // In a burst the paws alternate faster than the heavy torso can
+        // follow. Stay low between beats but keep the full contact timing.
+        if(lastPaw!=0)
+        {
+            double quick=Ease.Ramp(tempo,1.45,3.3)*Ease.Ramp(t,.96,.52);
+            if(quick>0)
+            {
+                p.head=V.Mix(p.head,prior.head-V.Y*7,.62*quick);
+                p.chest=V.Mix(p.chest,prior.chest-V.Y*4,.58*quick);
+                p.hips=V.Mix(p.hips,prior.hips-V.Y*3,.54*quick);
+                p.look.z=Ease.Mix(p.look.z,prior.look.z,.5*quick);
+                p.scale=Ease.Mix(p.scale,prior.scale,quick*.7);
+                p.fl.y*=1-.24*quick;
+                p.fr.y*=1-.24*quick;
+            }
+        }
+        V forward=Pursuit.Forward(path.yaw);
+        V side=Pursuit.Right(path.yaw);
+        // Close larger gaps with a short, planted step instead of stretching
+        // the foreleg. The pad sits 1.8 units beyond the wrist on the ground.
+        double scale=Math.Sqrt(p.scale);
+        V contact=forward*41.8+side*(paw==3?0:paw==1?5:-5);
+        V delta=point-path.center-contact/scale;
+        double gap=delta.Length;
+        if(gap>8)
+        {
+            double amount=Math.Min(gap-8,32)*Ease.Window(t,.075,.40,.51,.96);
+            p.offset+=delta*(amount/gap);
+            double reach=Ease.Ramp(amount,0,26);
+            p.chest.z+=reach*4;
+            p.head.z+=reach*3.4;
+            p.hips.y-=reach*2;
+            p.tailRise+=reach*.14;
+        }
+        V offset=(point-path.center-p.offset)*scale-contact;
+        offset*=Math.Min(1,10/Math.Max(.1,offset.Length))*Ease.Window(t,.22,.40,.55,.83);
         V correction=new V(offset.Dot(side),0,offset.Dot(forward));
         if(paw!=2)p.fl+=correction;
         if(paw!=1)p.fr+=correction;
+        if(lastPaw!=0&&t<.23)
+            p=Posture.Mix(strokeFrom,p,Ease.Ramp(t,0,.23));
+        lastStrike=p;
     }
 
 
@@ -229,12 +293,24 @@ internal sealed partial class Kitten
     {
         V aim=path.cursor+path.velocity*.12-path.center;
         double yaw=Ease.Delta(Math.Atan2(aim.x,aim.z)-path.yaw);
-        double gaze=Ease.Bound(yaw,-.85,.85);
-        double attention=Ease.Follow(18,dt);
+        V ray=path.cursor-path.center;
+        double watch=(action=="sit"||action=="idle")&&!path.pivoting?
+            Ease.Ramp(Pursuit.Visible(ray),88,52)*Ease.Ramp(path.speed,85,12):0;
+        // When a pointer crosses the face, its projection on the floor can
+        // jump by pi. Let the eyes track it in screen space instead.
+        double front=Ease.Bound(-path.yaw,-1.12,1.12);
+        double nearTurn=Ease.Bound(front*.74+ray.x*.016-p.look.x,-.85,.85);
+        double above=Ease.Ramp(ray.z*Axes.Below,4,-42);
+        double gaze=Ease.Mix(Ease.Bound(yaw,-.78,.78),nearTurn,watch*above);
+        double nod=watch*Ease.Bound((ray.z*Axes.Below-10)*.0055,-.34,.16);
+        double attention=Ease.Follow(12,dt);
         look=Ease.Mix(look,gaze,attention);
-        lookX=Ease.Mix(lookX,Ease.Bound((yaw-look)*2.4+.33*look,-1,1),attention);
-        lookY=Ease.Mix(lookY,Ease.Bound((aim.Length-42)*.013,-.6,.6),attention);
-        p.look.x+=look*weight;
+        double targetX=Ease.Mix((gaze-look)*2.1+.35*look,ray.x*.023,watch);
+        lookX=Ease.Mix(lookX,Ease.Bound(targetX,-1,1),Ease.Follow(26,dt));
+        double targetY=Ease.Mix((aim.Length-42)*.013,-.46+1.3*above,watch);
+        lookY=Ease.Mix(lookY,Ease.Bound(targetY,-.8,.85),Ease.Follow(23,dt));
+        p.look.x=Ease.Bound(p.look.x+look*weight,-1.05,1.05);
+        p.look.y+=nod*weight;
         p.gazeX+=lookX*weight;p.gazeY+=lookY*weight;
     }
     void OverlayVoice(int key,double dt)
@@ -267,9 +343,15 @@ internal sealed partial class Kitten
         double hoverX=(pixels.x-curCatX)/unit;
         double hoverY=(pixels.z-(curCatY-24*unit))/unit;
         double hoverDist=Math.Sqrt(hoverX*hoverX+hoverY*hoverY);
-        // Generous elliptical body/head petting zone (head, ears & back) with exit hysteresis
-        bool inPetZone=(hoverX*hoverX)/(46.0*46.0)+(hoverY*hoverY)/(40.0*40.0)<=1.0;
-        bool inPetExit=(hoverX*hoverX)/(60.0*60.0)+(hoverY*hoverY)/(52.0*52.0)<=1.0;
+        // Track the moving head and shoulders, excluding the strip under
+        // the feet crossed by the cursor in ordinary horizontal travel.
+        Axes view=Axes.Camera.Turn(pose.yaw,pose.pitch,pose.roll);
+        V fur=view.Transform(V.Mix(pose.chest,pose.head,.85))+Axes.Camera.Transform(pose.offset);
+        double dx=hoverX-fur.x,dy=hoverY-24-fur.y;
+        double headGap=dx*dx/(26*26)+dy*dy/(25*25);
+        double backGap=hoverX*hoverX/(35*35)+(hoverY+7)*(hoverY+7)/(19*19);
+        double touch=Math.Min(headGap,backGap);
+        bool inPetZone=touch<=1, inPetExit=touch<=1.92;
         double visibleGap=Pursuit.Visible(point-path.center);
         double restMove=Pursuit.Visible(point-restAnchor);
 
@@ -279,11 +361,12 @@ internal sealed partial class Kitten
         // immediate space (e.g. reaching over to pet its head), hold the body still and track
         // with eyes/head instead of dodging or backing away, while still letting a walking cat
         // finish approaching a distant stopped cursor!
-        bool inDeadzone=!f.fastRest&&!eventNow&&!idleQuirkPlaying&&(
+        bool atRest=action=="idle"||action=="sit"||restingSleep||action=="pet";
+        bool inDeadzone=!f.fastRest&&!eventNow&&!idleQuirkPlaying&&atRest&&(
             (inPetZone&&path.screenSpeed<560)||
-            ((action=="idle"||action=="sit")&&visibleGap<path.RestRadius+28&&path.screenSpeed<480)||
-            (action=="walk"&&visibleGap<=path.RestRadius+2&&path.screenSpeed<480));
-        bool sitWatch=!f.fastRest&&action=="sit"&&!eventNow&&!idleQuirkPlaying&&visibleGap<108;
+            (hoverY<26&&hoverY>-49&&Math.Abs(hoverX)<40&&path.screenSpeed<420)||
+            (visibleGap<path.RestRadius+16&&restMove<15&&path.screenSpeed<180));
+        bool sitWatch=!f.fastRest&&action=="sit"&&!eventNow&&!idleQuirkPlaying&&visibleGap<96;
         bool moved=f.fastRest?restMove>2.5:(restingSleep?(!inPetZone&&restMove>34):(!sitWatch&&!inDeadzone&&restMove>2.5));
         // Tiny accidental mouse nudge while sleeping triggers a lazy ear-twitch & eye-slit peek without yanking awake!
         if(!f.fastRest&&restingSleep&&!eventNow&&restMove>2.5&&restMove<=34&&path.screenSpeed>12)
@@ -327,8 +410,8 @@ internal sealed partial class Kitten
         bool playing=action=="spinFall"||action=="purr360";
         // Gentle petting / head-scritch detector: stroking slowly over the kitten's head/back
         // melts it into a blissful purr; deadzone keeps the kitten still while your cursor approaches!
-        bool canPet=!f.fastRest&&!playing&&!pouncing&&!startling&&!f.grab&&f.press==0&&f.scroll==0&&
-            action!="roll"&&action!="wake"&&shakes.Count<2&&(manual==""||idleQuirkPlaying);
+        bool canPet=!f.fastRest&&(atRest||idleQuirkPlaying)&&!eventNow&&paw==0&&
+            calling<0&&shakes.Count<2&&(manual==""||idleQuirkPlaying);
         bool stroking=canPet&&(action=="pet"?inPetExit:inPetZone)&&path.screenSpeed>=12&&path.screenSpeed<=(action=="pet"?560:480);
         if(stroking)
         {
@@ -483,7 +566,7 @@ internal sealed partial class Kitten
         if(f.scroll!=0 && !playing && !pouncing && !petting && !startling)
         {
             bool wasRolling=action=="roll";
-            if(!wasRolling)Change("roll",.117);
+            if(!wasRolling)Change("roll",.144);
             quietWheel=0;
             scrollEnergy=Math.Min(1,scrollEnergy+Math.Abs(f.scroll)/360.0);
             int nextSign=f.scroll>0?1:-1;
@@ -498,12 +581,12 @@ internal sealed partial class Kitten
             quietWheel+=dt;
             scrollEnergy=Math.Max(0,scrollEnergy-dt*2.4);
             double settleWait=f.fastRest?.16:.26;
-            double speed=quietWheel>settleWait?2.55:1.55+scrollEnergy*1.35;
-            rollSpeed=Ease.Mix(rollSpeed,speed,Ease.Follow(10,dt));
+            double speed=quietWheel>settleWait?3.20:1.22+scrollEnergy*1.45;
+            rollSpeed=Ease.Mix(rollSpeed,speed,Ease.Follow(13,dt));
             double next=rollPhase+rollSpeed*dt;
             if(quietWheel>settleWait && Math.Floor(next+.1)>Math.Floor(rollPhase+.1))
             {
-                Change("idle",.255);pause=.255;
+                Change("idle",.30);pause=.30;
             }
             rollPhase=next;
         }
@@ -511,7 +594,7 @@ internal sealed partial class Kitten
         bool willHold=(f.grab||manual=="stretch")&&!playing&&!pouncing&&!petting&&!startling;
         if(playing||pouncing||petting||startling||willHold||action=="roll")
         {
-            paw=pending=hit=0;
+            paw=pending=hit=lastPaw=afterNext=0;
             if(playing)calling=-1;
         }
         else Tap(f.press,dt);
@@ -536,11 +619,11 @@ internal sealed partial class Kitten
         else if(pouncing)energy=Math.Max(.25,energy-dt*.22);
         else if(action=="sleep"||action=="lieDown"||action=="sit"||petting)energy=Math.Min(1,energy+dt*.085);
         else energy=Math.Min(1,energy+dt*.02);
-        if(rest>.5&&!standing && !path.pivoting)
+        if(rest>.5&&!standing&&!path.pivoting&&!inPetZone&&!sitWatch)
         {
             standing=true;
             double goal=path.RestDirection(0,f.width/f.unit,0,f.height/f.unit/Axes.Below);
-            if(Math.Abs(Ease.Delta(path.yaw-goal))>.04)path.Pivot(goal,95/Pursuit.Radius);
+            if(Math.Abs(Ease.Delta(path.yaw-goal))>.18)path.Pivot(goal,95/Pursuit.Radius);
         }
         if(action=="spinFall")
         {
@@ -601,12 +684,14 @@ internal sealed partial class Kitten
         if(action=="purr360")pursuer=centerOfPlay;
         else if(brake)pursuer=Plane(shakes.Middle,f.unit);
         releaseTime=Math.Max(0,releaseTime-dt);
-        bool holdStill=action=="spinFall"||pouncing||petting||startling||sitWatch||inDeadzone||(!f.fastRest&&petCharge>.08);
+        bool watching=sitWatch||inDeadzone||(!f.fastRest&&petCharge>.08);
+        bool holdStill=action=="spinFall"||pouncing||petting||startling||
+            (!path.pivoting&&watching&&!eventNow&&paw==0&&calling<0);
         path.Follow(pursuer,brake?new V():path.velocity,dt,holdStill,brake,releaseTime>0);
         if(playing||pouncing||petting||startling||action=="roll"||manual!=""&&manual!="stretch")return;
         if(action=="wake"&&age<(fastWake?.29:2.8)&&manual==""&&!eventNow)return;
         quickRest=f.fastRest;
-        double sitAt=quickRest?1.0:2.5;
+        double sitAt=quickRest?1.0:1.55;
         double lieAt=quickRest?2.2:9.0;
         double sleepAt=quickRest?3.71:12.5;
         // Spontaneous pre-sleep feline quirks (wash, knead, gentle curiosity tap, or rare easter eggs)
@@ -709,7 +794,7 @@ internal sealed partial class Kitten
             case "pounce": return Moves.Pounce(Ease.Limit(age/Math.Max(.1,jumpDuration)),jumpHeight);
             case "earScratch": return Moves.EarScratch(Ease.Limit(age/2.35));
             case "peekBug": return Moves.PeekBug(Ease.Limit(age/2.75));
-            case "pet": return Moves.Pet(petPhase,petLean,petWasSitting);
+            case "pet": return Moves.Pet(petPhase,restRight?-petLean:petLean,petWasSitting);
             case "startle": return Moves.Startle(Ease.Limit(age/.58));
             default: return Moves.Idle(age);
         }
@@ -862,11 +947,52 @@ internal sealed partial class Kitten
         if(path.screenSpeed<12)stillTime+=dt; else stillTime=0;
 
         Posture target=BasePose(dt);
+        if(restRight&&OrientedRest(action))target=target.Mirror();
         double t=blend>0?Ease.Smooth(age/blend):1;
-        body=t<1?Posture.Mix(previous,target,t):target;
+        // Fold in from the base of the tail after the head has tucked.
+        // Uncurl it last on landing, with the feet already taking weight.
+        double tailBlend=action=="roll"?Ease.Ramp(age,.045,.219):
+            pause>0&&action=="idle"?Ease.Ramp(age,.008,.30):t;
+        body=t<1||tailBlend<1?Posture.Mix(previous,target,t,tailBlend):target;
+        if(action=="idle"&&pause>0)
+        {
+            double spring=Ease.Pulse(age,.198,.098);
+            body.head.y-=spring*3;
+            body.chest.y-=spring*1.8;
+            body.earL+=.23*spring;body.earR+=.18*spring;
+            body.head.y+=1.45*Ease.Pulse(age,.267,.064);
+        }
+        if(action=="wake"&&fastWake)
+        {
+            // A short startle out of a nap. Open the eyes before the leap,
+            // draw the paws underneath, and extend them before touchdown.
+            double u=Ease.Limit(age/.29);
+            double hop=Math.Sin(Math.PI*u);
+            body=Posture.Mix(previous,Moves.Idle(0),Ease.Ramp(u,.04,.96),Ease.Ramp(u,.15,1));
+            body.snooze=0;
+            body.open=Ease.Mix(previous.open,1,Ease.Ramp(u,0,.31));
+            body.offset.y+=9*hop;
+            body.head.y+=5*Ease.Pulse(u,.26,.26);
+            body.fl.y+=5.5*hop;body.fr.y+=4*hop;
+            body.earL+=.24*hop;body.earR+=.18*hop;
+            body.spark=hop;
+        }
+        if(action=="sit"&&t<1)
+        {
+            // Ease the hips into the cushion, then let the head settle.
+            double weight=Ease.Pulse(t,.70,.30);
+            body.hips.y-=1.6*weight;
+            body.chest.y-=1.15*weight;
+            body.head.y-=1.35*Ease.Pulse(t,.81,.19);
+        }
 
         Posture p=body;
         if(action=="wake")p.snooze*=Ease.Ramp(age,.10,0);
+        if(paw!=0&&previous.snooze>.3&&age<.25)
+        {
+            p.open=Math.Max(p.open,Ease.Ramp(age,0,.076));
+            p.snooze*=Ease.Ramp(age,.06,0);
+        }
         bool clipped=action=="roll"||action=="purr360"||action=="spinFall"||action=="pounce"||
             action=="sleep"||action=="lieDown"||action=="wake"||action=="wash"||action=="knead"||
             action=="earScratch"||action=="peekBug"||action=="pet"||action=="startle";

@@ -20,7 +20,7 @@ internal sealed partial class Cat
     int fur,stripe,seam,iris,lid,border,pupil,muzzle,peach,apricot,shadeLo,shadeHi;
     V leftEye,rightEye,brow,bodyFwd,bodyAcr;
     double eyeSize,invLen,invHead,velvetHiK,velvetLoK;
-    double eyeOpen,invEyeOpen,eyeRSq,invEyeR,pupilRSq,uNarrowSq,glintSq,glint2Sq;
+    double eyeOpen,eyeRSq,invEyeR,pupilRSq,uNarrowSq,glintSq,glint2Sq,irisX,irisY;
     double yarnCa,yarnSa,invYarnR;
     readonly int[] tailBase=new int[Segments+1];
     readonly double[] legSole=new double[4];
@@ -39,21 +39,24 @@ internal sealed partial class Cat
         velvetHiK=coat==0?.46:coat==2?0:coat==Cow||coat==Silver?.14:coat==Blue?.34:.22;
         velvetLoK=coat==0?.18:coat==2?.30:coat==Blue?.28:coat==Cow?.26:.24;
 
-        eyeSize=5.32+.25*p.spark;
+        eyeSize=5.53+.28*p.spark;
         eyeRSq=eyeSize*eyeSize;
         invEyeR=1.0/eyeSize;
-        eyeOpen=Ease.Bound(p.open*(1-.65*p.happy),.14,1.1);
-        invEyeOpen=1.0/eyeOpen;
+        eyeOpen=Ease.Limit(p.open*(1-1.15*p.happy));
         double pVal=Ease.Bound(p.pupil,-.6,1.0);
         double pr=eyeSize-1.54+.64*pVal;
         pupilRSq=pr*pr;
         double narrow=1+.22*Math.Max(0,-pVal);
         uNarrowSq=narrow*narrow;
-        glintSq=(1.46+.24*Math.Max(0,pVal))*eyeOpen;
-        glint2Sq=.38*eyeOpen;
+        glintSq=(1.84+.36*Math.Max(0,pVal))*Ease.Ramp(eyeOpen,.18,.78);
+        glint2Sq=.48*Ease.Ramp(eyeOpen,.34,.86);
 
-        double turn=p.gazeX*.12;
-        double eyeY=1.94+Ease.Bound(p.gazeY,-1,1)*1.43;
+        // Keep the socket in the face. Let the pupil lead with a smaller,
+        // independent movement inside the iris.
+        irisX=Ease.Bound(p.gazeX,-1,1)*.88;
+        irisY=Ease.Bound(p.gazeY,-1,1)*.77;
+        double turn=irisX*.055;
+        double eyeY=1.95+irisY*.61;
         double h=Math.Sqrt(1-eyeY*eyeY/256);
         leftEye=new V(20.8*h*Math.Sin(.485+turn),eyeY,17.2*h*Math.Cos(.485+turn));
         rightEye=new V(20.8*h*Math.Sin(turn-.485),eyeY,17.2*h*Math.Cos(turn-.485));
@@ -87,7 +90,6 @@ internal sealed partial class Cat
                 else tailBase[j]=f>.855 || Ease.Fraction(f*4.6+.11)<.33?stripe:fur;
             }
         }
-        for(int leg=0;leg<4;leg++)legSole[leg]=-pawAxes[leg].up.z;
     }
 
     int Velvet(int color,double shade)
@@ -310,13 +312,15 @@ internal sealed partial class Cat
                 {
                     double lx=(px*pa.side.x+py*pa.side.y+pz*pa.side.z)*(1/1.055);
                     double lz=(px*pa.nose.x+py*pa.nose.y+pz*pa.nose.z)*(1/1.055);
-                    double mainPad=lx*lx*(1/5.2)+(lz+.5)*(lz+.5)*(1/4.2);
-                    double toeC=lx*lx*(1/1.45)+(lz-3.3)*(lz-3.3)*(1/1.65);
-                    double toeL=(lx-2.3)*(lx-2.3)*(1/1.35)+(lz-2.2)*(lz-2.2)*(1/1.55);
-                    double toeR=(lx+2.3)*(lx+2.3)*(1/1.35)+(lz-2.2)*(lz-2.2)*(1/1.55);
+                    double mainPad=lx*lx*(1/6.2)+(lz+.85)*(lz+.85)*(1/3.9);
+                    double toeC=lx*lx*(1/1.32)+(lz-3.68)*(lz-3.68)*(1/1.48);
+                    double toeL=(lx-2.76)*(lx-2.76)*(1/1.22)+(lz-2.54)*(lz-2.54)*(1/1.34);
+                    double toeR=(lx+2.76)*(lx+2.76)*(1/1.22)+(lz-2.54)*(lz-2.54)*(1/1.34);
                     if(mainPad<1||toeC<1||toeL<1||toeR<1)
                     {
                         int pad=coat==0?RGB(0x664e5f):coat==Siamese?RGB(0x7c4e53):coat==Blue?RGB(0x565466):coat==Golden?RGB(0x5c3e34):coat==Silver?RGB(0x585664):RGB(0xff9ea7);
+                        double lifted=leg==0?p.wristL:leg==1?p.wristR:0;
+                        if(lifted>0)pad=Blend(pad,RGB(0xff9baf),lifted*.90);
                         return Blend(Velvet(lcol,shade),pad,Ease.Ramp(sole,.12,.45));
                     }
                 }
@@ -448,26 +452,24 @@ internal sealed partial class Cat
                     if(Math.Cos(Math.Atan2(v,u)-d*3.05+p.phase*Ease.Tau)>.05)return lid;
                 }
             }
-            else if(p.open<.19||p.happy>.67)
-            {
-                if(Math.Abs(u)<eyeSize*.96)
-                {
-                    double k=p.happy>.5?1:-1;
-                    double arc=(1.15-2.1*u*u/eyeRSq)*k;
-                    if(Math.Abs(v-arc)<1.03)return lid;
-                }
-            }
             else
             {
-                double y=v*invEyeOpen;
-                double d=u*u+y*y;
-                if(d<eyeRSq)
+                // Lids meet along a curved seam. The pupil stays round under
+                // the lid instead of collapsing to a flashing flat stripe.
+                double arc=(1.22-2.32*u*u/eyeRSq)*(2*Ease.Ramp(p.happy,.12,.58)-1);
+                double seamY=arc*(1-eyeOpen);
+                double aperture=eyeSize*eyeOpen+.25;
+                double d=u*u+v*v;
+                if(eyeOpen<.48&&Math.Abs(u)<eyeSize*.95&&Math.Abs(v-seamY-aperture*.46)<.99)
+                    return lid;
+                if(eyeOpen>.12&&d<eyeRSq&&Math.Abs(v-seamY)<aperture)
                 {
                     // Subtle dark natural eyeliner rim on Golden & Silver Shaded!
                     if((coat==Golden||coat==Silver)&&d>eyeRSq*.80)return RGB(0x2c2832);
-                    double glow=(u+1.32)*(u+1.32)+(v-1.6)*(v-1.6);
-                    if(glow<glintSq || (u-1.37)*(u-1.37)+(v+.98)*(v+.98)<glint2Sq)return RGB(0xfffefc);
-                    if(u*u*uNarrowSq+y*y>=pupilRSq)return Blend(iris,RGB(0xfff7d7),Ease.Limit(-v*invEyeR)*.58);
+                    double x=u-irisX, y=v-irisY;
+                    double glow=(x+1.32)*(x+1.32)+(y-1.6)*(y-1.6);
+                    if(glow<glintSq || (x-1.45)*(x-1.45)+(y+1.15)*(y+1.15)<glint2Sq)return RGB(0xfffefc);
+                    if(x*x*uNarrowSq+y*y>=pupilRSq)return Blend(iris,RGB(0xfff7d7),Ease.Limit(-v*invEyeR)*.60);
                     return pupil;
                 }
             }

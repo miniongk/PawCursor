@@ -7,7 +7,7 @@
 
 **简体中文** · [English](README.en.md)
 
-[![Release](https://img.shields.io/badge/Release-v1.5.0-E87A2E?style=for-the-badge)](https://github.com/miniongk/PawCursor/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.5.1-E87A2E?style=for-the-badge)](https://github.com/miniongk/PawCursor/releases/latest)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6?style=for-the-badge&logo=windows)](https://github.com/miniongk/PawCursor/releases/latest)
 [![Runtime](https://img.shields.io/badge/Pure%20C%23-Zero%20Deps-512BD4?style=for-the-badge)](src/)
 [![Languages](https://img.shields.io/badge/i18n-5%20Languages-2EA043?style=for-the-badge)](src/Locale.cs)
@@ -15,39 +15,29 @@
 
 <br/>
 
-**[⬇️ 立即下载 Windows x64 正式版 (v1.5.0)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** &nbsp;·&nbsp; [📦 历史版本](https://github.com/miniongk/PawCursor/releases) &nbsp;·&nbsp; [🐞 反馈建议](https://github.com/miniongk/PawCursor/issues)
+**[⬇️ 立即下载 Windows x64 正式版 (v1.5.1)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** &nbsp;·&nbsp; [📦 历史版本](https://github.com/miniongk/PawCursor/releases) &nbsp;·&nbsp; [🐞 反馈建议](https://github.com/miniongk/PawCursor/issues)
 
 <br/>
 
-<img src="docs/actions.gif" alt="PawCursor 实机演示：分级追逐、助跑飞扑、撸猫呼噜、双爪拍击与仰头扑隐形蝴蝶" width="740"/>
+<img src="docs/actions.gif" alt="暹罗猫助跑飞扑，举起两只小爪拍向光标，随后歪头蹭手，再转身追过去" width="740"/>
+
+<sub>用 PawCursor 的动作模型编排的演示，镜头跟着小猫移动。实际使用时，桌面画面保持不动。</sub>
 
 </div>
 
----
+## 灵感与致谢
 
-## 🎬 真猫姿态与灵动反应
+PawCursor 的灵感来自 Bitan 创作的 **Cat Cursor**。第一次看到那只会追着光标跑、停下来又会打盹的小猫，我们也想把这份陪伴带到 Windows 桌面上。
 
-不只是机械跟着鼠标跑——小猫有自己的速度节奏、视线焦点、情绪瞳孔与睡前小习惯：
+一路做下来，PawCursor 有了自己的动作系统、12 种花色、逗猫玩具和 Studio 控制面板。两款产品在功能和交互体验上已经有了很大差异，我们依然非常感谢 Bitan 带来的最初灵感。
 
-<table>
-  <tr>
-    <td align="center" width="33%">
-      <img src="docs/demo_pounce.gif" alt="连续步态与助跑飞扑" width="270"/><br/>
-      <b>🐾 连续步态 & 助跑飞扑</b><br/>
-      <sub>慢走 → 轻快小跑 → 舒展奔跑无级过渡；鼠标拉远时先助跑一段，随机俯身蓄力并抛物线飞扑到光标旁。</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/demo_pet.gif" alt="坐姿盯光标与撸猫呼噜" width="270"/><br/>
-      <b>💗 坐姿活眼神 & 撸猫呼噜</b><br/>
-      <sub>坐下后“光转头不挪窝”盯光标、瞳孔随情绪放大；鼠标轻柔抚摸猫头，它会闭眼歪头蹭手、呼噜并飘爱心！</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/demo_eggs.gif" alt="睡前小动作与隐藏彩蛋" width="270"/><br/>
-      <b>✨ 睡前仪式 & 隐藏彩蛋</b><br/>
-      <sub>入睡前偶尔随机触发洗脸、踩奶、轻拍光标，以及「直立扑隐形蝴蝶」「翘后脚挠耳朵 + 甩头」等真猫彩蛋。</sub>
-    </td>
-  </tr>
-</table>
+如果你也喜欢这个创意，欢迎[前往 Cat Cursor 官网购买原作，支持 Bitan](https://www.catcursor.space/)。
+
+## 试试这样逗猫
+
+把鼠标移远，看它从小跑加速到飞扑。等它坐下，再把指针移到头顶轻轻来回摸。点击左键、右键或中键，可以分别看到左爪、右爪和双爪拍击。偶尔停一会儿，还能看到洗脸、踩奶或抬爪扑蝴蝶。
+
+**v1.5.1** 调整了起跑、转身、翻滚和醒来的节奏。快速连点时，小猫会压低身子接着拍。鼠标从脚边经过时，也更少被误认成摸头。
 
 ---
 
@@ -126,9 +116,9 @@
 
 ---
 
-## ☕ 请作者喝杯咖啡
+## ☕ 支持 PawCursor 的开发
 
-如果这只桌面小猫陪你度过了开心的工作与学习时光，欢迎点一颗 **Star ⭐**，也可以请作者喝杯咖啡（或给咪咪买好吃的 ps:咪咪是作者养的仓鼠），感谢支持开源与持续更新！
+喜欢 PawCursor 的话，欢迎给仓库点一颗 **Star ⭐**。下方的赞赏码用于支持 PawCursor 的开发，也可以给我养的仓鼠咪咪买点零食。谢谢大家！
 
 <div align="center">
   <table>
@@ -159,7 +149,7 @@
 .\bin\PawCursor.exe
 ```
 
-自测会在隐藏窗口中按固定轨迹渲染 **680 帧**，静默自动校验：7 种花色、16 种核心状态、左/右/双爪精确触地帧、拖动毛线球、跌倒期间延迟喵叫、11 个本地音效事件，以及全部 5 种语言与 `100% ~ 200%` 物理 DPI 下的 Studio 界面渲染。设置环境变量 `PAWCURSOR_TEST_FRAMES` 指向已有空目录即可导出逐帧 PNG。
+自测会在隐藏窗口渲染 **800 帧**，检查 12 种花色、16 种核心动作、三种拍击的落爪时刻、拖动毛线球、跌倒后补播喵叫、11 个音效事件，以及 5 种语言和不同 DPI 下的 Studio 界面。还会按 30、60、120 Hz 模拟日常操作，检查追跑、摸头、连续 17 次点击、翻滚后的恢复和拍击落点。将环境变量 `PAWCURSOR_TEST_FRAMES` 指向已有空目录即可导出 PNG 序列。
 
 ### 代码结构
 
