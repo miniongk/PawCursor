@@ -13,8 +13,8 @@ using System.Collections.Generic;
 
 [assembly: System.Reflection.AssemblyTitle("PawCursor")]
 [assembly: System.Reflection.AssemblyProduct("PawCursor")]
-[assembly: System.Reflection.AssemblyVersion("1.5.3.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.4.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.4.0")]
 
 partial class DesktopCat : Form
 {
@@ -134,8 +134,6 @@ partial class DesktopCat : Form
     Point anchor;
     bool dragging;
     string demo = "";
-    int previewPaw;
-    double previewAt;
     class Input
     {
         public Point pointer;
@@ -375,16 +373,7 @@ partial class DesktopCat : Form
         };
         studio.ActionPicked += act =>
         {
-            if (paused) return;
-            if (act == "swats3")
-            {
-                previewPaw = 1;
-                previewAt = clock.Elapsed.TotalSeconds + .35;
-            }
-            else
-            {
-                demo = act;
-            }
+            if (!paused) demo = act;
         };
         studio.SizePicked += id =>
         {
@@ -426,7 +415,7 @@ partial class DesktopCat : Form
             ready = false;
             if (paused)
             {
-                previewPaw = 0;
+                demo = "";
                 Hide();
                 effects.Stop();
                 wheel = 0;
@@ -632,18 +621,6 @@ partial class DesktopCat : Form
             lastVolume = now;
         }
         priorVol = vol;
-        // Use the animation input only. No synthetic Windows clicks.
-        if (previewPaw != 0)
-        {
-            if (input.press != 0 || input.grab || input.scroll != 0 || input.volume != 0 || input.demo != "" || overStudio)
-                previewPaw = 0;
-            else if (now >= previewAt)
-            {
-                input.press = previewPaw;
-                previewPaw = previewPaw == 3 ? 0 : previewPaw + 1;
-                previewAt = now + .95;
-            }
-        }
         return input;
     }
     async void Tick(object sender, EventArgs args)

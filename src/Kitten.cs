@@ -37,7 +37,9 @@ internal sealed partial class Kitten
     int lastPaw,afterNext;
     double tempo;
     Posture lastStrike,strokeFrom;
-    string action,manual;
+    string action,manual,nextDemo;
+    int nextDemoPaw;
+    double demoAt;
     double duration;
     bool initialized,standing,fastWake,pouncePreview,jumpLaunched,quickRest,petWasSitting;
     bool approachActive,approachWillPounce,idleQuirkTried,idleQuirkPlaying,restRight;
@@ -50,7 +52,8 @@ internal sealed partial class Kitten
         shakes.Clear(pixels,time);
         feet.Reset();
         action=state="idle";
-        manual="";
+        manual=nextDemo="";
+        nextDemoPaw=0;demoAt=0;
         rest=age=stride=fast=slow=look=blink=pause=lookX=lookY=0;
         busyAge=hold=heldTime=releaseTime=quietWheel=rollSpeed=rollPhase=scrollEnergy=step=0;
         swatTime=tapDelay=queued=volume=duration=stillTime=0;calling=-1;
@@ -135,8 +138,50 @@ internal sealed partial class Kitten
             jumpHeight=Ease.Bound(38+span*.036,38,52);
         }
         path.pivoting=false;
-        Change("pounce",.08);
+        Change("pounce",preview?.15:.08);
         age=0;
+    }
+
+    // The panel and the desktop use the same animation-only command stream.
+    // A new request wins over a queued preview. Let folded poses open before
+    // applying an overlay (a swat or a meow) that needs an upright body.
+    void PrepareDemo(ref FrameInput f)
+    {
+        if(!string.IsNullOrEmpty(f.demo))
+        {
+            nextDemo="";nextDemoPaw=0;
+            idleQuirkPlaying=false;petCharge=0;
+            if(PawKey(f.demo)==0)
+            {
+                paw=pending=hit=lastPaw=afterNext=0;
+                calling=-1;queued=0;
+            }
+            if(action=="roll"||action=="wake"||action=="pounce"||action=="purr360"||
+               action=="spinFall"||action=="startle"||action=="pet"||action=="knead"||body.groom!=0||
+               ((action=="sleep"||action=="lieDown")&&f.demo!="wake"))
+            {
+                nextDemo=f.demo;f.demo="";
+                manual="";path.pivoting=false;pause=rest=0;standing=false;
+                pouncePreview=jumpLaunched=false;
+                Change("idle",.19,true);
+                demoAt=f.time+blend;
+            }
+        }
+        else if(f.press!=0||f.scroll!=0||f.grab||f.volume!=0)
+        {
+            nextDemo="";nextDemoPaw=0;
+        }
+        else if(nextDemo!=""&&f.time>=demoAt)
+        {
+            f.demo=nextDemo;nextDemo="";
+        }
+        if(f.demo=="swats3"){nextDemoPaw=1;demoAt=f.time;}
+        if(nextDemoPaw!=0&&f.time>=demoAt)
+        {
+            f.demo=nextDemoPaw==1?"pawLeft":nextDemoPaw==2?"pawRight":"pawBoth";
+            nextDemoPaw=nextDemoPaw==3?0:nextDemoPaw+1;
+            demoAt=f.time+.46;
+        }
     }
 
     void Demo(ref FrameInput f,V point)
@@ -158,7 +203,7 @@ internal sealed partial class Kitten
         if(name=="purr360"||name=="spinFall")
         {
             centerOfPlay=point;
-            Change(name,.12);
+            Change(name,.19,true);
             age=0;
             path.pivoting=false;
             return;
@@ -168,7 +213,7 @@ internal sealed partial class Kitten
             name=="earScratch"?2.35:name=="peekBug"?2.75:name=="startle"?.58:
             name=="lieDown"?2.1:name=="sleep"?4.3:name=="stretch"?2.4:3;
         fastWake=false;
-        Change(name=="stretch"?"idle":name,name=="sit"?.34:.18,true);
+        Change(name=="stretch"?"idle":name,name=="sit"?.34:name=="wake"?.32:.18,true);
         age=0;
     }
 
@@ -399,6 +444,7 @@ internal sealed partial class Kitten
         Demo(ref f,point);
         if(manual!=""&&age>=duration)
         {
+            if(manual=="sleep"){fastWake=false;Change("wake",.15);}
             manual="";
             if(idleQuirkPlaying)
             {
@@ -756,6 +802,10 @@ internal sealed partial class Kitten
             }
         }
         bool settled=path.Settled(watching);
+        if(action=="sit"&&calling>=0&&watching&&settled&&!path.pivoting)
+        {
+            rest=sitAt;standing=true;return;
+        }
         if(busyAge>.22&&path.screenSpeed<25&&settled&&rest>=.10)Change("loading",.31);
         else if(rest>lieAt&&settled)
         {
@@ -797,7 +847,12 @@ internal sealed partial class Kitten
                 }
                 return p;
             }
-            case "sleep": return Moves.Sleep(age);
+            case "sleep":
+                if(manual!="sleep")return Moves.Sleep(age);
+                if(age>=.91)return Moves.Sleep(age-.91);
+                Posture nap=Moves.Settle(.28+.72*Ease.Limit(age/.88));
+                nap.snooze=Ease.Ramp(age,.74,.91);
+                return nap;
             case "wake":
                 return Moves.Wake(Ease.Limit(fastWake?age/.88:age/2.8));
             case "roll": return Moves.Roll(rollPhase);
@@ -956,6 +1011,7 @@ internal sealed partial class Kitten
         step+=dt;
         activeToy=(!f.fastRest&&f.toyReaction)?f.toy:CursorToys.Default;
         path.Observe(point,f.time);
+        PrepareDemo(ref f);
         Direct(ref f,pixels,point,dt);
         age+=dt;
         if(path.screenSpeed<12)stillTime+=dt; else stillTime=0;
@@ -1035,10 +1091,19 @@ internal sealed partial class Kitten
         Enliven(ref p,dt);
 
         bool stationary=action=="idle"||action=="sit"||action=="loading"||action=="pet";
-        bool lifted=action=="roll"||action=="purr360"||action=="spinFall"||action=="pounce"||
+        bool lifted=nextDemo!=""||action=="knead"||action=="roll"||action=="purr360"||action=="spinFall"||action=="pounce"||
             action=="sleep"||action=="lieDown"||action=="wake"||action=="wash"||
             action=="earScratch"||action=="peekBug"||action=="startle";
         feet.Plant(ref p,path,dt,paw,stationary,lifted,hold);
+        if(paw==1||paw==2)
+        {
+            // A second hit can start while the supporting paw is still
+            // returning from a previous stroke. Let it bear weight first.
+            int support=2-paw;
+            V foot=p.Foot(support);
+            foot.y*=1-.58*Ease.Window(swatTime,.16,.36,.53,.74)*(1-Ease.Ramp(path.speed,35,120));
+            p.Put(support,foot);
+        }
 
         p.yaw+=path.yaw;
         pose=p;

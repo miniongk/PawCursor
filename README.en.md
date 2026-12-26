@@ -7,7 +7,7 @@ Offline Single-File · Zero Dependencies · Transparent Click-Through · Auto-Hi
 
 [简体中文](README.md) · **English**
 
-[![Release](https://img.shields.io/badge/Release-v1.5.3-E87A2E?style=for-the-badge)](https://github.com/miniongk/PawCursor/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.5.4-E87A2E?style=for-the-badge)](https://github.com/miniongk/PawCursor/releases/latest)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6?style=for-the-badge&logo=windows)](https://github.com/miniongk/PawCursor/releases/latest)
 [![Runtime](https://img.shields.io/badge/Pure%20C%23-Zero%20Deps-512BD4?style=for-the-badge)](src/)
 [![Languages](https://img.shields.io/badge/i18n-5%20Languages-2EA043?style=for-the-badge)](src/Locale.cs)
@@ -15,11 +15,11 @@ Offline Single-File · Zero Dependencies · Transparent Click-Through · Auto-Hi
 
 <br/>
 
-**[⬇️ Download Windows x64 (v1.5.3)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** &nbsp;·&nbsp; [📦 Releases](https://github.com/miniongk/PawCursor/releases) &nbsp;·&nbsp; [🐞 Issues & Ideas](https://github.com/miniongk/PawCursor/issues)
+**[⬇️ Download Windows x64 (v1.5.4)](https://github.com/miniongk/PawCursor/releases/latest/download/PawCursor-win-x64.zip)** &nbsp;·&nbsp; [📦 Releases](https://github.com/miniongk/PawCursor/releases) &nbsp;·&nbsp; [🐞 Issues & Ideas](https://github.com/miniongk/PawCursor/issues)
 
 <br/>
 
-<img src="docs/actions.gif" alt="A Siamese kitten runs, pounces, bats at the pointer with both paws, leans into a head scratch and gives chase again" width="740"/>
+<img src="docs/actions.gif" alt="A Siamese kitten runs, pounces, bats at the pointer with both paws, leans into a head scratch and gives chase again" width="1200"/>
 
 <sub>Choreographed with PawCursor’s animation engine. The camera follows the chase and holds still while the kitten sits. Your desktop stays still.</sub>
 
@@ -37,7 +37,7 @@ If you enjoy the idea, please [support Bitan by buying the original Cat Cursor o
 
 Move the pointer away to coax your kitten into a run and a pounce. Once it sits down, gently stroke its head. Click the left, right or middle button for a left, right or two-paw swat. Leave the pointer still and you might catch the kitten washing its face, kneading or batting at an imaginary butterfly.
 
-**v1.5.3** fixes clipping during face washing and kneading. Paws follow the cheek and alternate on the ground. The kitten also tucks its legs more naturally when rolling and waking up.
+**v1.5.4** gives the kitten a steadier crouch before a pounce, clearer swats and planted steps through turns. It stretches as it wakes from a nap. Try the triple swat in Studio to see the left paw, right paw and both paws land in sequence.
 
 ---
 
@@ -147,7 +147,7 @@ Run from 64-bit Windows PowerShell in the repository root using the built-in 64-
 .\bin\PawCursor.exe
 ```
 
-The automated test renders **800 deterministic frames** in a hidden window and silently verifies all 12 coats, 16 core actions, timed left/right/both paw impacts, yarn dragging, queued meow during fall, 11 audio cues, and all 5 UI locales across `100%–200%` physical DPI snapshots. Additional tests simulate ordinary input at 30, 60 and 120 Hz, including long chases on a 4K display, direction changes, waking up, busy pointers, face washing, kneading, gesture transitions, petting, 17 rapid clicks, recovery from a roll and paw placement. Set `PAWCURSOR_TEST_FRAMES` to an existing empty directory to export every frame as PNG.
+The automated test renders **800 deterministic frames** in a hidden window and silently verifies all 12 coats, 16 core actions, timed left/right/both paw impacts, yarn dragging, queued meow during fall, 11 audio cues, and all 5 UI locales across `100%–200%` physical DPI snapshots. Additional tests simulate ordinary input at 30, 60 and 120 Hz, including long chases on a 4K display, direction changes, waking up, busy pointers, all 12 Studio actions, triple swats, gesture transitions, petting, 17 rapid clicks, recovery from a roll and paw placement. Set `PAWCURSOR_TEST_FRAMES` to an existing empty directory to export every frame as PNG.
 
 ### Project Layout
 

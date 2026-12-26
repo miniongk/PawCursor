@@ -74,7 +74,6 @@ sealed class StudioWindow : Form
     int hoverIndex = -1;
     double lastTick;
     string queuedPreviewDemo = "";
-    int queuedPreviewPress;
     PointF stagePointer = new PointF(124, 158);
     bool stageReset = true;
     string currentActionLabel = "";
@@ -226,14 +225,12 @@ sealed class StudioWindow : Form
             width = 240,
             height = 240,
             unit = 1.16,
-            press = queuedPreviewPress,
             toy = current.CursorToy,
             toyReaction = current.ToyReaction,
             demo = queuedPreviewDemo,
             reset = stageReset
         };
         queuedPreviewDemo = "";
-        queuedPreviewPress = 0;
         stageReset = false;
         previewKitten.Step(f);
     }
@@ -876,7 +873,7 @@ sealed class StudioWindow : Form
         if (tag == "pause") { if (PauseToggled != null) PauseToggled(); return; }
         if (tag == "quit") { HidePanel(); if (QuitRequested != null) QuitRequested(); return; }
         if (tag == "tab") { activeTab = idx; Invalidate(); return; }
-        if (tag == "stage") { queuedPreviewPress = 1; currentActionLabel = loc.StudioActions[4]; return; }
+        if (tag == "stage") { queuedPreviewDemo = "pawLeft"; currentActionLabel = loc.StudioActions[4]; return; }
         if (tag == "coat") { if (CoatPicked != null) CoatPicked(idx); currentActionLabel = ""; return; }
         if (tag == "randomCoat")
         {
@@ -906,8 +903,7 @@ sealed class StudioWindow : Form
         {
             string key = (tag == "quick" && idx == 2) ? "swats3" : ActionKeys[idx];
             currentActionLabel = tag == "quick" ? loc.QuickChips[idx] : loc.StudioActions[idx];
-            if (key == "swats3") queuedPreviewPress = 3;
-            else queuedPreviewDemo = key;
+            queuedPreviewDemo = key;
             if (ActionPicked != null) ActionPicked(key);
             Invalidate();
         }

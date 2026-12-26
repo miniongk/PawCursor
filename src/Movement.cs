@@ -112,6 +112,8 @@ internal static partial class Moves
         p.hips.x=6*Fade(t,.61,.81);
         p.head.x=5*tuck-chin;
         p.head.y=L(62.5-1.1*Fade(t,.28,.365)-29.4*Fade(t,.36,.61)-7*Fade(t,.58,.8),bed.head.y,chin);
+        // Keep the chin above the paw until the wrist has folded in.
+        p.head.y+=1.85*Bump(t,.79,.105)+.87*Bump(t,.892,.051);
         p.head.z=L(12+4*Fade(t,.38,.6)+5*Fade(t,.58,.815),bed.head.z,chin);
         p.look=new V(.47-.33*Fade(t,.38,.594)+.77*Fade(t,.605,.913),
             .05+.05*lower-.07*tuck+.14*chin,.15-.06*tuck+.15*chin);

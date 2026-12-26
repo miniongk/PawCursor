@@ -30,18 +30,23 @@ internal static partial class Moves
         p.yaw+=wind*(1-.6*moving);
         p.hips+=new V(0,(pair?-7*Ease.Limit(coil+high):-7*high-1.5*press),
             (pair?3.1:L(1.5,3.5,rear))*high+(pair?5.5:4.5)*press)*mass;
-        p.chest+=new V(shift,arch-press*(pair?10:9)-push*(pair?.86:.7),
+        p.chest+=new V(shift,arch-press*(pair?10:6.5)-push*(pair?.86:.7),
             high*(pair?-14:-12+5*rear)+(pair?-.5*coil:0)+4*press)*(1-.3*moving);
         // Lead with the wrist, then let the head and ears catch up with
         // the shoulders. One small counter-bob follows the landing.
         double headUp=(pair?12:4)*high-6*coil+2.6*Bump(t,.716,.143);
         double load=Fade(t,.275,.446)*(1-Fade(t,pair?.56:.54,.87));
-        p.head+=new V(pair?0:-9*sign*high,headUp-load*(pair?16:14)-push*(pair?1.45:1),
+        p.head+=new V(pair?0:-9*sign*high,headUp-load*(pair?16:12)-push*(pair?1.45:1),
             (pair?-14:-11+2.5*rear)*high+(pair?3:2)*load)*(1-.15*moving);
         p.look+=new V(pair?0:sign*((.07-.04*rear)*high+.105*press),
                     pair?.107*coil-.07*high+.28*load:.033*high+.245*load,
                     pair?0:sign*(-(.24+.04*rear)*high+.09*press));
-        if(!pair)p.chestTilt+=sign*.174*(high+.67*press);
+        if(!pair)
+        {
+            // Transfer weight away from the supporting wrist on impact.
+            p.chestTilt+=sign*.174*(high+.67*press);
+            p.chest+=new V(0,2.4,-2.9)*press;
+        }
         double ear=pair?.18*high+.14*coil+.54*load-.09*Bump(t,.66,.08):.16*high+.46*load-.08*Bump(t,.64,.08);
         p.earL+=ear;p.earR+=ear;
         p.spreadL+=.17*load;p.spreadR+=.17*load;
@@ -71,10 +76,10 @@ internal static partial class Moves
                 V start=p.Foot(i);
                 V raise=pair?new V(34*side,56,12):new V((24+11*rear)*side,49+5*rear,27-14*rear);
                 V contact=new V(side*(pair?7.5:5),0,40);
-                // Fold inward along the cheek. The downstroke sweeps out in
-                // front of the chest in a separate arc, never through it.
-                V tucked=new V(12*side,31,27);
-                V takeoff=V.Quad(start,tucked,raise,up)+new V(side*1.4,4.2,2)*coil;
+                // Open the wrists outside the shoulders before lifting them
+                // past the cheeks, including when starting from a low stance.
+                V tucked=new V(23*side,30,32);
+                V takeoff=V.Quad(start,tucked,raise,up)+new V(side*3.6,2.8,5.6)*coil;
                 V goal=V.Mix(contact,start,recovery)+V.Y*recoil;
                 V sweep=new V((pair?28:22)*side,34,45);
                 p.Put(i,V.Quad(takeoff,sweep,goal,down));
@@ -206,31 +211,45 @@ internal static partial class Moves
         double w=t<ease?t*t/(2*ease):t>d-ease?d-ease-(d-t)*(d-t)/(2*ease):t-.5*ease;
         return w/(d-ease);
     }
-    static void Prance(ref Posture p,double step,double weight)
+    // One diagonal pair travels while the other keeps its footprints.
+    // Work in angles so a varying turn rate cannot drag planted feet.
+    static void Prance(ref Posture p,double angle,double total,int steps,double height)
     {
+        double phase=steps*Ease.Limit(angle/total);
+        if(phase<=0||phase>=steps)return;
+        double stride=total/steps;
+        V d=p.chest-p.hips;
+        V facing=new V(d.x,0,Math.Max(10,d.z)).Unit(V.Z);
         for(int i=0;i<4;i++)
         {
-            double side=(i==0||i==3)?1:-1;
-            double phase=step-.017*i;
-            double angle=weight*.27*S(phase*2);
-            V paw=CounterStep(p.Foot(i),angle*side);
-            paw.y=weight*12*Math.Max(0,-side*C(phase));
-            p.Put(i,paw);
+            int first=(i==0||i==3)?0:1;
+            double slot=first+2*Math.Floor((phase-first)/2);
+            double u=Ease.Limit(phase-slot);
+            double bias=first==0?.19:-.19;
+            double from=slot<2?0:(slot-.5+bias)*stride;
+            double to=slot<0?0:slot>=steps-2?total:(slot+1.5+bias)*stride;
+            double mark=L(from,to,Fade(u,.04,.96));
+            V home=p.Foot(i)+V.Z*1.8;
+            V foot=CounterStep(home,angle-mark)-facing*1.8;
+            double lift=Lift(u);
+            foot.y=height*lift*lift*(i<2?1:.82);
+            if(i<2)foot.z+=4.2*lift*lift;
+            p.Put(i,foot);
         }
     }
     public static Posture Purr(double t)
     {
         Posture p=Posture.Stand();
         double wind=Bump(t,.076,.081),up=Hold(t,.087,.179,.795,.948);
-        double cycle=3.9*(t-.114);
         p.yaw=Ease.Tau*RoundedTurn(t,.083,.897,.14);
+        double cycle=6*p.yaw/Ease.Tau;
         p.hips.y+=up*(2.3+.8*S(cycle+.03))-2.5*wind;
         p.chest.y+=up*(3.5+.9*S(cycle-.063))-3*wind;
         p.hips.x=-1.3*up*C(cycle);p.chest.x=-p.hips.x;
         p.hipTilt=.07*up*C(cycle);p.chestTilt=-p.hipTilt;
         p.head+=new V(0,up*(5+S(cycle+.06))-4.5*wind,-up);
         p.look=new V(.244*up,-.12*up+.12*wind,.12*up*S(t-.052));
-        Prance(ref p,cycle,Hold(t,.115,.164,.834,.917));
+        Prance(ref p,p.yaw,Ease.Tau,12,11);
         p.Tail(.873+.698*Hold(t,.055,.17,.85,.979),0,L(.83,.1,up),-.4-.18*up+.15*up*C(cycle*2));
         p.happy=Hold(t,.08,.16,.9,.98);
         p.hearts=Hold(t,.17,.25,.88,.955);
@@ -243,25 +262,22 @@ internal static partial class Moves
     // shortest-path rotation, so a dropped frame cannot reverse it.
     static double SpinAngle(double t)
     {
-        if(t<.05)return -.45*Fade(t,0,.05);
-        if(t<.1)return -.45+2.83*Math.Pow((t-.05)*20,1.83);
-        if(t<.40)return 3*Ease.Tau-(3*Ease.Tau-2.38)*Math.Pow((.40-t)/.30,1.76);
-        return 3*Ease.Tau-.611*Hold(t,.4,.617,.82,.934);
+        return 2*Ease.Tau*RoundedTurn(t,.044,.407,.104)
+            -.611*Hold(t,.4,.617,.82,.934);
     }
     public static Posture Stumble(double t)
     {
         Posture p=Posture.Stand();
         double crouch=Fade(t,0,.05),rise=Fade(t,.05,.13),fade=Fade(t,.345,.415),spin=rise*(1-fade);
-        double angle=SpinAngle(t),step=angle/Ease.Tau;
-        p.offset=new V(Math.Sin(angle),0,Math.Cos(angle))*(spin*3.5);
+        double angle=SpinAngle(t);
         p.yaw=angle;
-        p.roll=-.106*spin*S(t*9.5-.068);
+        p.chestTilt=-.106*spin*S(t*9.5-.068);
         p.hips.y-=7*crouch-3*rise+2*fade;
-        p.chest.y-=7.5*crouch-4*rise+2*fade;
-        p.head.y-=11*crouch-6*rise+4*fade;
+        p.chest.y-=4.2*crouch-3.2*rise+2*fade;
+        p.head.y-=9*crouch-6*rise+4*fade;
         p.look=new V(-.24*(crouch-rise),-.03*spin,.12*spin*C(t*12));
         p.Tail(.873-.35*spin,.24*(crouch-rise)-.44*spin,.83-.66*spin,-.39+.8*(crouch-rise)-1.27*spin);
-        Prance(ref p,step*2.25,spin);
+        if(t<.407)Prance(ref p,2*Ease.Tau*RoundedTurn(t,.044,.407,.104),2*Ease.Tau,16,8.5);
         p.dizzy=Fade(t,.135,.178);
         p.phase=t*5.25;
         if(t<.375)return p;
@@ -270,7 +286,12 @@ internal static partial class Moves
         p.hips.x=p.chest.x=wobble*(2.7-6.7*Fade(t,.433,.511));
         p.head.x=1.32*p.hips.x;
         p.head.y+=wobble*Fade(t,.439,.51);
-        p.fl.y+=wobble*17*Fade(t,.43,.51);p.bl.y+=wobble*9*Fade(t,.43,.51);
+        double stumble=wobble*Fade(t,.418,.51);
+        p.fl+=new V(8.5,11.5,12.5)*stumble;
+        p.bl+=new V(4,8,-3)*stumble;
+        // Set the supporting forepaw out before tipping onto the shoulder.
+        double brace=Fade(t,.401,.48);
+        p.fr+=new V(-8,4.5*Bump(t,.437,.036),12)*brace;
         p.tailSide+=.49*wobble*C(t*6+.33);
         p.hook+=1.4*wobble*C(t*5+.82);
         if(t<=.51)return p;
@@ -278,12 +299,16 @@ internal static partial class Moves
         side.hips=new V(0,1,-10.5);side.chest=new V(0,1,18);
         side.head=new V(0,14,33);side.look=new V(.16,.44,.12);
         side.offset.y=7;side.roll=Math.PI/2;
-        side.fl=new V(14,-16,25);side.fr=new V(-16,-10,21);
+        side.fl=new V(21,-12,28);side.fr=new V(-20,-18,33);
         side.bl=new V(17,-13,-16);side.br=new V(-17,-13,-13);
         double fall=Ease.Limit((t-.51)/.06);
         p=Posture.Mix(p,side,fall*fall);
+        p.head.y+=4*Bump(t,.55,.02);
         p.hips.x+=5.5*Bump(t,.555,.019);
         p.chest.x+=5.5*Bump(t,.555,.019);
+        // Keep the toes beyond the shoulder as the weight rolls onto it.
+        p.fl.x+=4*Bump(t,.555,.019);
+        p.fr.z+=5*Bump(t,.555,.019);
         if(t>.57)
         {
             var flop=Posture.Stand();
@@ -299,11 +324,11 @@ internal static partial class Moves
             if(t>.82)
             {
                 Posture crouched=Posture.Stand();
-                crouched.hips=new V(6,11,-16.5);crouched.chest=new V(6,12,14);
-                crouched.head=new V(7,31,21);crouched.offset.y=3.45;crouched.roll=.71;
+                crouched.hips=new V(4,14,-16.5);crouched.chest=new V(3.5,19,12);
+                crouched.head=new V(4,38,21);crouched.offset.y=3.45;crouched.roll=.71;
                 crouched.look=new V(.05,.24,.12);
-                crouched.fl=new V(14,-10,21);crouched.fr=new V(-13,-8,16);
-                crouched.bl=new V(15,-9,-17);crouched.br=new V(-10,-10,-17);
+                crouched.fl=new V(14,-5,28);crouched.fr=new V(-17,5,32);
+                crouched.bl=new V(15,-5,-17);crouched.br=new V(-12,4,-17);
                 double knee=Fade(t,.82,.88);
                 p=Posture.Mix(flop,crouched,knee);
                 p.hips.y-=3.2*Bump(t,.86,.023);p.chest.y-=3.2*Bump(t,.86,.023);
@@ -414,7 +439,7 @@ internal static partial class Moves
 
         // Smooth vertical lift and spine pitch across all phases
         p.offset.y=height*loft;
-        p.pitch=-.32*push-.24*ascend+.24*dive+.10*frontTouch;
+        p.pitch=-.19*push*(1-ascend)-.21*ascend+.16*dive+.055*frontTouch;
         p.pivot=18;
 
         // Spine & head: crouch low -> lift chest on push-off -> stretch in air -> front-first absorb
@@ -424,7 +449,7 @@ internal static partial class Moves
             -16.5-3.0*coil-2.5*push-5.2*loft-1.2*land);
         p.chest=new V(
             -.6*wiggle,
-            29.5-13.5*coil+2.8*push+.8*loft-6.8*frontTouch-5.5*land,
+            29.5-10.5*coil+2.8*push+.8*loft-5.7*frontTouch-4.8*land,
             14-1.6*coil+2.8*push+5.2*loft+1.8*frontTouch);
         p.head=new V(
             -.6*wiggle,
@@ -434,10 +459,10 @@ internal static partial class Moves
         p.look=new V(0,.16*coil-.16*push-.12*ascend+.22*dive+.14*land,.06*wiggle);
 
         // Front paws: tucked in crouch -> reach up & out on push-off -> extend forward -> touch down FIRST
-        double fLift=11*push+13*ascend-2.5*dive;
-        double fReach=-3.2*coil+12*push+19*loft+5.0*frontTouch+2.5*land;
-        p.fl=new V(9.0-.5*loft,Math.Max(0,fLift),17+fReach);
-        p.fr=new V(-9.0+.5*loft,Math.Max(0,fLift),17+fReach);
+        double fLift=8*push*(1-ascend)+10*ascend-2.5*dive;
+        double fReach=10.4*coil+10*push+19*loft+7.0*frontTouch+3.5*land;
+        p.fl=new V(10+1.7*coil-1.5*loft,Math.Max(0,fLift),17+fReach);
+        p.fr=new V(-p.fl.x,p.fl.y,p.fl.z);
         p.curlFL=p.curlFR=.12*coil+.28*push+.25*ascend+.12*dive;
 
         // Hind paws: stay grounded pushing off during launch -> trail sleekly through apex -> swing under AFTER front paws

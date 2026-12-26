@@ -76,6 +76,18 @@ internal sealed partial class Cat : IDisposable
             +across*(width*Math.Cos(twist)+drop*Math.Sin(twist))
             +V.Y*(width*Math.Sin(twist)-drop*Math.Cos(twist));
         V target=p.Foot(i)+V.Y*Posture.AnkleHeight;
+        // A pitched landing or a sideways recovery can carry one ankle
+        // below the ground. Bring it up before solving the knee.
+        bool tilted=p.pitch!=0||p.roll!=0||p.tuck>0;
+        if(tilted)
+        {
+            double low=Posture.AnkleHeight-Place(target).Dot(Axes.Camera.up);
+            if(low>0)
+            {
+                V rise=body.Inverse(Axes.Camera.up)*low;
+                target+=new V(rise.x/wide,rise.y/squish,rise.z/wide);
+            }
+        }
         V ray=target-joint;
         V axis=ray.Unit(V.Y*(-1));
         double reach=ray.Length;
@@ -115,6 +127,17 @@ internal sealed partial class Cat : IDisposable
         knees[i]=Place(elbow);
         paws[i]=Place(target);
         SolvePaw(i);
+        if(tilted)
+        {
+            V up=pawAxes[i].Inverse(Axes.Camera.up),r=Posture.PawRadii;
+            double sole=new V(up.x*r.x,up.y*r.y,up.z*r.z).Length;
+            double lift=sole-.35-pawCenters[i].Dot(Axes.Camera.up);
+            if(lift>0)
+            {
+                paws[i]+=Axes.Camera.up*lift;
+                pawCenters[i]+=Axes.Camera.up*lift;
+            }
+        }
     }
     void SolveTail(V flat)
     {
