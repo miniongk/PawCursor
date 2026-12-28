@@ -10,8 +10,8 @@ env:
   PAWCURSOR_PACK_TEST_DIR: ${{ github.workspace }}/tools/runtime/fixtures
 jobs:
   universal:
-    name: Verify both tested slices and install Universal on macOS 15
-    runs-on: macos-15
+    name: Verify both tested slices and install Universal on macOS 26 Intel
+    runs-on: macos-26-intel
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
