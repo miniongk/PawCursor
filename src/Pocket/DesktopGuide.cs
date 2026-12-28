@@ -13,6 +13,8 @@ namespace Pocket
         double dt, scale, speed, settled, slow, pause, pressure, sinceMove, menuTime;
         double approach, contact, wheelPause;
         bool waitingForUp, playAllowed;
+        double? yarnDownAt;
+        double yarnRemaining;
         readonly MousePlay play=new MousePlay();
         Vec downPoint;
         public int Distance { get; set; }
@@ -44,6 +46,34 @@ namespace Pocket
             return lo>hi ? (lo+hi)*.5 : MathEx.Clamp(v,lo,hi);
         }
 
+        // A window drag can begin after an arbitrarily long pause. Commit only
+        // on release. Once disqualified, a hold needs a fresh left down.
+        bool SmartYarn(ref FrameInput f,bool enabled)
+        {
+            bool down=f.press==1 && f.leftHeld;
+            if(!down && !yarnDownAt.HasValue && yarnRemaining<=0)return false;
+            if(!enabled || !f.canGrab || f.reset || f.busy || f.textPointer || f.shapeUnavailable ||
+                f.obscured || f.menu || menuTime>0 || pause>0 || f.scroll!=0 || f.volume!=0 ||
+                (f.press!=0 && !down) || (!down && (pointer-downPoint).Length>3*scale))
+            {
+                yarnDownAt=null;
+                yarnRemaining=0;
+                return false;
+            }
+            if(down)yarnDownAt=f.time;
+            yarnRemaining=f.leftHeld?0:Math.Max(0,yarnRemaining-dt);
+            if(!f.leftHeld && yarnDownAt.HasValue)
+            {
+                if(waitingForUp && f.time-yarnDownAt.Value>=.5-1e-9)
+                {
+                    waitingForUp=false;
+                    yarnRemaining=1.2;
+                }
+                yarnDownAt=null;
+            }
+            return yarnRemaining>0;
+        }
+
         void Begin(Partner role, RectangleF work, double dpi, ref FrameInput f)
         {
             scale=Math.Max(.25,dpi);
@@ -56,6 +86,7 @@ namespace Pocket
             if(!started || f.reset)
             {
                 started=f.reset=true;
+                yarnDownAt=null;yarnRemaining=0;
                 previous=anchor=pointer;
                 waitingForUp=false;wheelPause=0;
                 above=true;
@@ -104,7 +135,11 @@ namespace Pocket
             protective=unavailable || (quiet && (pause>0 || menuTime>0 || f.leftHeld));
             playAllowed=!f.reset && !disabled && !selecting && !f.menu && menuTime<=0 &&
                 pause<=0 && !f.leftHeld && !f.busy && f.press==0 && f.scroll==0 && f.volume==0;
-            bool canTouch=!protective && !f.reduced && !f.reset && f.press==0 && f.scroll==0;
+            // Only the raw drag belongs to selection protection. The animation
+            // must leave Destination and fresh blank-space samples available.
+            bool yarn=SmartYarn(ref f,smart && !disabled && !selecting && role.Kind==Partner.Cat);
+            if(yarn)playAllowed=false;
+            bool canTouch=!yarn && !protective && !f.reduced && !f.reset && f.press==0 && f.scroll==0;
             slow=canTouch && speed<460 ? slow+dt : 0;
             touching=slow>.095 && settled<.15;
             if(!canTouch || speed>550)approach=contact=0;
@@ -147,7 +182,8 @@ namespace Pocket
                     if(wheelPause>0 || f.press!=0 || f.leftHeld)f.scroll=0;
                     wheelPause=.40;
                 }
-                f.smartGestures=!protective && f.press==0;
+                f.grab=yarn;
+                f.smartGestures=!yarn && !protective && f.press==0;
             }
             if(role.Kind==Partner.Cat && f.press>2)f.press=3;
             Audible=!unavailable && !f.reduced && !(quiet && selecting);

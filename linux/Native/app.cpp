@@ -111,6 +111,12 @@ bool App::advance(bool force) {
               (grab?Grab:0)|(prefs.play?ToyPlay:0)|(drag?Drag:0)|(reduce?Reduced:0)|
               (!stage && !desk->pointer_valid?NoPointer:0)|(menu_open?MenuOpen:0)|
               ((buttons&1)?LeftHeld:0)|(prefs.distance*DistanceBit)|(sample?SampleSpace:0);
+    // Smart uses the preference only on a known, ordinary pointer. Keep
+    // Classic's visibility and selection policy out of Smart navigation.
+    if(!stage && p.spot==-1 && p.kind==Cats && prefs.yarn && desk->pointer_valid &&
+       !desk->wayland && desk->cursor_event>=0 && desk->named_cursor &&
+       !desk->text_cursor && !desk->precision_cursor && xy.x>=0 && xy.y>=0 && xy.x<w && xy.y<h)
+        flags|=YarnEnabled;
     if(!stage && p.spot==-3) {
         flags|=prefs.pointer_policy*PointerPolicy;
         if(!prefs.keep_clear)flags|=AllowOverlap;
@@ -160,7 +166,8 @@ bool App::advance(bool force) {
     // The managed renderer can recycle the clip on its next call.
     picture.wav=nullptr;
     bool can_point=stage?inside:(desk->pointer_valid && f.alpha>0 && !menu_open);
-    desk->accessory(xy,can_point?(f.holding?3:id):0);
+    bool yarn_cursor=f.holding && (stage || p.spot!=-1);
+    desk->accessory(xy,can_point?(yarn_cursor?3:id):0);
     if(stage)gtk_widget_queue_draw(area);
     else desk->present();
     return true;

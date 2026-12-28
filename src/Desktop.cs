@@ -740,6 +740,7 @@ partial class DesktopCat : Form
             // at the previous location instead of withdrawing both windows.
             if (visible) { lastPointer=cursor.pos; havePointer=true; }
             else cursor.pos=havePointer?lastPointer:Cursor.Position;
+            bool leftWasHeld=(priorButtons&1)!=0;
             var input = Sample(cursor);
             if(!test && role.Spot==Partner.Classic)
             {
@@ -747,6 +748,9 @@ partial class DesktopCat : Form
                 input.obscured=visible && ReservedSurface(cursor.pos,input.time);
                 input.precision|=visible && !OrdinaryCursor(cursor.cursor);
             }
+            else if(!test && role.Spot==Partner.Smart && role.Kind==Partner.Cat && yarn && visible &&
+                (input.leftHeld || leftWasHeld || kitten.ball))
+                input.obscured=!OrdinaryCursor(cursor.cursor) || ReservedSurface(cursor.pos,input.time);
             input.noPointer=!visible;
             if(!visible && !test)
             {

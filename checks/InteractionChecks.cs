@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using Pocket;
 
 namespace Pocket
@@ -101,7 +102,7 @@ namespace Pocket
             {
                 bool drag=i>5 && i<55;
                 t.Step(start+new Vec(6*Math.Max(0,Math.Min(49,i-5)),0),
-                    new FrameInput{press=i==0?1:0,leftHeld=i<55,dragging=drag,grab=drag && showYarn});
+                    new FrameInput{press=i==0?1:0,leftHeld=i<55,dragging=drag,canGrab=showYarn,grab=drag && showYarn});
                 t.Assert(t.Cat.hit==0 && t.Cues==0 && !t.Cat.ball,"drag generated a tap or yarn");
             }
             Vec p=start+new Vec(294,0);
@@ -113,6 +114,109 @@ namespace Pocket
             }
             t.Assert(hits+t.Cues==1,"short click after drag not restored");
         }
+
+        static void SmartYarn(int hz,float dpi,Effects sounds)
+        {
+            var t=new Trial(Roles[0],dpi,hz);
+            Vec p=t.At(725,421);
+            t.Wait(p,2.5);
+            var up=new FrameInput{canGrab=true};
+            // The exact boundary matters. A short press still earns one swat.
+            foreach(int frames in new[]{hz/2-1,hz/2})
+            {
+                bool longPress=frames==hz/2;
+                sounds.ResetScene();sounds.Tested.Clear();
+                for(int i=0;i<frames;i++)
+                {
+                    Vec jitter=new Vec(i%2==0?0:2.5*dpi,0);
+                    t.Step(p+jitter,new FrameInput{press=i==0?1:0,leftHeld=true,canGrab=true});
+                    t.Assert(!t.Cat.ball && t.Cat.hit==0,"action before release");
+                }
+                int hits=0;
+                for(int i=0;i<hz*2;i++)
+                {
+                    t.Step(p,up);
+                    SoundFrame(t,sounds);
+                    if(t.Cat.hit!=0)hits++;
+                    if(i<hz)t.Assert(t.Cat.ball==longPress,"wrong yarn duration");
+                    if(i==hz/2 && longPress)
+                        t.Assert(t.Cat.pose.stretch>.42 && t.Clear(p),"ball invisible or covering pointer");
+                }
+                t.Assert(!t.Cat.ball && hits==(longPress?0:1),"stuck yarn or duplicate impact");
+                t.Assert(sounds.Tested.Contains("rub")==longPress && sounds.Tested.Contains("drop")==longPress &&
+                    sounds.Tested.Contains("pat")!=longPress,"wrong yarn or swat sounds");
+            }
+
+            // Let a sample arrive while the ball is visible. The top half is
+            // dense text, the bottom half is empty. Do not sample a real screen.
+            for(int i=0;i<hz;i++)
+                t.Step(p,new FrameInput{press=i==0?1:0,leftHeld=true,canGrab=true});
+            t.Step(p,up);
+            t.Assert(t.Cat.ball && t.Guide.Footprint.Bottom<p.Y,"expected yarn above pointer");
+            var map=new SpaceMap(LocalContrast.Patch(new Point((int)p.X,(int)p.Y),
+                Rectangle.Round(t.Area),dpi,t.Role));
+            for(int i=0;i<map.Edges.Length/2;i++)map.Edges[i]=100;
+            t.Guide.Nearby=map;
+            t.Step(p,up);
+            t.Assert(t.Cat.ball,"space sample cancelled yarn");
+            int taps=0;
+            for(int i=0;i<4*hz;i++)
+            {
+                t.Step(p,new FrameInput{press=i==0?1:0,canGrab=true});
+                t.Assert(!t.Cat.ball,"new click failed to interrupt yarn");
+                if(t.Cat.hit==1)taps++;
+            }
+            t.Assert(taps==1 && t.Guide.Footprint.Top>p.Y,"lost click or blank area");
+        }
+
+        // A single unsafe frame cancels even a fully qualified hold. Keep
+        // holding for another .8s to catch accidental rearming without a down.
+        static void BlockYarn(string reason,FrameInput block,double move=0,bool enabled=true)
+        {
+            var t=new Trial(Roles[0],1,60);
+            Vec p=t.At(700,400);
+            t.Wait(p,2);
+            for(int i=0;i<150;i++)
+            {
+                var f=i==40?block:new FrameInput{press=i==0?1:0};
+                f.leftHeld=i<90;
+                f.canGrab=i!=40 || enabled;
+                t.Step(i==40?p+new Vec(move,0):p,f);
+                t.Assert(!t.Cat.ball,"yarn after "+reason);
+                if(block.dragging || block.grab)t.Assert(t.Cat.hit==0,"tap after "+reason);
+            }
+        }
+
+        static void YarnGuards()
+        {
+            BlockYarn("late window drag",new FrameInput{dragging=true,grab=true},40);
+            BlockYarn("text selection",new FrameInput{dragging=true,textPointer=true});
+            BlockYarn("raw grab",new FrameInput{grab=true});
+            BlockYarn("I-beam",new FrameInput{textPointer=true});
+            BlockYarn("resize",new FrameInput{precision=true});
+            BlockYarn("unknown cursor",new FrameInput{shapeUnavailable=true});
+            BlockYarn("reserved area",new FrameInput{obscured=true});
+            BlockYarn("busy",new FrameInput{busy=true});
+            BlockYarn("menu",new FrameInput{menu=true});
+            BlockYarn("hidden pointer",new FrameInput{noPointer=true});
+            BlockYarn("reduced motion",new FrameInput{reduced=true});
+            BlockYarn("wheel",new FrameInput{scroll=120});
+            BlockYarn("volume",new FrameInput{volume=1});
+            BlockYarn("right click",new FrameInput{press=2});
+            BlockYarn("move and return",new FrameInput(),4);
+            BlockYarn("toggle off",new FrameInput(),0,false);
+
+            // A press seen on the first frame may predate startup or a
+            // display change. It cannot establish a safe origin.
+            var t=new Trial(Roles[0],1,60);
+            Vec p=t.At(700,400);
+            for(int i=0;i<90;i++)
+            {
+                t.Step(p,new FrameInput{press=i==0?1:0,leftHeld=i<60,canGrab=true});
+                t.Assert(!t.Cat.ball,"reset armed yarn");
+            }
+        }
+
         static void Interruptions(Cat model)
         {
             var t=new Trial(Roles[0],1,60);
@@ -159,9 +263,11 @@ namespace Pocket
             {
                 sounds.SetVolume(35);
                 Interruptions(model);
+                YarnGuards();
                 foreach(int hz in new[]{30,60,120})
                 {
                     for(int size=0;size<3;size++)Clicks(hz,size,model,sounds);
+                    SmartYarn(hz,1,sounds);SmartYarn(hz,2,sounds);
                     Gestures(hz,false);Gestures(hz,true);
                 }
                 foreach(Partner role in Roles)
@@ -170,7 +276,7 @@ namespace Pocket
                     Selection(role,false);Selection(role,true);
                 }
             }
-            Console.WriteLine("PASS  Smart left/right/both impacts, lift, face clearance, wheel, volume, shakes, audio, companions, duet and selection");
+            Console.WriteLine("PASS  Smart left/right/both impacts, lift, face clearance, wheel, volume, shakes, audio, companions, duet, selection, yarn and blank areas");
         }
     }
 }

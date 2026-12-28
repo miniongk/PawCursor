@@ -46,6 +46,26 @@ internal static class CompanionChecks
             Require((sim.LastEvents&(mask==2?8:16))!=0,"right/middle tap "+mask);
         }
     }
+    static void SmartYarn()
+    {
+        foreach(int flags in new[]{0,Tick.YarnEnabled,Tick.YarnEnabled|Tick.TextPointer,
+            Tick.YarnEnabled|Tick.ShapeUnavailable,Tick.YarnEnabled|Tick.Reduce})
+        {
+            using var sim=new Simulation();
+            var q=Payload();
+            Wait(sim,q,2);
+            q.Flags=flags|Tick.Held;q.Buttons=1;
+            sim.Advance(q);
+            q.Buttons=0;
+            Wait(sim,q,.7);
+            Require(sim.Render(q).Holding==0,"premature Smart yarn");
+            q.Flags=Tick.YarnEnabled;
+            Wait(sim,q,.3);
+            Require((sim.Render(q).Holding!=0)==(flags==Tick.YarnEnabled),"Smart yarn flags "+flags);
+            Wait(sim,q,1.2);
+            Require(sim.Render(q).Holding==0,"Smart yarn timeout");
+        }
+    }
     static void Orbit(int hz,int size,int direction,bool pair,bool stage)
     {
         using var sim=new Simulation();
@@ -253,6 +273,7 @@ internal static class CompanionChecks
             for(int phase=0;phase<6;phase++)PreviewFlick(hz,size,sign,2+phase*.055);
         }
         Fixed();
+        SmartYarn();
         Classic();
         DistanceAndSound();
         Budgets();

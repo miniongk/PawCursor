@@ -52,6 +52,8 @@ Select the [current mode](docs/studio-mode-en.png) at the bottom of **Friends** 
 
 **[Pointer settings for Classic](docs/studio-guard-en.png)** let you choose what happens over text and resize handles. Open **Settings → Pointer** on Windows or **Settings** on Mac and choose **Hide briefly** (the default), **Step aside** or **Stay close**. When you start a text selection, your companion waits for you to release the button. When you start dragging with the arrow, it can follow you across text. Pointer clearance, selection protection and click markers have separate switches.
 
+**Play with yarn in Smart mode.** Enable the yarn ball under **Cursor**. On an empty spot with a normal arrow pointer, hold the left button still for at least half a second and release. Your kitten briefly plays with the ball at its paws. Short clicks still get a swat. Dragging, text selection and reduced motion suppress the gesture. It requires a known cursor shape, so it is unavailable on Wayland and unnamed X11 cursors. **Prefer clear areas nearby** is optional.
+
 **Smart distance** can be adjusted in [Settings](docs/studio-smart-en.png). Choose Close, Medium or Extra space.
 
 **Prefer clear areas nearby** is experimental and off by default. In Smart mode, it helps your companion find a clear spot when the pointer stops. On Windows, macOS and Linux X11, it samples colors in a small area around the pointer as needed, at most once per second. Processing stays on your device. No images are saved or uploaded. macOS requires Screen Recording permission for this option. Wayland and XWayland use no screen sampling.

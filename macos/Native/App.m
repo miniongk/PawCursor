@@ -579,15 +579,21 @@ static void showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double
         (_drag ? PCDrag : 0) | ((down&1) && !overUpdates ? PCHeld : 0) | (menu ? PCMenu : 0) |
         ((_model.reduced && !stage) ? PCReduce : 0) | ((int)_model.distance*PCDistance) |
         (sample ? PCSample : 0) | (_model.outline ? 0 : PCHideOutline);
-    if (!stage && pick.place==PCClassicFollow) {
+    BOOL smartYarn=pick.place==PCSmart && pick.kind==PCCat && _model.yarn;
+    if (!stage && (pick.place==PCClassicFollow || smartYarn)) {
         if (now>=_nextShape || _reset || _buttons || buttonChanged) {
             _nextShape=now+(moved ? .04 : .09);
             _pointerFlags=_testing ? 0 : CGCursorIsVisible() ?
                 PCClassifyPointer(NSCursor.currentSystemCursor) : PCNoPointer;
         }
-        if (!_testing && !NSPointInRect(global,screen.visibleFrame)) request.flags|=PCReservedArea;
-        request.flags|=_pointerFlags | ((int)_model.pointerPolicy*PCPolicy) |
-            (_model.keepClear ? 0 : PCAllowOverlap) | (_model.yarn ? PCYarnEnabled : 0);
+        BOOL reserved=!_testing && !NSPointInRect(global,screen.visibleFrame);
+        if (smartYarn) {
+            if (!_pointerFlags && !reserved) request.flags|=PCYarnEnabled;
+        } else {
+            if (reserved) request.flags|=PCReservedArea;
+            request.flags|=_pointerFlags | ((int)_model.pointerPolicy*PCPolicy) |
+                (_model.keepClear ? 0 : PCAllowOverlap) | (_model.yarn ? PCYarnEnabled : 0);
+        }
     }
     if (pick.group) {
         NSDictionary *saved=stage ? _studio.draftOutfits : _model.outfits;
@@ -638,7 +644,7 @@ static void showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double
         _soundRole=soundRole;
     }
     [_sound playFrame:&f gain:request.volume];
-    NSInteger toy=f.holding ? 3 : request.toy;
+    NSInteger toy=f.holding && (stage || pick.place!=PCSmart) ? 3 : request.toy;
     NSImage *image=toy>0 ? [_model toyImage:toy] : nil;
     BOOL trail=(toy==1 && _model.trail && (stage || !_model.reduced));
     NSPoint offset=toy==1 ? NSMakePoint(6,7) : NSMakePoint(16,17);
