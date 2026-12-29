@@ -99,17 +99,51 @@ partial class DesktopCat
             cursor==Cursors.SizeNESW.Handle || cursor==Cursors.SizeNWSE.Handle || cursor==Cursors.SizeAll.Handle ||
             (drag && cursor==Cursors.IBeam.Handle);
     }
-    static bool IsFullscreen()
+    static bool CoversScreen(Edges r,Rectangle screen)
+    {
+        return r.Left<=screen.Left && r.Top<=screen.Top && r.Right>=screen.Right && r.Bottom>=screen.Bottom;
+    }
+    static bool IsFullscreen(Point? at=null)
     {
         IntPtr w=GetForegroundWindow();
         Edges r;
         if(w==IntPtr.Zero || w==GetShellWindow() || w==GetDesktopWindow() || !GetWindowRect(w,out r))return false;
-        Rectangle screen=Screen.FromHandle(w).Bounds;
-        if(r.Left>screen.Left || r.Top>screen.Top || r.Right<screen.Right || r.Bottom<screen.Bottom)return false;
+        Rectangle screen=(at.HasValue?Screen.FromPoint(at.Value):Screen.FromHandle(w)).Bounds;
+        if(!CoversScreen(r,screen))return false;
         var name=new System.Text.StringBuilder(96);
         GetClassName(w,name,name.Capacity);
         string cls=name.ToString();
         return cls!="Progman" && cls!="WorkerW" && cls!="Shell_TrayWnd" && cls!="Shell_SecondaryTrayWnd";
+    }
+    // Games commonly lock a hidden pointer to the screen centre. Check the
+    // display with the companion on it, before substituting a parked cursor.
+    // A failed query has no usable coordinates and cannot start a suspension.
+    bool gameHidden;
+    Point gameDisplay;
+    int gameButtons,gameVolume;
+    static readonly Func<Point,bool> fullscreenAt=p=>IsFullscreen(p);
+    static bool CursorShowing(CursorState cursor)
+    {
+        return cursor.flags==1 && cursor.cursor!=IntPtr.Zero;
+    }
+    bool SuspendForPointer(bool known,CursorState cursor,Partner role,Func<Point,bool> covers)
+    {
+        if(!known && !gameHidden)return false;
+        if(known)
+        {
+            if(CursorShowing(cursor)){gameHidden=false;return false;}
+            gameDisplay=role.Fixed?role.Pin:havePointer?lastPointer:cursor.pos;
+        }
+        if(!covers(gameDisplay)){gameHidden=false;return false;}
+        if(!gameHidden)Withdraw(false);
+        gameHidden=true;
+        priorButtons=rawPress=wheel=0;
+        priorVol=0;
+        dragging=false;
+        demo="";
+        last=clock.Elapsed.TotalSeconds;
+        timer.Interval=24;
+        return true;
     }
     bool SuspendForFullscreen()
     {

@@ -133,8 +133,21 @@ partial class DesktopCat : Form
             return;
         }
         if (paused || legacy || menuOpen || studio.Visible || clock.Elapsed.TotalSeconds < ignoreThrough) return;
+        int delta=(flags&0x400)!=0?BitConverter.ToInt16(rawBuf,pos+2):0;
+        bool active=!gameHidden;
+        if(gameHidden)
+        {
+            if(pressed==0 && delta==0)return;
+            var cursor=new CursorState{size=Marshal.SizeOf(typeof(CursorState))};
+            active=GetCursorInfo(ref cursor) && CursorShowing(cursor);
+        }
+        QueuePointer(pressed,delta,active);
+    }
+    void QueuePointer(int pressed,int delta,bool active)
+    {
+        if(!active){gameButtons|=pressed;return;}
         rawPress |= pressed;
-        if ((flags & 0x400) != 0) wheel -= BitConverter.ToInt16(rawBuf, pos + 2);
+        wheel -= delta;
         if (timer.Interval > 12 && (pressed != 0 || wheel != 0 || !roster.Current.Fixed)) timer.Interval = 10;
     }
 
@@ -638,6 +651,14 @@ partial class DesktopCat : Form
     {
         return GetAsyncKeyState(button) < 0;
     }
+    static int MouseButtonsDown()
+    {
+        return (Down(1)?1:0)|(Down(2)?2:0)|(Down(4)?4:0);
+    }
+    static int VolumeKey()
+    {
+        return Down(0xAF)?1:Down(0xAE)?-1:Down(0xAD)?-2:0;
+    }
     Input Sample(CursorState cursor)
     {
         double now = clock.Elapsed.TotalSeconds;
@@ -672,7 +693,19 @@ partial class DesktopCat : Form
             }
             return input;
         }
-        int buttons = (Down(1) ? 1 : 0) | (Down(2) ? 2 : 0) | (Down(4) ? 4 : 0);
+        ReadActions(ref input,cursor,MouseButtonsDown(),VolumeKey());
+        return input;
+    }
+    void ReadActions(ref Input input,CursorState cursor,int buttons,int vol)
+    {
+        double now=input.time;
+        // Only a fresh raw press or an observed release can end a held
+        // game button. With polling alone, don't replay an ambiguous hold.
+        gameButtons&=buttons;
+        if(rawListening)gameButtons&=~rawPress;
+        buttons&=~gameButtons;
+        if(gameVolume==vol)vol=0;
+        else gameVolume=0;
         int edge = rawListening ? rawPress : (buttons & ~priorButtons);
         rawPress=0;
         if (now < ignoreThrough) { edge=wheel=0; buttons=0; }
@@ -681,7 +714,7 @@ partial class DesktopCat : Form
         {
             ToggleStudio();
             wheel = 0;
-            return input;
+            return;
         }
         if ((edge & 1) != 0)
             anchor = cursor.pos;
@@ -704,14 +737,12 @@ partial class DesktopCat : Form
         input.textPointer=cursor.cursor==Cursors.IBeam.Handle;
         input.menu=systemMenu;
         input.busy = cursor.cursor == Cursors.WaitCursor.Handle || cursor.cursor == Cursors.AppStarting.Handle;
-        int vol = Down(0xAF) ? 1 : Down(0xAE) ? -1 : Down(0xAD) ? -2 : 0;
         if (vol != 0 && (priorVol != vol || now - lastVolume > .28))
         {
             input.volume = vol;
             lastVolume = now;
         }
         priorVol = vol;
-        return input;
     }
     void Tick(object sender, EventArgs args)
     {
@@ -739,8 +770,15 @@ partial class DesktopCat : Form
         try
         {
             var cursor = new CursorState { size = Marshal.SizeOf(typeof(CursorState)) };
-            bool visible = GetCursorInfo(ref cursor) && cursor.flags == 1;
+            bool known = GetCursorInfo(ref cursor);
+            bool visible = known && CursorShowing(cursor);
             Partner role=DesktopRole;
+            if(!test && (gameHidden || !visible) && !studio.Visible &&
+                SuspendForPointer(known,cursor,role,fullscreenAt))
+            {
+                gameButtons=MouseButtonsDown();gameVolume=VolumeKey();
+                return;
+            }
             // Windows often hides the pointer while typing. Keep animating
             // at the previous location instead of withdrawing both windows.
             if (visible) { lastPointer=cursor.pos; havePointer=true; }
@@ -748,7 +786,6 @@ partial class DesktopCat : Form
             var input = Sample(cursor);
             if(!test && role.Spot==Partner.Classic)
             {
-                visible=visible && cursor.cursor!=IntPtr.Zero;
                 input.obscured=visible && ReservedSurface(cursor.pos,input.time);
                 input.precision|=visible && !OrdinaryCursor(cursor.cursor);
             }

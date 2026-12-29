@@ -40,6 +40,7 @@ namespace Pocket
                 if(args.Length==0 || args[0]=="comfort")
                     using(var studio=new StudioWindow())studio.Comfort();
                 if(args.Length==0 || args[0]=="classic")ClassicChecks.Run();
+                if(args.Length==0 || args[0]=="fullscreen")DesktopCat.FullscreenChecks();
                 if(args.Length==0 || args[0]=="steady")SteadyChecks.Run();
                 if(args.Length==0 || args[0]=="interactions")SteadyChecks.Interactions();
                 if(args.Length==0 || args[0]=="panda")PandaChecks.Run();

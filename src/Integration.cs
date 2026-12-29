@@ -165,12 +165,12 @@ partial class DesktopCat
         last=clock.Elapsed.TotalSeconds;
         ignoreThrough=last+.125;
         rawPress=wheel=priorVol=0;
-        priorButtons=(Down(1)?1:0)|(Down(2)?2:0)|(Down(4)?4:0);
+        priorButtons=MouseButtonsDown();
         dragging=false;
         demo="";
         anchor=Cursor.Position;
     }
-    void Withdraw()
+    void Withdraw(bool flush=true)
     {
         probe.Stop();
         ready=false;
@@ -178,7 +178,7 @@ partial class DesktopCat
         if(overlay.Visible)overlay.Hide();
         laserOverlay.HideOverlay();
         effects.ResetScene();
-        FlushInput();
+        if(flush)FlushInput();
     }
     void RetainActiveArt()
     {
@@ -211,6 +211,8 @@ partial class DesktopCat
     {
         if(shuttingDown || IsDisposed)return;
         if(test){RetainActiveArt();return;}
+        gameHidden=false;
+        gameButtons=gameVolume=0;
         Withdraw();
         RetainActiveArt();
         checkScreenAt=0;
