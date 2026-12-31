@@ -408,9 +408,9 @@ struct Desktop {
     GdkRectangle damage[3]{};
     // Monitor seams in stage coordinates and the cross-seam hop state.
     std::vector<double> seams_x,seams_y;
-    Point prev_center{};
+    Point prev_center{},center_vel{};
     bool have_center=false;
-    double hop_start=-10,hop_lift=0;
+    double hop_start=-10,hop_lift=0,prev_center_t=0;
     Point toy_origin{};
     int toy_width=0,toy_height=0;
     bool init();

@@ -214,31 +214,50 @@ void Desktop::present() {
         if(!p.pixels)return {};
         return {int(floor(p.left)),int(floor(p.top)),int(ceil(p.width))+1,int(ceil(p.height))+1};
     };
-    // Hop over monitor seams: when the companion's centre crosses a
-    // shared edge, lift the whole figure on a short parabolic arc
-    // while its horizontal run continues, so it jumps the boundary
-    // instead of padding straight through it. Cooldown keeps rapid
-    // back-and-forth crossings from retriggering mid-hop.
+    // Hop over monitor seams: lift the whole figure on a short
+    // parabolic arc while its run continues, so it jumps the boundary
+    // instead of padding straight through it. Take off early: trigger
+    // when the centre is half an arc-duration of travel short of the
+    // seam (plus a small margin), so the arc's apex lands roughly on
+    // the seam instead of starting after the body already touches it.
+    // Cooldown keeps rapid back-and-forth crossings from retriggering.
     hop_lift=0;
     if(!layer && a.picture.front.pixels && (!seams_x.empty() || !seams_y.empty())) {
         Point centre{a.picture.front.left+a.picture.front.width/2,
                      a.picture.front.top+a.picture.front.height/2};
         double t=now();
+        if(have_center && t>prev_center_t) {
+            double dt=t-prev_center_t;
+            if(dt<0.25) {
+                // Smoothed centre velocity, px/s.
+                center_vel.x+=((centre.x-prev_center.x)/dt-center_vel.x)*0.35;
+                center_vel.y+=((centre.y-prev_center.y)/dt-center_vel.y)*0.35;
+            } else center_vel={};
+        }
         if(have_center && t-hop_start>0.9) {
-            auto crossed=[](double from,double to,double seam){
-                return (from<seam && to>=seam) || (from>seam && to<=seam);
+            // Lead distance: travel during half the 0.55s arc, capped
+            // so a gallop does not take off absurdly early.
+            auto approaching=[](double pos,double vel,double seam,double& lead){
+                double dist=seam-pos;
+                if(fabs(vel)<120 || dist*vel<=0)return false;
+                lead=min(fabs(vel)*0.275+30,360.0);
+                return fabs(dist)<=lead;
             };
-            bool over=false;
-            for(double seam:seams_x)over=over||crossed(prev_center.x,centre.x,seam);
-            for(double seam:seams_y)over=over||crossed(prev_center.y,centre.y,seam);
+            bool over=false; double lead=0,hit_seam=0;
+            for(double seam:seams_x)if(approaching(centre.x,center_vel.x,seam,lead)) {
+                over=true; hit_seam=seam; break;
+            }
+            if(!over)for(double seam:seams_y)if(approaching(centre.y,center_vel.y,seam,lead)) {
+                over=true; hit_seam=seam; break;
+            }
             if(over) {
                 hop_start=t;
                 if(env("PAW_HOP_LOG"))
-                    g_printerr("paw hop centre=%.0f,%.0f seams_x=%zu seams_y=%zu\n",
-                               centre.x,centre.y,seams_x.size(),seams_y.size());
+                    g_printerr("paw hop centre=%.0f,%.0f vel=%.0f,%.0f seam=%.0f lead=%.0f\n",
+                               centre.x,centre.y,center_vel.x,center_vel.y,hit_seam,lead);
             }
         }
-        prev_center=centre; have_center=true;
+        prev_center=centre; prev_center_t=t; have_center=true;
         double phase=(t-hop_start)/0.55;
         if(phase>=0 && phase<1)hop_lift=-64*sin(G_PI*phase);
     } else have_center=false;
