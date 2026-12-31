@@ -195,9 +195,22 @@ bool Desktop::sample(Pick p,Point& local,int& buttons,int& display) {
     for(int i=0;i<total;++i)if(gdk_display_get_monitor(d,i)==m)display=i;
     scale=clamp(gdk_monitor_get_scale_factor(m),1,2);
     if(layer)gdk_monitor_get_geometry(m,&bounds);else gdk_monitor_get_workarea(m,&bounds);
+    // Follow mode on multi-monitor desktops uses the union of all work
+    // areas as one continuous stage, so the companion runs across the
+    // shared edge instead of resetting onto the pointer's new monitor.
+    // Layer-shell surfaces are bound to a single output, and pinned
+    // spots keep their chosen display, so both keep the old behaviour.
+    const bool span=!layer && p.spot<0 && total>1;
+    if(span) {
+        for(int i=0;i<total;++i) {
+            GdkRectangle area;
+            gdk_monitor_get_workarea(gdk_display_get_monitor(d,i),&area);
+            gdk_rectangle_union(&bounds,&area,&bounds);
+        }
+    }
     if(m!=monitor) {
         monitor=m;
-        a.reset=true;
+        if(!span)a.reset=true;
     }
     if(bounds.width<100 || bounds.height<100)return false;
     if(valid)pos={double(gx-bounds.x),double(gy-bounds.y)};
