@@ -254,11 +254,19 @@ internal sealed partial class Cat
         double t=d.Dot(bodyFwd)*invLen,x=d.Dot(bodyAcr),h=d.Dot(brow);
         double side=Math.Abs(x);
         double edge=look.Long?1.32:1;
-        double border=-3.58+(Ham.Spine>=3?3.25:2.09)*Math.Cos(t*8.21+.6);
-        double feather=3.21*edge;
-        double grad=Ease.Ramp(h,border-feather,border+feather);
-        int c=Blend(muzzle,fur,grad);
-        if(Ham.Spine>0)c=Blend(c,stripe,.235*Ease.Pulse(h,border+2.83,4.05*edge));
+        double spine=Ham.Spine;
+        // Both gradients are saturated past these extrema, for short and
+        // long coats. Avoid a cosine and several interpolations per sample.
+        // Highest pulse: -3.58+3.25+2.83+4.05*1.32. Lowest edge: -3.58-3.25-3.21*1.32.
+        int c;
+        if(h>=8)c=RGB(fur);
+        else if(h<=-11.1)c=RGB(muzzle);
+        else{
+            double border=-3.58+(spine>=3?3.25:2.09)*Math.Cos(t*8.21+.6);
+            double feather=3.21*edge;
+            c=Blend(muzzle,fur,Ease.Ramp(h,border-feather,border+feather));
+            if(spine>0)c=Blend(c,stripe,.235*Ease.Pulse(h,border+2.83,4.05*edge));
+        }
         switch(animal.Stock){
             case HamCoat.Belt:
                 double belt=Math.Abs(t-.455+.046*Math.Sin(.24*x)+.002*h);
@@ -275,8 +283,8 @@ internal sealed partial class Cat
             case HamCoat.Pearl:
                 c=Blend(c,stripe,.115*Ease.Pulse(t,.38,.6)*Ease.Ramp(h,-1,5));break;
         }
-        if(Ham.Spine>0&&h>1&&animal.Stock!=HamCoat.Solid){
-            double w=Ham.Spine*(.93+.12*Ease.Pulse(t,.43,.65));
+        if(spine>0&&h>1&&animal.Stock!=HamCoat.Solid&&side<spine*1.06+2.05*edge){
+            double w=spine*(.93+.12*Ease.Pulse(t,.43,.65));
             double mask=Ease.Ramp(side,w+2.05*edge,w*.38)*Ease.Ramp(h,1,8);
             c=Blend(c,stripe,mask*(animal.Stock==HamCoat.Pearl?.41:.92));
         }
@@ -293,7 +301,7 @@ internal sealed partial class Cat
         bool brow=animal.Stock==HamCoat.Brows,spot=animal.Stock==HamCoat.Splash;
         double edge=look.Long?1.27:1;
         int c=fur;
-        if(Ham.Spine>0&&y>1&&animal.Stock!=HamCoat.Solid){
+        if(Ham.Spine>0&&y>1&&animal.Stock!=HamCoat.Solid&&u<Ham.Spine*1.07+1.93*edge){
             double w=Ham.Spine*(.5+.56*Ease.Ramp(y,3,12));
             c=Blend(c,stripe,Ease.Ramp(u,w+1.93*edge,w*.36)*Ease.Ramp(y,1,10)*(animal.Stock==HamCoat.Pearl?.39:.9));
         }

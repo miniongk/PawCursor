@@ -228,7 +228,7 @@ partial class DesktopCat
         gameHidden=false;
         gameButtons=gameVolume=0;
         Withdraw();
-        nextPaint=0;
+        nextPaint=motionUntil=0;
         RetainActiveArt();
         checkScreenAt=0;
         ApplyCursorToy();
@@ -408,16 +408,23 @@ partial class DesktopCat
         };
     }
 
-    // At a low cap a stale frame must not obscure text or a drag until the
-    // next paint. Hiding a window does not rasterize another frame.
-    void HideBetweenFrames()
+    // Consult the guide only after advancing this frame. The deterministic
+    // checks deliberately render to a transparent window and still need pixels.
+    bool PetHidden { get { return !test && guide.Alpha==0; } }
+    bool SkipPetPresentation(Input input,bool paint)
     {
+        if(paint && !PetHidden)return false;
 #if PAW_CARD_LAB
-        if(hideTalkAt>0&&guide.Alpha<255)DismissTalk();
+        if(paint)TickTalk(input,0);
+        else if(hideTalkAt>0&&guide.Alpha<255)DismissTalk();
 #endif
-        if(guide.Alpha!=0)return;
-        if(Visible)Hide();
-        if(overlay.Visible)overlay.Hide();
+        // A low cap must not leave the previous image over a text selection.
+        // Both layers receive a fresh frame before Show on the next fade-in.
+        if(guide.Alpha==0){
+            if(Visible)Hide();
+            if(overlay.Visible)overlay.Hide();
+        }
+        return true;
     }
     void RenderCompanions(Input input, bool visible, bool paint=true)
     {
@@ -435,7 +442,7 @@ partial class DesktopCat
         if(reset && role.Duo)CreateSurface();
         if(!guide.Audible || studio.Visible)effects.Stop();
         timer.Interval=companions.Actors.Sleeping && companions.Calm?64:companions.Calm?32:10;
-        if(!paint){HideBetweenFrames();return;}
+        if(SkipPetPresentation(input,paint))return;
         byte alpha=test?(byte)0:FadePet(guide.Alpha);
         if(role.Duo)
         {

@@ -13,9 +13,24 @@ internal sealed class CardBook
     readonly string path;
     internal string Folder {get{return Path.GetDirectoryName(path);}}
     readonly Random dice;
-    internal readonly CardSeries[] Sets=CardSeries.Catalog();
-    internal readonly List<CardSeries.Entry> Extras=CardSeries.Extras();
-    internal readonly List<CardSeries.Entry> Entries=new List<CardSeries.Entry>();
+    // Only Studio reuses this read-only recipe index. Other callers get
+    // independent pools, including balance checks which modify the catalogue.
+    // There are no owned cards, saved settings or preview bitmaps in this index.
+    internal sealed class Recipes
+    {
+        internal readonly CardSeries[] Sets=CardSeries.Catalog();
+        internal readonly List<CardSeries.Entry> Extras=CardSeries.Extras();
+        internal readonly List<CardSeries.Entry> Entries;
+        internal Recipes(){
+            int count=Extras.Count;
+            foreach(var set in Sets)count+=set.Pool.Count;
+            Entries=new List<CardSeries.Entry>(count);
+            foreach(var set in Sets)Entries.AddRange(set.Pool);
+            Entries.AddRange(Extras);
+        }
+    }
+    internal readonly CardSeries[] Sets;
+    internal readonly List<CardSeries.Entry> Extras,Entries;
     internal bool WelcomeDone;
     string desired;
     internal CardSeries.Entry Wish {get{return string.IsNullOrEmpty(desired)||Known.Contains(desired)?null:Entries.Find(e=>e.Plate==desired);}}
@@ -59,10 +74,10 @@ internal sealed class CardBook
     }
     internal readonly bool Recovered;
     internal CardBook(string folder,Random random):this(folder,random,null){}
-    internal CardBook(string folder,Random random,CompanionPacks schedule,bool recover=true){
+    internal CardBook(string folder,Random random,CompanionPacks schedule,bool recover=true,Recipes recipes=null){
         Schedule=schedule;
-        foreach(var set in Sets)Entries.AddRange(set.Pool);
-        Entries.AddRange(Extras);
+        if(recipes==null)recipes=new Recipes();
+        Sets=recipes.Sets;Extras=recipes.Extras;Entries=recipes.Entries;
         path=Path.Combine(folder,"album.v2");
         dice=random;
         string source=File.Exists(path)||File.Exists(path+".bak")?path:Path.Combine(folder,"album.v1");
@@ -234,10 +249,13 @@ internal sealed class CardBook
         var prior=desired;
         if(Current(i).Plate==prior)desired=null;
         try{Save();}catch{Mask=old;desired=prior;throw;}
+        PublishFlip(i,prior);
+        return true;
+    }
+    void PublishFlip(int i,string prior){
         if(desired!=prior)Granted=prior;
         Known.Add(Current(i).Plate);
         if(!Pending)Granted=null;
-        return true;
     }
     internal void Collect(){
         if(!Complete)return;
@@ -270,24 +288,39 @@ internal sealed class CardBook
             c.Found.ToString("yyyyMMdd",CultureInfo.InvariantCulture),Enc(c.Key),Enc(c.Title),Enc(c.Outfit),
             Enc(c.Nick),(int)c.Kind,c.Legacy);
     }
+    string Header(int mask,string wanted){
+        return "PC02|"+mask.ToString(CultureInfo.InvariantCulture)+"|"+(Silent?1:0)+"|"+Cards.Count+"|"+(WelcomeDone?1:0)+
+            (string.IsNullOrEmpty(wanted)?"":"|"+Enc(wanted));
+    }
+    void CacheRows(){
+        for(int i=0;i<Cards.Count;i++){
+            if(rows.Count==i)rows.Add(EncodeCard(Cards[i]));
+            else if(rows[i]==null)rows[i]=EncodeCard(Cards[i]);
+        }
+    }
+    static void WriteSnapshot(string temp,string header,IList<string> snapshot){
+        using(var s=new StreamWriter(temp,false,new UTF8Encoding(false),16384)){
+            s.WriteLine(header);
+            for(int i=0;i<snapshot.Count;i++)s.WriteLine(snapshot[i]);
+        }
+    }
+    int revision;
     void Save(bool backup=true){
         string dir=Path.GetDirectoryName(path);
         Directory.CreateDirectory(dir);
         string temp=Path.Combine(dir,Path.GetRandomFileName());
         try{
-            using(var s=new StreamWriter(temp,false,new UTF8Encoding(false),16384)){
-                s.WriteLine("PC02|"+Mask.ToString(CultureInfo.InvariantCulture)+"|"+(Silent?1:0)+"|"+Cards.Count+"|"+(WelcomeDone?1:0)+
-                    (string.IsNullOrEmpty(desired)?"":"|"+Enc(desired)));
-                for(int i=0;i<Cards.Count;i++){
-                    if(rows.Count==i)rows.Add(EncodeCard(Cards[i]));
-                    else if(rows[i]==null)rows[i]=EncodeCard(Cards[i]);
-                    s.WriteLine(rows[i]);
-                }
-            }
+            CacheRows();
+            WriteSnapshot(temp,Header(Mask,desired),rows);
             if(File.Exists(path))ReplaceAlbum(temp,backup?path+".bak":null);
             else File.Move(temp,path);
+            revision++;
         }catch{rows.Clear();throw;}
         finally{if(File.Exists(temp))File.Delete(temp);}
+    }
+    static bool Busy(IOException ex){
+        int code=ex.HResult&65535;
+        return code==32||code==33||code==1175;
     }
     void ReplaceAlbum(string temp,string backup){
         // A scanner or indexer can briefly lock either file between two
@@ -296,12 +329,67 @@ internal sealed class CardBook
         for(int n=0;;n++){
             try{File.Replace(temp,path,backup);return;}
             catch(IOException ex){
-                int code=ex.HResult&65535;
-                if(n>=5||(code!=32&&code!=33&&code!=1175)||!File.Exists(path)||!File.Exists(temp))throw;
+                if(n>=5||!Busy(ex)||!File.Exists(path)||!File.Exists(temp))throw;
                 System.Threading.Thread.Sleep(4<<n);
             }
         }
     }
+#if !PAW_PORTABLE
+    // Prewrite while the back is visible. Only immutable strings cross threads.
+    // The UI owns the atomic rename so abandoning a turn never races a late
+    // write to the live album, even if Studio is immediately opened again.
+    internal sealed class FlipWrite
+    {
+        readonly CardBook book;
+        readonly int revision,slot,mask;
+        readonly string wanted,temp;
+        readonly System.Threading.Tasks.Task written;
+        bool closed;
+        int retries;
+        double retryAt;
+        internal FlipWrite(CardBook book,int index){
+            if(!book.Pending||index<0||index>=5||book.IsOpen(index))throw new IOException("Invalid turn");
+            this.book=book;
+            slot=index;revision=book.revision;
+            int next=book.Mask|(1<<index);
+            mask=next==Full?-1:next;
+            wanted=book.Current(index).Plate==book.desired?null:book.desired;
+            string header=book.Header(mask,wanted);
+            book.CacheRows();
+            string[] snapshot=book.rows.ToArray();
+            string file=Path.Combine(book.Folder,Path.GetRandomFileName());
+            temp=file;
+            written=System.Threading.Tasks.Task.Run(()=>WriteSnapshot(file,header,snapshot));
+        }
+        internal void Cancel(){
+            if(closed)return;
+            closed=true;
+            written.ContinueWith(t=>{
+                if(t.IsFaulted)GC.KeepAlive(t.Exception);
+                try{File.Delete(temp);}
+                catch(IOException){}catch(UnauthorizedAccessException){}
+            },System.Threading.Tasks.TaskScheduler.Default);
+        }
+        internal bool Commit(double now){
+            if(closed||revision!=book.revision)throw new IOException("Stale turn");
+            if(!written.IsCompleted||now<retryAt)return false;
+            written.GetAwaiter().GetResult();
+            try{File.Replace(temp,book.path,book.path+".bak");}
+            catch(IOException ex){
+                if(retries>=5||!Busy(ex))throw;
+                // Never sleep on the animation thread. The next frame retries.
+                retryAt=now+.004*(1<<retries++);
+                return false;
+            }
+            closed=true;
+            book.revision++;
+            string prior=book.desired;
+            book.desired=wanted;book.Mask=mask;
+            book.PublishFlip(slot,prior);
+            return true;
+        }
+    }
+#endif
     static int Number(string text,int min,int max){
         int v;
         if(!int.TryParse(text,NumberStyles.Integer,CultureInfo.InvariantCulture,out v)){

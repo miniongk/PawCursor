@@ -8,6 +8,19 @@ internal sealed partial class CardRoom
 {
     int turning=-1,turnAfter=-1;
     bool autoFan;
+#if !PAW_PORTABLE
+    CardBook.FlipWrite fanWrite;
+#endif
+    void CancelFanWrite(){
+#if !PAW_PORTABLE
+        if(fanWrite!=null){fanWrite.Cancel();fanWrite=null;}
+#endif
+    }
+    void FailTurn(){
+        CancelFanWrite();
+        autoFan=rarityCue=false;turning=turnAfter=-1;
+        Notify("暂时无法保存，请再点一下这张卡");
+    }
     double beganTurn,nextTurn,turnLength,settledAt=-10;
     readonly double[] faceAt={-10,-10,-10,-10,-10};
 
@@ -18,6 +31,7 @@ internal sealed partial class CardRoom
         return -1;
     }
     void StartFan(bool resumed){
+        CancelFanWrite();
         modal=2;prizes=new PetCard[5];fanNew=0;turning=turnAfter=-1;
         autoFan=firstCompleted=collectionComplete=false;rarityCue=false;
         for(int i=0;i<5;i++){
@@ -48,6 +62,13 @@ internal sealed partial class CardRoom
     void StartTurn(int i){
         if(!InProgress||i<0||i>=5||book.IsOpen(i))return;
         turning=i;beganTurn=now;turnLength=reduce?0:.42+.026*Math.Max(0,prizes[i].Edition-1);
+#if !PAW_PORTABLE
+        if(liveWindow){
+            try{fanWrite=new CardBook.FlipWrite(book,i);}
+            catch(IOException){FailTurn();return;}
+            catch(UnauthorizedAccessException){FailTurn();return;}
+        }
+#endif
         rarityCue=Audible&&prizes[i].Edition>0;
         TurnSound();
         if(reduce)AdvanceFan();
@@ -86,12 +107,19 @@ internal sealed partial class CardRoom
             try{
                 // Commit only when the back actually turns away. The last
                 // flip and the completed packet are one atomic disk write.
-                if(!book.Flip(k,true))throw new InvalidDataException();
-            }catch(Exception ex){
-                if(!(ex is IOException||ex is UnauthorizedAccessException))throw;
-                autoFan=rarityCue=false;turning=turnAfter=-1;
-                Notify("暂时无法保存，请再点一下这张卡");return;
-            }
+#if !PAW_PORTABLE
+                if(fanWrite!=null){
+                    if(!fanWrite.Commit(now)){
+                        // Hold the edge, never show a face until it is durable.
+                        beganTurn=now-turnLength*.5;
+                        return;
+                    }
+                    fanWrite=null;
+                }else
+#endif
+                if(!book.Flip(k,true))throw new IOException("Invalid turn");
+            }catch(IOException){FailTurn();return;}
+            catch(UnauthorizedAccessException){FailTurn();return;}
             if(prizes[k].First)fanNew++;
             faceAt[k]=now;
             if(rarityCue&&dt<turnLength+.26)Sound(PackSounds.Reveal(prizes[k].Edition));
@@ -117,6 +145,7 @@ internal sealed partial class CardRoom
         }
     }
     void FoldFan(){
+        CancelFanWrite();
         if(!book.Pending&&turning>=0)FinishFan();
         turning=turnAfter=-1;autoFan=false;tabStopKey="";
         if(book.Pending){

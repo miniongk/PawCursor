@@ -234,7 +234,12 @@ internal sealed partial class CardRoom : Form
         lastInput=now;
         if(!liveWindow||background&&Choice==null||IsDisposed||!Visible)return;
         watch.Start();
-        if(!timer.Enabled){timer.Interval=16;timer.Start();}
+        // Wake a settled Studio page without waiting for its slow (up to
+        // 130 ms) timeout. Never restart a pending 16 ms tick on mouse move.
+        if(!timer.Enabled||StudioPage&&timer.Interval>16){
+            timer.Interval=16;
+            if(!timer.Enabled)timer.Start();
+        }
     }
     void StillRoom(){
         ClearBacks();

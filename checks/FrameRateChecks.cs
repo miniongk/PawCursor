@@ -7,6 +7,15 @@ sealed partial class StudioWindow
 {
     void CheckFrameLimits()
     {
+        Verify.Check(DesktopCat.MonitorRate(0)==60 && DesktopCat.MonitorRate(1)==60 &&
+            DesktopCat.MonitorRate(24)==24 && DesktopCat.MonitorRate(60)==60 &&
+            DesktopCat.MonitorRate(120)==120 && DesktopCat.MonitorRate(144)==144 &&
+            DesktopCat.MonitorRate(240)==120 && DesktopCat.MonitorRate(360)==120,
+            "automatic per-monitor cadence and fallback");
+        int actual=DesktopCat.DisplayRate(Screen.PrimaryScreen.DeviceName);
+        Verify.Check(actual>=24 && actual<=144,"read current display rate");
+        Console.WriteLine("PASS  automatic cadence on primary display: "+actual+" Hz");
+        DesktopCat.CheckFrameWake();
         var old=new int[21];
         Verify.Check(!FrameLimit.Read(new int[20]).Enabled,"default frame rate");
         old[20]=1;
@@ -81,5 +90,49 @@ sealed partial class StudioWindow
         }
         finally {ComfortChanged-=save;dpi=1;dragHz=0;}
         Console.WriteLine("PASS  1-200 Hz deadlines, config migration, drag at six scales, keyboard and auto");
+    }
+}
+
+partial class DesktopCat
+{
+    // Deliberately leave Tick detached. Exercise real raw-event accumulation
+    // without reading the system cursor or displaying a window.
+    sealed class FrameWakeProbe {}
+    DesktopCat(FrameWakeProbe probe)
+    {
+        config="";
+        icon=(System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone();
+        effects=new Effects(true);
+        started=true;
+    }
+    internal static void CheckFrameWake()
+    {
+        using(var host=new DesktopCat(new FrameWakeProbe()))
+        {
+            var handle=host.Handle;
+            host.timer.Interval=120;
+            host.timer.Start();
+            host.fullscreen=true;
+            for(int i=0;i<1000;i++)host.QueuePointer(0,0,true);
+            Verify.Check(host.timer.Interval==120 && !host.wakePending,"fullscreen did not stay suspended");
+            host.fullscreen=false;
+            host.reducedMotion=true;
+            host.QueuePointer(0,0,true);
+            Verify.Check(host.timer.Interval==10 && !host.wakePending,"reduced-motion wake storm");
+            host.reducedMotion=false;
+            host.timer.Interval=48;
+            host.useFormsTimer=true;
+            host.QueuePointer(0,0,true);
+            Verify.Check(host.timer.Interval==10 && !host.wakePending,"fallback timer wake storm");
+            host.useFormsTimer=false;
+            host.timer.Interval=48;
+            for(int i=0;i<1000;i++)host.QueuePointer(0,0,true);
+            host.QueuePointer(1,120,true);
+            host.QueuePointer(2,120,true);
+            Verify.Check(host.wakePending && host.rawPress==3 && host.wheel==-240,"coalesced wake lost input");
+            host.timer.Stop();
+            Application.DoEvents();
+            Verify.Check(!host.wakePending && !host.timer.Enabled,"stale input wake");
+        }
     }
 }

@@ -250,6 +250,54 @@ internal static class CardFileLockChecks
             return book;
         }finally{Thread.CurrentThread.CurrentCulture=prior;}
     }
+#if !PAW_PORTABLE
+    static void PreparedFlips(string dir){
+        var book=Open(dir);
+        Check(book.Tear(0),"deal turn probes");
+        string path=Path.Combine(dir,"album.v2");
+        byte[] sealedFan=File.ReadAllBytes(path);
+        int files=Directory.GetFiles(dir).Length;
+        var cancel=new CardBook.FlipWrite(book,0);
+        cancel.Cancel();
+        Refused(()=>cancel.Commit(1));
+        Check(book.Mask==0&&Open(dir).Mask==0,"unseen card was filed");
+
+        var blocked=new CardBook.FlipWrite(book,2);
+        using(Lock(path)){
+            double t=0;
+            bool failed=false;
+            for(int n=0;n<1000&&!failed;n++){
+                try{Check(!blocked.Commit(t),"locked flip succeeded");}
+                catch(IOException){failed=true;}
+                catch(UnauthorizedAccessException){failed=true;}
+                if(!failed){Thread.Sleep(2);t+=.02;}
+            }
+            Check(failed&&book.Seen==0,"lock did not end with a retryable back");
+        }
+        blocked.Cancel();
+        Check(File.ReadAllBytes(path).SequenceEqual(sealedFan),"failed turn changed disk");
+        var stale=new CardBook.FlipWrite(book,1);
+        book.Sound();
+        Refused(()=>stale.Commit(0));stale.Cancel();
+        Check(Open(dir).Silent&&book.Mask==0,"stale write replaced a newer edit");
+
+        book.Want(book.Current(2).Plate);
+        foreach(int i in new[]{2,1,4,3,0}){
+            int previous=book.Mask;
+            var write=new CardBook.FlipWrite(book,i);
+            Check(Open(dir).Mask==previous&&!book.IsOpen(i),"early reveal");
+            Check(SpinWait.SpinUntil(()=>write.Commit(1),3000),"write timeout");
+            Refused(()=>write.Commit(2));
+            var reopened=Open(dir);
+            Check(reopened.Mask==book.Mask&&reopened.IsOpen(i)&&reopened.Wish==null&&reopened.Silent,
+                "saved flip lost the card, wish or settings");
+            Check(book.Known.Contains(book.Current(i).Plate),"missing live card");
+            Check(File.ReadAllLines(path+".bak")[0].StartsWith("PC02|"+previous+"|"),"previous flip backup");
+        }
+        Check(!book.Pending&&Open(dir).Seen==5,"last card was not filed atomically");
+        Check(SpinWait.SpinUntil(()=>Directory.GetFiles(dir).Length==files+1,3000),"abandoned temp");
+    }
+#endif
     static int Main(string[] args){
         var original=CardCloset.Live;
         try{
@@ -257,6 +305,9 @@ internal static class CardFileLockChecks
             string dir=Path.Combine(Path.GetFullPath(args[0]),"文件锁 checks "+Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             Outfits.Load(dir);
+#if !PAW_PORTABLE
+            PreparedFlips(Path.Combine(dir,"prepared-turns"));
+#endif
             var book=Album(dir);
             Closet(dir,book);
             Shelf(dir,book);

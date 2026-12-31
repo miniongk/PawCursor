@@ -12,12 +12,25 @@ partial class DesktopCat
         if(!studio.Visible)ToggleStudio();
         else { studio.ResumeHome(false);studio.Activate(); }
     }
+    CardBook.Recipes studioRecipes;
+#if PAW_PACKS
+    int studioGeneration;
+#endif
+    CardBook.Recipes StudioRecipes(){
+#if PAW_PACKS
+        if(studioGeneration!=PawCatalog.Generation){
+            studioRecipes=null;
+            studioGeneration=PawCatalog.Generation;
+        }
+#endif
+        return studioRecipes??(studioRecipes=new CardBook.Recipes());
+    }
     void PrepareHomePage(){
         if(studio.Lounge!=null||studio.IsDisposed||shuttingDown)return;
         CardRoom page=null;
         try{
             if(!test&&companionPacks==null)StartCompanionPacks();
-            var collection=new CardBook(Path.GetDirectoryName(config),new Random(),companionPacks);
+            var collection=new CardBook(Path.GetDirectoryName(config),new Random(),companionPacks,true,StudioRecipes());
             page=CreateAlbum(collection);
             studio.InstallHome(page,roster.Current,artReady,UseStudioFit);
         }catch(Exception e){

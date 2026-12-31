@@ -160,14 +160,70 @@ internal sealed partial class CardRoom
     // no canvas grows with the length of the collection.
     int lastScopeFocus;
     string lastEditor;
+    bool cachedRailPress;
+#if !PAW_PORTABLE
+    // -1 is an unhighlighted panel. Header, filter and rail changes use
+    // the regular full paint, as do layout changes and keyboard focus.
+    int GridHover(string op){
+        if(string.IsNullOrEmpty(op)||op=="blank")return -1;
+        int i=op.StartsWith("pick",StringComparison.Ordinal)?Suffix(op,4):
+              op.StartsWith("saveTile",StringComparison.Ordinal)?Suffix(op,8):-1;
+        return i>=startTile&&i<Math.Min(startTile+CapacityHome,strip.Items.Count)?i:-2;
+    }
+    bool PatchHover(int left,int top,float scale){
+        if(scale<.75f)return false;
+        int old=GridHover(cachedHover),next=GridHover(over);
+        if(old==-2||next==-2)return false;
+        if(old>=0&&!PatchTile(old,left,top,scale))return false;
+        if(next>=0&&next!=old&&!PatchTile(next,left,top,scale))return false;
+        cachedHover=over;
+        return true;
+    }
+    bool PatchTile(int i,int left,int top,float scale){
+        // Clip on integer device pixels halfway through the gutters. Keep
+        // the full panel transform for identical fractional-DPI glyphs.
+        string pick="pick"+i;
+        int zone=0;
+        while(zone<shelfZones.Count&&shelfZones[zone].Value!=pick)zone++;
+        if(zone==shelfZones.Count)return false;
+        var r=shelfZones[zone].Key;
+        var clip=Rectangle.FromLTRB((int)Math.Round((r.Left-2)*scale)-left,(int)Math.Round((r.Top-2)*scale)-top,
+                                    (int)Math.Round((r.Right+2)*scale)-left,(int)Math.Round((r.Bottom+2)*scale)-top);
+        int first=hits.Count;
+        using(var ctx=Graphics.FromImage(shelfImage)){
+            ctx.SetClip(clip);
+            ctx.CompositingMode=CompositingMode.SourceCopy;
+            ctx.FillRectangle(Brushes.Transparent,clip);
+            ctx.CompositingMode=CompositingMode.SourceOver;
+            PenKit.Quality(ctx);
+            ctx.InterpolationMode=InterpolationMode.HighQualityBilinear;
+            ctx.TranslateTransform(-left,-top);ctx.ScaleTransform(scale,scale);
+            BrowserPaper(ctx);
+            GridItem(ctx,i);
+        }
+        // A hover adds a star target. Keep it directly after its tile so
+        // hit testing and accessibility order match a full panel paint.
+        if(zone+1<shelfZones.Count&&shelfZones[zone+1].Value=="saveTile"+i)shelfZones.RemoveAt(zone+1);
+        if(hits.Count>first+1)shelfZones.Insert(zone+1,hits[first+1]);
+        hits.RemoveRange(first,hits.Count-first);
+        return true;
+    }
+#endif
     void BrowserLayer(Graphics g,float scale){
         if(scale<=0)return;
         int left=(int)Math.Floor(396*scale),top=(int)Math.Floor(68*scale);
         int width=(int)Math.Ceiling(678*scale),height=(int)Math.Ceiling(642*scale);
         int selected=keyboardMode?keyboardTile:-1;
-        if(shelfImage==null||shelfImage.Width!=width||shelfImage.Height!=height||cachedScale!=scale||
-            cachedEpoch!=shelfEpoch||cachedStart!=startTile||cachedHover!=over||cachedFocus!=selected||
-            lastEditor!=editing||lastScopeFocus!=scope){
+        bool rebuild=shelfImage==null||shelfImage.Width!=width||shelfImage.Height!=height||cachedScale!=scale||
+            cachedEpoch!=shelfEpoch||cachedStart!=startTile||cachedFocus!=selected||
+            lastEditor!=editing||lastScopeFocus!=scope||cachedRailPress!=(pressed=="scrollGrid");
+#if !PAW_PORTABLE
+        // Only the Windows GDI+ canvas supports source-copy brush fills.
+        if(!rebuild&&cachedHover!=over)rebuild=!PatchHover(left,top,scale);
+#else
+        rebuild|=cachedHover!=over;
+#endif
+        if(rebuild){
             if(shelfImage==null||shelfImage.Width!=width||shelfImage.Height!=height){
                 if(shelfImage!=null)shelfImage.Dispose();
                 shelfImage=new Bitmap(width,height,PixelFormat.Format32bppPArgb);
@@ -184,6 +240,7 @@ internal sealed partial class CardRoom
             hits.RemoveRange(first,hits.Count-first);
             cachedScale=scale;cachedEpoch=shelfEpoch;cachedStart=startTile;
             cachedHover=over;cachedFocus=selected;lastEditor=editing;lastScopeFocus=scope;
+            cachedRailPress=pressed=="scrollGrid";
         }
         int shift=(int)Math.Round((1-SideFold)*682*scale);
         var frame=g.Save();
@@ -206,11 +263,14 @@ internal sealed partial class CardRoom
         if(filled)using(var b=new SolidBrush(color))g.FillPolygon(b,pts);
         using(var p=new Pen(color,1.35f){LineJoin=LineJoin.Round})g.DrawPolygon(p,pts);
     }
-    void PaintBrowser(Graphics g){
-        bool pet=drawer==StudioIndex.Friends;
+    static RectangleF BrowserPaper(Graphics g){
         var card=R(408,83,644,604);
         Drop(g,card,27,2);Fill(g,card,A(C(0xfffdf9),249),27);Frame(g,card,Color.White,1.1f,27);
-        Zone(card,"blank");
+        return card;
+    }
+    void PaintBrowser(Graphics g){
+        bool pet=drawer==StudioIndex.Friends;
+        Zone(BrowserPaper(g),"blank");
         string title=pet?"换伙伴":strip.Costuming?"换造型":"装扮";
         Label(g,title,R(435,96,88,46),22,night,true,-1);
         string count=strip.Items.Count+(pet?" 位":" 件");

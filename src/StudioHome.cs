@@ -87,6 +87,7 @@ internal sealed partial class CardRoom
         liveWindow=true;oldFrame=-1;WakeRoom();Focus();Invalidate();
     }
     void DisposeHome(){
+        CancelFanWrite();
         if(session==null)return;
         session=null;applyFit=null;parentStudio=null;
         ReleaseStudioArt();

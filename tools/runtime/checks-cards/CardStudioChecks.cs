@@ -95,6 +95,15 @@ internal sealed partial class CardRoom
     void TurnRemaining(){
         AssertUI(modal==2&&book.Pending,"a sealed fan is waiting for input");
         StepHome(.72);RunHome("autoFan");StepHome(5.4);
+        // The embedded Studio advances a virtual clock but prewrites each
+        // turn on a real worker. Let it run without bypassing the live path.
+        if(liveWindow&&WaitingFan){
+            var timeout=Stopwatch.StartNew();
+            while(WaitingFan&&FanAnimating&&timeout.ElapsedMilliseconds<3000){
+                System.Threading.Thread.Sleep(1);
+                Advance(now+1.0/32);
+            }
+        }
         AssertUI(!WaitingFan&&!book.Pending&&!autoFan,"all cards revealed sequentially");
     }
     void StepHome(double seconds){
@@ -825,6 +834,13 @@ partial class DesktopCat
     }
     internal void TestEmbeddedStudio(string dest){
         TestTrayGesture();
+        var recipes=StudioRecipes();
+        VerifyWindow(ReferenceEquals(recipes,StudioRecipes()),"reuse recipes on Studio reopen");
+#if PAW_PACKS
+        PawCatalog.Publish(PawCatalog.Current);
+        VerifyWindow(!ReferenceEquals(recipes,StudioRecipes())&&recipes.Entries.Count==StudioRecipes().Entries.Count,
+            "reload recipes when packs are republished");
+#endif
         var folder=Path.GetDirectoryName(config);
         int baseline=0,after=0;
         string snapshot=File.ReadAllText(PartnerFile),settings=File.ReadAllText(config);

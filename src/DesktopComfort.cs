@@ -127,14 +127,22 @@ partial class DesktopCat
         displayChanged=false;
         if(!ready || mon==monitor || refresh)handoff.Reset();
         if(!refresh && ready && mon==monitor && ++workAreaPoll%80!=0)return false;
-        Rectangle work=test ? SystemInformation.VirtualScreen : Screen.FromPoint(reference).WorkingArea;
+        Screen screen=test?null:Screen.FromPoint(reference);
+        Rectangle work=test ? SystemInformation.VirtualScreen : screen.WorkingArea;
         uint dx,dy;
         float next=!test && GetDpiForMonitor(mon,0,out dx,out dy)==0 ? dx/96f : 1;
-        if(ready && monitor==mon && work==pocketArea && next==dpi)return false;
+        // A refresh-rate-only change need not invalidate any geometry.
+        if(ready && monitor==mon && work==pocketArea && next==dpi)
+        {
+            if(refresh && !test)autoHz=DisplayRate(screen.DeviceName);
+            return false;
+        }
         bool interrupt=refresh||!ready||test||role.Spot!=Partner.Classic||sample.reset||
             sample.press!=0||sample.raw!=0||sample.leftHeld||sample.dragging||sample.grab||
             sample.scroll!=0||sample.volume!=0||sample.menu||sample.noPointer;
         if(handoff.Hold(pocketArea,work,reference,dpi,next,sample.time,interrupt))return false;
+        // Only adopt a new monitor clock once the edge handoff has committed.
+        if(!test)autoHz=DisplayRate(screen.DeviceName);
         monitor=mon; dpi=next; pocketArea=work; ready=true;
         return true;
     }

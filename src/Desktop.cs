@@ -88,6 +88,11 @@ partial class DesktopCat : Form
         if(m.Msg==0x2b1||m.Msg==0x218)PackWindowMessage(m.Msg,m.WParam.ToInt32());
 #endif
         if(m.Msg==0x007e || m.Msg==0x001a || m.Msg==0x02e0)displayChanged=true;
+        if (m.Msg == FrameReadyMessage)
+        {
+            if(framePacer!=null)framePacer.Dispatch();
+            return;
+        }
         if (m.Msg == 0xff)
             ReadWheel(m.LParam);
         if (m.Msg == 0x0312 && m.WParam.ToInt32() == 1)
@@ -145,7 +150,7 @@ partial class DesktopCat : Form
             if (!legacy && !menuOpen) BeginInvoke((Action)ToggleStudio);
             return;
         }
-        if (paused || legacy || menuOpen || studio.Visible || clock.Elapsed.TotalSeconds < ignoreThrough) return;
+        if (paused || fullscreen || legacy || menuOpen || studio.Visible || clock.Elapsed.TotalSeconds < ignoreThrough) return;
         int delta=(flags&0x400)!=0?BitConverter.ToInt16(rawBuf,pos+2):0;
         bool active=!gameHidden;
         if(gameHidden)
@@ -161,7 +166,7 @@ partial class DesktopCat : Form
         if(!active){gameButtons|=pressed;return;}
         rawPress |= pressed;
         wheel -= delta;
-        if (timer.Interval > 12 && (pressed != 0 || wheel != 0 || !roster.Current.Fixed)) timer.Interval = 10;
+        WakeForInput(pressed!=0 || delta!=0);
     }
 
     static readonly string[] actions = { "idle", "walk", "run", "pawLeft", "pawRight", "pawBoth", "stretch", "loading", "roll", "meow", "purr360", "spinFall", "sit", "lieDown", "sleep", "wake" };
@@ -970,7 +975,12 @@ partial class DesktopCat : Form
             timer.Interval = test ? 1 : laserActive ? 10 : pose.state == "sleep" ? 48 : calm ? 22 : 10;
             if(!test && role.Spot==Partner.Classic)
                 timer.Interval=guide.Alpha==0?36:guide.Alpha<255?12:calm?18:timer.Interval;
-            if (!paint) { HideBetweenFrames(); return; }
+            if (SkipPetPresentation(input,paint))
+            {
+                // Monitor discovery and companion updates also use this cadence.
+                if(paint)count++;
+                return;
+            }
             if (!test && input.time > raise && !studio.Visible && pose.state != "roll")
             {
                 SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13);

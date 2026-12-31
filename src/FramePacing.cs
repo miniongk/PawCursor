@@ -53,39 +53,114 @@ partial class DesktopCat
         return true;
     }
 
+    // dmSize and dmDisplayFrequency in the 220-byte DEVMODEW. The API
+    // takes the display device name (not the adapter or primary frequency).
+    [StructLayout(LayoutKind.Explicit, Size=220)]
+    struct CurrentMode
+    {
+        [FieldOffset(68)] public ushort size;
+        [FieldOffset(184)] public int hz;
+    }
+    [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+    static extern bool EnumDisplaySettingsW(string device,int mode,ref CurrentMode data);
+
+    // Automatic animation uses a whole divisor on very fast panels.
+    // A manual limit is always authoritative, including rates below 30 Hz.
+    internal static int MonitorRate(int hz)
+    {
+        if(hz<24 || hz>1000)return 60;
+        return hz/((hz+143)/144);
+    }
+    internal static int DisplayRate(string device)
+    {
+        var mode=new CurrentMode{size=220};
+        return EnumDisplaySettingsW(device,-1,ref mode)?MonitorRate(mode.hz):60;
+    }
+
+    int autoHz=60;
+    long motionUntil;
+    bool wakePending;
+    bool SuspendedFrame {get{return paused || fullscreen || gameHidden || menuOpen || legacy || PanelOpen;}}
+    void WakeForInput(bool action)
+    {
+        // Keep clicks and wheel deltas in the existing input accumulator.
+        // Coalesce motion reports, which can arrive thousands of times/s.
+        if(test || shuttingDown || !started || (!action && roster.Current.Fixed))return;
+        if(SuspendedFrame)return;
+        if(!action && guide.Alpha==0)return;
+        if(!reducedMotion && !useFormsTimer)
+            motionUntil=clock.ElapsedTicks+Stopwatch.Frequency/12;
+        if(timer.Interval<=12 || !timer.Enabled || wakePending)return;
+        // Without the deadline pacer, raw reports must never become a paint
+        // loop. Switch to the existing fast timer just once per idle period.
+        if(reducedMotion || useFormsTimer){timer.Interval=10;return;}
+        wakePending=true;
+        BeginInvoke((Action)DispatchInputWake);
+    }
+    void DispatchInputWake()
+    {
+        wakePending=false;
+        if(shuttingDown || IsDisposed || !timer.Enabled || SuspendedFrame)return;
+        timer.Interval=10;
+        ScheduleFrame(this,EventArgs.Empty);
+    }
+
+    bool ActiveCadence(long now)
+    {
+        return timer.Interval<=12 || (now<motionUntil && guide.Alpha!=0);
+    }
+
     void ScheduleFrame(object sender, EventArgs args)
     {
         if (shuttingDown || IsDisposed || drawing) return;
-        bool paint = !frameLimit.Enabled || PaintDue(clock.ElapsedTicks, frameLimit.Hz, ref nextPaint);
-        // The deterministic test advances its script once per presented frame.
-        if (!test || paint) Tick(paint);
-        if (!frameLimit.Enabled || shuttingDown || IsDisposed || !started) return;
-
-        // Tick already chooses the cadence for cats, companions and fades.
-        // Don't wake the thread pool during a slow interval or a suspended scene.
-        if (paused || fullscreen || gameHidden || menuOpen || legacy || PanelOpen)
+        long now=clock.ElapsedTicks;
+        bool automatic=!test && !frameLimit.Enabled && !reducedMotion && !useFormsTimer;
+        int hz=frameLimit.Enabled?frameLimit.Hz:automatic && ActiveCadence(now)?autoHz:0;
+        bool paint=hz==0 || PaintDue(now,hz,ref nextPaint);
+        // Low manual caps still need pointer, animation and visibility updates.
+        // An early wake at normal rates can simply re-arm for the deadline.
+        if(paint || (!test && hz<30))Tick(paint);
+        if(shuttingDown || IsDisposed || !started)return;
+        if (SuspendedFrame)
         {
-            nextPaint = 0;
+            motionUntil=nextPaint=0;
             timer.Start();
             return;
         }
-        if (timer.Interval > 10 || reducedMotion || useFormsTimer)
+        if ((!automatic && !frameLimit.Enabled) || reducedMotion || useFormsTimer || !ActiveCadence(now))
         {
+            if(!frameLimit.Enabled)nextPaint=0;
             timer.Start();
             return;
         }
+        // A first input, display change or slow-to-active transition can
+        // select a new clock while Tick is running. Count this frame once.
+        if(automatic && (hz!=autoHz || nextPaint==0))
+            nextPaint=now+Stopwatch.Frequency/autoHz;
         if (framePacer == null) framePacer = new FramePacer(this);
-        // Even at 1 Hz, sample input and advance motion at least every 33 ms
-        // during activity. Only due frames rasterize and update the overlays.
         long remaining = nextPaint - clock.ElapsedTicks;
         if (framePacer.Arm(Math.Min(remaining, Stopwatch.Frequency / 30))) timer.Stop();
         else
         {
-            // On older systems the Forms timer still observes the paint limit.
+            // Older Windows builds might not support high-resolution timers.
             ReleasePacer();
             useFormsTimer = true;
             timer.Start();
         }
+    }
+
+    // One posted notification per one-shot. BeginInvoke allocates an async
+    // result and an invocation record on every active frame.
+    const int FrameReadyMessage=0x8000+0x51;
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        // A notification queued to a retired HWND cannot wake its replacement.
+        if(!shuttingDown && framePacer!=null)
+        {
+            ReleasePacer();
+            if(started)timer.Start();
+        }
+        base.OnHandleDestroyed(e);
     }
 
     // A one-shot is armed only after the UI finishes a frame. At most one
@@ -99,6 +174,10 @@ partial class DesktopCat
         static extern bool SetWaitableTimer(SafeWaitHandle handle, ref long due, int period,
             IntPtr callback, IntPtr arg, bool resume);
 
+        [DllImport("user32.dll", ExactSpelling=true)]
+        static extern bool PostMessageW(IntPtr hwnd,int msg,IntPtr w,IntPtr l);
+        readonly IntPtr target;
+        int waiting;
         readonly DesktopCat owner;
         readonly Action dispatch;
         readonly RegisteredWaitHandle registration;
@@ -106,6 +185,7 @@ partial class DesktopCat
         internal FramePacer(DesktopCat owner)
         {
             this.owner = owner;
+            target=owner.Handle;
             dispatch = Dispatch;
             SafeWaitHandle = CreateWaitableTimerEx(IntPtr.Zero, null, HighResolution, SynchronizeAndModify);
             if (!SafeWaitHandle.IsInvalid)
@@ -121,13 +201,16 @@ partial class DesktopCat
 
         void Wake(object state, bool timedOut)
         {
+            Interlocked.Exchange(ref waiting,1);
+            if(PostMessageW(target,FrameReadyMessage,IntPtr.Zero,IntPtr.Zero))return;
             try { owner.BeginInvoke(dispatch); }
             catch (InvalidOperationException) { } // Window closed while the wait completed.
         }
 
-        void Dispatch()
+        internal void Dispatch()
         {
-            if (owner.framePacer == this) owner.ScheduleFrame(this, EventArgs.Empty);
+            if (owner.framePacer==this && Interlocked.Exchange(ref waiting,0)!=0)
+                owner.ScheduleFrame(this,EventArgs.Empty);
         }
 
         protected override void Dispose(bool disposing)

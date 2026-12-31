@@ -69,6 +69,20 @@ partial class DesktopCat
             voice = kitten.voice,
             motionCue = kitten.motionCue
         };
+        // Keep input, motion and sound cues above live while the classic
+        // follower yields to text. Do not build a surface that cannot be seen.
+        if(PetHidden)
+        {
+#if PAW_CARD_LAB
+            EndCardTrail();
+            // A hidden pose may cross monitors. Do not reuse its last visible
+            // edge correction or pointer velocity for the first new silhouette.
+            previousModel=0;
+            hasTip=false;
+            if(model!=null)model.CardRestWalk=false;
+#endif
+            return pose;
+        }
         if(!paint)return pose;
 #if PAW_CARD_LAB
         Posture displayed=kitten.pose;
