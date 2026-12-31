@@ -1129,9 +1129,17 @@ sealed partial class StudioWindow
         PrefClick("prefBack",0);PreferenceFrame(null,null);
         PrefClick("pref",PrefDisplay);PreferenceFrame(path,n<6?"30-display-"+n:null);
         PrefClick("prefBack",0);PreferenceFrame(null,null);
-        PrefClick("pref",PrefTalk);PreferenceFrame(path,n<6?"31-talk-"+n:null);
-        foreach(var field in talkFields)
-            CardStudioChecks.Check(ClientRectangle.Contains(field.Bounds),"AI speech input outside scaled Studio");
+        // A small desktop or a DPI transition can constrain the real HWND
+        // after the requested size has already been recorded.
+        if(n==8){ClientSize=new Size(900,590);PreferenceFrame(null,null);}
+        PrefClick("pref",PrefTalk);PreferenceFrame(path,n<6||n==8?"31-talk-"+n:null);
+        for(int i=0;i<talkFields.Length;i++){
+            var field=talkFields[i];
+            var hit=zones.Find(z=>z.Tag=="talkField"&&z.Index==i).Rect;
+            var zone=new RectangleF(hit.Left*dpi,hit.Top*dpi,hit.Width*dpi,hit.Height*dpi);
+            CardStudioChecks.Check(ClientRectangle.Contains(field.Bounds)&&zone.Contains(field.Bounds),
+                "AI speech input outside scaled Studio "+n+" client "+ClientSize+" field "+field.Bounds+" scale "+dpi);
+        }
         var keyField=talkFields[2];keyField.Text="discard";
         PrefClick("prefBack",0);PreferenceFrame(null,null);
         CardStudioChecks.Check(talkFields==null&&keyField.IsDisposed,"leaving speech must retire inputs");

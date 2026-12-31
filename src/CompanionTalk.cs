@@ -23,7 +23,7 @@ internal static class CompanionTalk
     [DataContract]
     internal sealed class Config
     {
-        [DataMember] internal bool Enabled;
+        [DataMember] internal bool Enabled=false;
         [DataMember] internal int Interval=300, Hold=5;
         [DataMember] internal string Url="", Model="", Key="";
         internal bool Ready {get{return Key.Length!=0;}}

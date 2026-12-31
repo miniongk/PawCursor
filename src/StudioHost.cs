@@ -107,8 +107,23 @@ sealed partial class StudioWindow
         if(!IsHandleCreated)return;
         ReleaseCapture();SendMessage(Handle,0xa1,2,0);
     }
+    // Windows can constrain the requested form size after it creates or
+    // moves the HWND. Keep native editors, drawing and hit tests in the same
+    // coordinate system, including a transition to a smaller display.
+    void FitStudioSurface(){
+        if(Lounge==null||Trying||WindowState==FormWindowState.Minimized||
+            ClientSize.Width<1||ClientSize.Height<1)return;
+        dpi=Math.Min(ClientSize.Width/LogicalW,ClientSize.Height/LogicalH);
+    }
+    protected override void OnClientSizeChanged(EventArgs e){
+        base.OnClientSizeChanged(e);
+        if(Lounge==null||IsDisposed||Disposing||Trying)return;
+        FitStudioSurface();
+        if(IsPreferences)Invalidate();
+    }
     void OpenOptions(bool first){
         if(Lounge==null)return;
+        FitStudioSurface();
         PreferencePage(first?PrefHome:settingsTab);
         stageReset=true;lastTick=watch.Elapsed.TotalSeconds;
         homeShowing=false;Lounge.Park();
