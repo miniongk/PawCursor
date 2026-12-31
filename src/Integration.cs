@@ -308,13 +308,19 @@ partial class DesktopCat
 #endif
         if(roster.HasPrevious) SelectRole(roster.Previous);
     }
+    internal static void AttachStudioShortcut(NotifyIcon icon,Action toggle)
+    {
+        // NotifyIcon sends MouseUp twice but only one MouseClick for a
+        // double-click. No timer or extra latency for a normal single click.
+        icon.MouseClick+=delegate(object sender,MouseEventArgs e)
+        {
+            if(e.Button==MouseButtons.Left)toggle();
+        };
+    }
     void ConnectPartners()
     {
         tray.ContextMenuStrip=trayMenu;
-        tray.MouseUp+=delegate(object sender,MouseEventArgs e)
-        {
-            if(e.Button==MouseButtons.Left && !shuttingDown)ToggleStudio();
-        };
+        AttachStudioShortcut(tray,ToggleStudio);
         trayMenu.Opening+=delegate(object sender,CancelEventArgs args)
         {
             args.Cancel=false;

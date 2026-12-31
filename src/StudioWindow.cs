@@ -269,7 +269,8 @@ sealed partial class StudioWindow : Form
             if(Trying)EndTry();
             stageTimer.Stop();
 #if PAW_CARD_LAB
-            DropHome();
+            // Preferences borrows the room's renderer and images until FinishPaint.
+            if(!painting)DropHome();
 #endif
             RetireStudio(false);
         }
@@ -278,8 +279,10 @@ sealed partial class StudioWindow : Form
 #endif
         base.OnVisibleChanged(e);
     }
+    bool disposeAfterPaint;
     protected override void Dispose(bool disposing)
     {
+        if(disposing && painting){disposeAfterPaint=true;return;}
         if (disposing && !IsDisposed)
         {
 #if PAW_ANIMALS
@@ -907,9 +910,15 @@ sealed partial class StudioWindow : Form
         // An STA wait inside Parallel.For can pump another WM_PAINT. Never
         // render into, or release, a scratch image while the outer draw owns it.
         painting=false;
+        if(disposeAfterPaint){disposeAfterPaint=false;Dispose();return;}
         if(releasePending){
             releasePending=false;
-            if(!Visible || Disposing || IsDisposed)RetireStudio(Disposing || IsDisposed);
+            if(!Visible || Disposing || IsDisposed){
+#if PAW_CARD_LAB
+                DropHome();
+#endif
+                RetireStudio(Disposing || IsDisposed);
+            }
         }
         if(paintAgain){
             paintAgain=false;

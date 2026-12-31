@@ -321,7 +321,7 @@ partial class DesktopCat : Form
     }
     void ToggleStudio()
     {
-        if (test || IsDisposed) return;
+        if (test || shuttingDown || Disposing || IsDisposed || studio.IsDisposed || studio.Disposing) return;
 #if PAW_CARD_LAB
         if(cards!=null){if(!cards.IsDisposed)cards.Activate();return;}
 #endif

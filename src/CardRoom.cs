@@ -96,9 +96,14 @@ internal sealed partial class CardRoom : Form
         ClientSize=new Size((int)(W*scale),(int)(H*scale));
         Location=new Point(area.Left+(area.Width-Width)/2,area.Top+(area.Height-Height)/2);
     }
+    // Waiting for the raster workers on an STA can dispatch the tray or
+    // close message. A detached room still owns its renderer until the
+    // outer frame (including the wearable hit mask) has finished.
+    bool renderingRoom,disposeAfterFrame;
     protected override void Dispose(bool disposing){
         if(disposing && !IsDisposed){
             liveWindow=false;
+            if(renderingRoom){disposeAfterFrame=true;timer.Stop();return;}
             DisposeHome();CloseProof();timer.Dispose();sounds.Dispose();CardTrailPreview.Release(renderer);
             renderer.ReleasePicture();
             if(roomScratch==null)roomScratch=new WeakReference<Cat>(null);
@@ -617,8 +622,18 @@ internal sealed partial class CardRoom : Form
         return base.ProcessCmdKey(ref msg,keys);
     }
     protected override void OnPaint(PaintEventArgs e){
-        base.OnPaint(e);
-        if(StudioPage)PaintHome(e.Graphics,ScaleUi);else PaintRoom(e.Graphics,ScaleUi);
+        if(IsDisposed||Disposing||disposeAfterFrame)return;
+        if(renderingRoom){paintAfter=true;return;}
+        renderingRoom=true;
+        try{
+            base.OnPaint(e);
+            if(disposeAfterFrame)return;
+            if(StudioPage)PaintHome(e.Graphics,ScaleUi);else PaintRoom(e.Graphics,ScaleUi);
+        }finally{
+            renderingRoom=false;
+            if(disposeAfterFrame)Dispose();
+            else if(paintAfter){paintAfter=false;Invalidate();}
+        }
     }
 }
 #endif

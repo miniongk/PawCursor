@@ -748,7 +748,24 @@ partial class DesktopCat
         studio.Lounge.SavedPreferencesCheck(dest);
         studio.HidePanel();
     }
+    static void TestTrayGesture(){
+        // Dispatch the same WinForms notifications without installing a real icon.
+        using(var icon=new NotifyIcon()){
+            int toggles=0;
+            AttachStudioShortcut(icon,delegate{toggles++;});
+            const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            var down=typeof(NotifyIcon).GetMethod("WmMouseDown",flags);
+            var up=typeof(NotifyIcon).GetMethod("WmMouseUp",flags);
+            foreach(int count in new[]{1,2,1}){
+                down.Invoke(icon,new object[]{new Message(),MouseButtons.Left,count});
+                up.Invoke(icon,new object[]{new Message(),MouseButtons.Left});
+                if(count==2)VerifyWindow(toggles==1,"tray double click toggled twice");
+            }
+            VerifyWindow(toggles==2,"single click and subsequent separate click");
+        }
+    }
     internal void TestEmbeddedStudio(string dest){
+        TestTrayGesture();
         var folder=Path.GetDirectoryName(config);
         int baseline=0,after=0;
         string snapshot=File.ReadAllText(PartnerFile),settings=File.ReadAllText(config);
@@ -801,6 +818,10 @@ partial class DesktopCat
                 VerifyWindow(draft.Active.Title=="黑糖"&&draft.Active.Who.Number==draft.Album.Cards.Find(x=>x.Kind==RewardKind.Pet).Number,"numbered card restored");
                 draft.Change(draft.Get(PetCard.Native(18)));
                 page.ApplyHidden();VerifyWindow(!studio.Visible&&roster.Current.Id==18,"dog applied");
+            }else if(n==7){
+                // A close can be delivered by a nested UI message during a render.
+                // Keep drawing resources alive until the outer frame unwinds.
+                page.CloseDuringFrame(studio.HidePanel);
             }else{
                 VerifyWindow(roster.Current.Id==18&&draft.Active.Who.Id==18&&!draft.Changed,"dog restored");
                 page.HiddenCycle(dest,n);studio.HomeOption("settings");studio.ScaleOptionsCheck(dest,n);studio.HidePanel();
@@ -997,6 +1018,18 @@ sealed partial class StudioWindow
 }
 internal sealed partial class CardRoom
 {
+    internal void CloseDuringFrame(Action close){
+        bool fired=false;
+        Paint+=delegate{
+            if(fired)return;
+            fired=true;close();
+            CardStudioChecks.Check(!IsDisposed&&renderer!=null&&session!=null,"released an in-flight Studio frame");
+        };
+        using(var bmp=new Bitmap(1080,720))
+        using(var g=Graphics.FromImage(bmp))
+        using(var ev=new PaintEventArgs(g,new Rectangle(0,0,1080,720)))OnPaint(ev);
+        CardStudioChecks.Check(fired&&IsDisposed&&renderer==null&&session==null,"deferred page cleanup");
+    }
     internal StudioSession TestSession {get{return session;}}
     internal void SavedPreferencesCheck(string path)
     {
