@@ -2,6 +2,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Windows.Forms;
 using Pocket;
 
@@ -56,15 +57,16 @@ internal sealed partial class CardRoom
 sealed partial class StudioWindow
 {
     // Retain the existing setting IDs for the Windows shell integration.
-    const int PrefHome=-1,PrefSound=0,PrefKeys=1,PrefMode=2,PrefGuard=3,PrefPointer=5,PrefMoves=6,PrefLook=7;
-    static readonly int[] PrefIndex={PrefMode,PrefGuard,PrefPointer,PrefSound,PrefKeys,WindowsPage,PrefMoves};
+    const int PrefHome=-1,PrefSound=0,PrefKeys=1,PrefMode=2,PrefGuard=3,PrefPointer=5,PrefMoves=6,PrefLook=7,PrefDisplay=8;
+    static readonly int[] PrefIndex={PrefMode,PrefGuard,PrefDisplay,PrefPointer,PrefSound,PrefKeys,WindowsPage,PrefMoves};
     bool previewOnPlinth,fromMode;
     double prefPat=-5;
     bool IsPreferences {get{return Lounge!=null&&!homeShowing;}}
     bool ToolsPage {get{return settingsTab==PrefMoves||settingsTab==PrefLook;}}
     void PreferencePage(int id)
     {
-        if(id<PrefHome||id>PrefLook)return;
+        if(id<PrefHome||id>PrefDisplay)return;
+        if(id!=PrefDisplay&&!painting)ReleaseFadePreview();
         if(settingsTab==PrefMoves&&id!=PrefMoves){currentActionLabel=queuedPreviewDemo="";activeExpression=10;}
         if(id!=PrefGuard||settingsTab!=PrefGuard)fromMode=id==PrefGuard&&settingsTab==PrefMode;
         settingsTab=id;
@@ -97,6 +99,11 @@ sealed partial class StudioWindow
         if(key=="prefBack"){PreferenceBack();return true;}
         if(key=="guardPage"){PreferencePage(PrefGuard);return true;}
         if(key=="audio"){PreferencePage(PrefSound);return true;}
+        if(key=="fadeActive"||key=="fadeSeconds"){
+            int delay=key=="fadeActive"?(current.PetFadeDelay>0?0:3):fadeSeconds[id];
+            if(ComfortChanged!=null)ComfortChanged("fadeDelay",delay);
+            Invalidate();return true;
+        }
         if(key=="packPrompt"){
             promptSaveError=!Lounge.SwitchPackNotices();
             Invalidate();return true;
@@ -155,6 +162,49 @@ sealed partial class StudioWindow
         if(!still)Invalidate(Rectangle.Ceiling(R(28*dpi,96*dpi,349*dpi,296*dpi)));
         return true;
     }
+    void PaintPreferencePet(Graphics g,RectangleF box)
+    {
+        if(previewOnPlinth){
+            g.TranslateTransform(205,336);
+            double time=watch.Elapsed.TotalSeconds,age=time-prefPat;
+            double rub=age>=0&&age<.95?Math.Sin(age*Math.PI/.95):0;
+            float factor=settingsTab==PrefMode?1+.13f*(Selection.Size-1):1;
+            Lounge.PreferencesPortrait(g,time,rub,factor);
+        }else{
+            g.TranslateTransform(box.X,box.Y);
+            PaintActors(g);
+        }
+    }
+    Bitmap fadePreview;
+    void ReleaseFadePreview()
+    {
+        if(fadePreview!=null){fadePreview.Dispose();fadePreview=null;}
+    }
+    void PaintFadePreview(Graphics g,RectangleF box)
+    {
+        // Fade only the finished character. Applying alpha to individual parts
+        // would expose hidden markings and tint the platform underneath.
+        var rect=new Rectangle(12,79,370,314);
+        int w=(int)Math.Ceiling(rect.Width*dpi),h=(int)Math.Ceiling(rect.Height*dpi);
+        if(fadePreview==null||fadePreview.Width!=w||fadePreview.Height!=h){
+            ReleaseFadePreview();
+            fadePreview=new Bitmap(w,h,PixelFormat.Format32bppPArgb);
+        }
+        using(var layer=Graphics.FromImage(fadePreview)){
+            layer.Clear(Color.Transparent);
+            layer.InterpolationMode=g.InterpolationMode;
+            layer.SmoothingMode=g.SmoothingMode;
+            layer.ScaleTransform(w/(float)rect.Width,h/(float)rect.Height);
+            layer.TranslateTransform(-rect.X,-rect.Y);
+            PaintPreferencePet(layer,box);
+        }
+        using(var attr=new ImageAttributes()){
+            attr.SetColorMatrix(new ColorMatrix{Matrix33=1-DisplayFade*.01f});
+            g.InterpolationMode=InterpolationMode.NearestNeighbor;
+            g.PixelOffsetMode=PixelOffsetMode.Half;
+            g.DrawImage(fadePreview,rect,0,0,w,h,GraphicsUnit.Pixel,attr);
+        }
+    }
     void PreferenceStage(Graphics g)
     {
         g.InterpolationMode=InterpolationMode.HighQualityBilinear;
@@ -164,16 +214,8 @@ sealed partial class StudioWindow
         try{
             var area=R(12,79,370,ToolsPage?290:314);
             g.SetClip(area,CombineMode.Intersect);
-            if(previewOnPlinth){
-                g.TranslateTransform(205,336);
-                double time=watch.Elapsed.TotalSeconds,age=time-prefPat;
-                double rub=age>=0&&age<.95?Math.Sin(age*Math.PI/.95):0;
-                float factor=settingsTab==PrefMode?1+.13f*(Selection.Size-1):1;
-                Lounge.PreferencesPortrait(g,time,rub,factor);
-            }else{
-                g.TranslateTransform(box.X,box.Y);
-                PaintActors(g);
-            }
+            if(settingsTab==PrefDisplay && DisplayFade>0)PaintFadePreview(g,box);
+            else PaintPreferencePet(g,box);
         }finally{
             if(previewCat!=null)previewCat.OnPlinth=false;
             g.Restore(savedState);
@@ -230,8 +272,9 @@ sealed partial class StudioWindow
         switch(id){
             case PrefMode:return words.Mode;
             case PrefGuard:return words.Guard;
+            case PrefDisplay:return words.Display;
             case PrefPointer:return T("指针与玩具","Pointer & toys");
-            case PrefSound:return T("声音与外观","Sound & appearance");
+            case PrefSound:return words.SoundLanguage;
             case PrefKeys:return T("快捷键","Shortcuts");
             case WindowsPage:return T("启动与系统","Startup & system");
             case PrefMoves:case PrefLook:return T("动作与造型","Actions & styles");
@@ -243,6 +286,7 @@ sealed partial class StudioWindow
         switch(id){
             case PrefMode:return ModeName(Selection)+"   ·   "+Loc.Sizes[Selection.Size];
             case PrefGuard:return T("全屏、截图、拖选文字","Full screen, capture, selection");
+            case PrefDisplay:return words.DisplayHint;
             case PrefPointer:return PointerTitle(current.CursorToy);
             case PrefSound:return (Book.Muted?words.MutedAll:VolLevels[Book.Levels[family]]+"%")+"   ·   "+Locale.NativeNames[current.Lang];
             case PrefKeys:return current.StudioKey?"Alt + P":words.PauseKey;
@@ -265,6 +309,9 @@ sealed partial class StudioWindow
                     g.DrawBezier(p,2,-9,-11,-9,-12,8,0,9);
                     g.DrawBezier(p,0,9,6,9,9,5,9,1);
                     g.DrawBezier(p,9,1,3,4,-2,-3,2,-9);break;
+                case PrefDisplay:
+                    g.DrawRectangle(p,-9,-7,18,12);g.DrawLine(p,-5,9,5,9);
+                    g.DrawLine(p,0,5,0,9);break;
                 case PrefPointer:
                     g.DrawPolygon(p,new[]{new Point(-7,-9),new Point(9,-2),new Point(3,0),new Point(9,6),
                         new Point(6,9),new Point(0,3),new Point(-2,9)});break;
@@ -297,10 +344,10 @@ sealed partial class StudioWindow
         for(int i=0;i<PrefIndex.Length;i++){
             int id=PrefIndex[i];
             bool hot=IsHover("pref",id);
-            float y=175+i*66;
-            var zone=R(406,y-31,549,62);
+            float y=171+i*59;
+            var zone=R(406,y-27,549,54);
             if(hot)FillRound(g,zone,16,C(0xfbf2e7),Color.Transparent,0);
-            if(i!=0)Divider(g,475,y-33,933);
+            if(i!=0)Divider(g,475,y-29,933);
             Dot(g,442,y,18,hot?C(0xffe4c4):C(0xf6eee3));
             SettingIcon(g,id,442,y,hot?accentInk:C(0x99643e));
             string title=PrefTitle(id),summary=PrefSummary(id);
@@ -344,6 +391,7 @@ sealed partial class StudioWindow
             switch(settingsTab){
                 case PrefMode:FollowPane(g);break;
                 case PrefGuard:GuardPane(g);break;
+                case PrefDisplay:DisplayPane(g);break;
                 case PrefPointer:PointerPane(g);break;
                 case PrefSound:SoundPane(g);break;
                 case PrefKeys:ShortcutsPane(g);break;
@@ -429,6 +477,35 @@ sealed partial class StudioWindow
         AddZone(r,command,id,title);
     }
     bool promptSaveError;
+    void PetFadeRow(Graphics g,float y)
+    {
+        int value=DisplayFade;
+        Write(g,words.PetFade,R(Px,y,Pw-70,28),14,ink,true,true);
+        Write(g,value+"%",R(Px+Pw-44,y,50,28),14,accentInk,true);
+        petFadeTrack=R(Px,y+32,Pw,8);
+        FillRound(g,petFadeTrack,4,C(0xe6ddd3),Color.Transparent,0);
+        float fill=petFadeTrack.Width*value/90f;
+        if(fill>0)FillRound(g,R(petFadeTrack.X,petFadeTrack.Y,Math.Max(8,fill),petFadeTrack.Height),4,accent,Color.Transparent,0);
+        float thumb=petFadeTrack.X+fill;
+        Dot(g,thumb,petFadeTrack.Y+4,IsHover("petFade",0)||dragFade>=0?9:8,Color.White);
+        Dot(g,thumb,petFadeTrack.Y+4,IsHover("petFade",0)||dragFade>=0?7:6,accent);
+        var hit=R(Px-8,y+22,Pw+16,28);
+        AddZone(hit,"petFade",0,words.PetFade+" "+value+"%");
+    }
+    static readonly int[] fadeSeconds={1,3,5,10};
+    void DisplayPane(Graphics g)
+    {
+        PetFadeRow(g,157);
+        SettingRow(g,220,words.FadeActive,"fadeActive",current.PetFadeDelay>0);
+        if(current.PetFadeDelay>0){
+            Write(g,words.FadeWait,R(Px,274,215,38),13,muted,false,true);
+            Bar(g,R(Px+220,274,Pw-220,38),new[]{"1 s","3 s","5 s","10 s"},
+                Array.IndexOf(fadeSeconds,current.PetFadeDelay),"fadeSeconds",13);
+        }
+        Divider(g,Px,332,Px+Pw);
+        SettingRow(g,494,words.BodyOutline,"bodyOutline",Cat.BodyOutline);
+        SettingRow(g,552,words.ReduceMotion,"reduce",current.Reduce);
+    }
     void GuardPane(Graphics g)
     {
         int flags=current.PointerPolicy;
@@ -465,22 +542,19 @@ sealed partial class StudioWindow
     void SoundPane(Graphics g)
     {
         string group=family==0?T("动物和奶蛙","Animals & Milk Frog"):words.Families[family];
-        SettingRow(g,147,words.MuteAll,"mute",Book.Muted);
-        Write(g,words.Audio+"   ·   "+group,R(Px,203,380,35),14,ink,true,true);
-        PrefPill(g,R(Px+414,202,90,35),words.TrySound,"listen",0,false);
-        Bar(g,R(Px,248,Pw,40),new[]{Loc.Mute,"15%","35%","65%","100%"},Book.Levels[family],"vol",13);
+        SettingRow(g,157,words.MuteAll,"mute",Book.Muted);
+        Write(g,words.Audio+"   ·   "+group,R(Px,223,380,35),14,ink,true,true);
+        PrefPill(g,R(Px+414,222,90,35),words.TrySound,"listen",0,false);
+        Bar(g,R(Px,270,Pw,40),new[]{Loc.Mute,"15%","35%","65%","100%"},Book.Levels[family],"vol",13);
         string hint=current.Paused?T("继续陪伴后可试听。","Resume to hear the preview."):
             Book.Muted?words.WaitAll:Book.Levels[family]==0?words.WaitGroup:words.SoundTip;
-        SettingNote(g,294,hint);
+        SettingNote(g,324,hint);
         bool off=Lounge.PackUnavailable;
-        SettingRow(g,329,T("卡包音效","Pack sounds")+(off?T("  ·  已静音","  ·  Muted"):""),
+        SettingRow(g,381,T("卡包音效","Pack sounds")+(off?T("  ·  已静音","  ·  Muted"):""),
             "packSound",Lounge.PackEnabled&&!off,"",!off);
-        Divider(g,Px,384,Px+Pw);
-        SettingRow(g,397,words.BodyOutline,"bodyOutline",Cat.BodyOutline);
-        SettingRow(g,448,T("减弱动态","Reduce motion"),"reduce",current.Reduce);
-        Divider(g,Px,505,Px+Pw);
-        SettingTitle(g,521,Loc.LanguageSection);
-        Bar(g,R(Px,562,Pw,40),Locale.NativeNames,current.Lang,"lang",12.5f);
+        Divider(g,Px,460,Px+Pw);
+        SettingTitle(g,490,Loc.LanguageSection);
+        Bar(g,R(Px,537,Pw,43),Locale.NativeNames,current.Lang,"lang",12.5f);
     }
     void PointerPane(Graphics g)
     {

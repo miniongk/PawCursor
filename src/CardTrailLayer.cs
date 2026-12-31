@@ -198,7 +198,8 @@ partial class DesktopCat
             ClearTip(pixels,Side*4,box,cursor,dpi);
             Point origin=box.Location,src=Point.Empty;
             Size extent=box.Size;
-            var blend=new Blend{opacity=198,alpha=1};
+            var pet=host as DesktopCat;
+            var blend=new Blend{opacity=pet==null?(byte)198:pet.FadePet(198),alpha=1};
             if(!UpdateLayeredWindow(Handle,IntPtr.Zero,ref origin,ref extent,memoryDC,ref src,0,ref blend,2)){
                 Stop();return;
             }

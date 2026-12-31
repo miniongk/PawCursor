@@ -263,10 +263,18 @@ partial class DesktopCat
         else if(hotkeyRegistered)message+="   Alt + P";
         tray.Text=message.Length>63?message.Substring(0,63):message;
     }
+    static bool ValidFadeDelay(int seconds){return seconds==0||seconds==1||seconds==3||seconds==5||seconds==10;}
     void SetComfort(string option,int id)
     {
         bool keys=option=="pauseKey" || option=="studioKey";
         if(keys)ClearShortcuts();
+        if(option=="petFade" || option=="fadeDelay")
+        {
+            if(option=="petFade")petTransparency=Math.Min(90,Math.Max(0,id));
+            else if(ValidFadeDelay(id))petFadeDelay=id;
+            else return;
+            hasFadeSample=false;fadeUntil=fadeAmount=0;
+        }
         if(option=="pauseKey")pauseKey=id;
         if(option=="studioKey")studioShortcut=!studioShortcut;
         if(option=="middleKey")middleShortcut=!middleShortcut;

@@ -54,6 +54,7 @@ internal static class CardStudioChecks
                 using(var host=new DesktopCat(copy))host.SavedPreferencesTest(dest);
                 Check(start==File.ReadAllText(Path.Combine(copy,"album.v2")),"browsing altered saved cards");
             }
+            DesktopCat.TestDisplayProfile(Path.Combine(local,"display"));
             CardRoom.TestDisclosures(local);
             string partial=Path.Combine(local,"owned");Directory.CreateDirectory(partial);
             Outfits.Load(partial);CardCloset.Live=new CardCloset(partial);
@@ -82,7 +83,7 @@ internal static class CardStudioChecks
             File.WriteAllText(Path.Combine(profile,"partners.txt"),new Roster().Serialize());
             File.WriteAllText(Path.Combine(profile,"settings.txt"),"0,1,0,1,0,1,0,1,1,1,0,0,0,1,2,0,0,1,4,1");
             using(var host=new DesktopCat(profile))host.TestEmbeddedStudio(dest);
-            Console.WriteLine("PASS native Studio settings, 7 groups, 4 modes, back, escape, draft and 3 scales");
+            Console.WriteLine("PASS native Studio settings, 8 groups, 4 modes, back, escape, draft and 3 scales");
             Console.WriteLine("PASS studio + isolated profile");
             return 0;
         }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
@@ -748,6 +749,43 @@ partial class DesktopCat
         studio.Lounge.SavedPreferencesCheck(dest);
         studio.HidePanel();
     }
+    internal static void TestDisplayProfile(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        string file=Path.Combine(folder,"settings.txt");
+        const string baseline="0,1,35,1,0,1,0,1,1,1,0,0,0,1,2,0,0,1,4,1";
+        File.WriteAllText(file,baseline);
+        using(var first=new DesktopCat(folder)){
+            VerifyWindow(first.petTransparency==0 && first.FadePet(255)==255,"default companion stays opaque");
+            first.SetComfort("petFade",45);
+            VerifyWindow(first.FadePet(0)==0 && first.FadePet(198)==109,"respect hiding and trail strength");
+        }
+        using(var again=new DesktopCat(folder)){
+            VerifyWindow(again.petTransparency==45 && again.FadePet(255)==140 &&
+                again.BuildStudioState(1).PetTransparency==45,"saved companion transparency");
+            again.SetComfort("fadeDelay",3);
+            var tick=new Input{pointer=new Point(80,90),time=1,dt=.04};
+            again.TrackPetFade(tick);
+            VerifyWindow(again.FadePet(255)==255,"a stationary pointer stays opaque");
+            for(int i=0;i<4;i++){tick.pointer.X+=2;tick.time+=tick.dt;again.TrackPetFade(tick);}
+            VerifyWindow(again.FadePet(255)==140,"mouse movement fades");
+            tick.time+=2.98;again.TrackPetFade(tick);
+            VerifyWindow(again.FadePet(255)==140,"honour idle delay");
+            tick.time+=.04;again.TrackPetFade(tick);
+            VerifyWindow(again.FadePet(255)>140 && again.FadePet(255)<255,"restore gradually");
+            for(int i=0;i<8;i++){tick.time+=tick.dt;again.TrackPetFade(tick);}
+            VerifyWindow(again.FadePet(255)==255,"restore after inactivity");
+            again.reducedMotion=true;tick.scroll=120;again.TrackPetFade(tick);
+            VerifyWindow(again.FadePet(255)==140,"wheel and reduced motion");
+        }
+        using(var restored=new DesktopCat(folder)){
+            VerifyWindow(restored.petFadeDelay==3 && restored.petTransparency==45,"activity delay saved");
+        }
+        File.WriteAllText(file,baseline+",99,12");
+        using(var bad=new DesktopCat(folder))
+            VerifyWindow(bad.petTransparency==0 && bad.petFadeDelay==0,"invalid transparency ignored");
+        Console.WriteLine("PASS  companion opacity, delayed recovery, hiding and profile migration");
+    }
     static void TestTrayGesture(){
         // Dispatch the same WinForms notifications without installing a real icon.
         using(var icon=new NotifyIcon()){
@@ -901,6 +939,7 @@ sealed partial class StudioWindow
             PrefClick("prefTool",0);PreferenceFrame(null,null);
             CardStudioChecks.Check(settingsTab==PrefMoves&&activeTab==2,"actions page");
         }
+        if(pageId==PrefDisplay)VerifyDisplayPage(path);
         if(pageId==PrefGuard){
             if(Lounge.DailyMode){
                 bool enabled=Lounge.PackNotices;
@@ -915,13 +954,58 @@ sealed partial class StudioWindow
         PreferenceFrame(null,null);
         CardStudioChecks.Check(settingsTab==PrefHome,"return to settings");
     }
+    void VerifyDisplayPage(string path)
+    {
+        var old=ComfortChanged;
+        int transparency=current.PetTransparency,delay=current.PetFadeDelay;
+        int writes=0;
+        try{
+            ComfortChanged=(key,id)=>{
+                if(key=="petFade")current.PetTransparency=id;
+                else if(key=="fadeDelay")current.PetFadeDelay=id;
+                else throw new InvalidOperationException(key);
+                writes++;
+            };
+            current.PetTransparency=current.PetFadeDelay=0;
+            PreferenceFrame(null,null);
+            CardStudioChecks.Check(!zones.Exists(z=>z.Tag=="fadeSeconds"),"hide delay by default");
+            int fadeY=(int)Math.Round((petFadeTrack.Y+4)*dpi);
+            int fadeX=(int)Math.Round((petFadeTrack.X+petFadeTrack.Width/2)*dpi);
+            var half=new MouseEventArgs(MouseButtons.Left,1,fadeX,fadeY,0);
+            var end=new MouseEventArgs(MouseButtons.Left,1,fadeX+1000,fadeY,0);
+            OnMouseDown(half);OnMouseMove(end);
+            CardStudioChecks.Check(DisplayFade==90 && writes==0,"preview without disk writes");
+            Message msg=new Message();
+            ProcessCmdKey(ref msg,Keys.Escape);
+            CardStudioChecks.Check(DisplayFade==0 && writes==0 && settingsTab==PrefDisplay,"Esc cancels drag in place");
+            OnMouseDown(half);OnMouseMove(end);Capture=false;
+            CardStudioChecks.Check(DisplayFade==0 && writes==0,"capture loss cancels drag");
+            OnMouseDown(half);OnMouseMove(end);OnMouseUp(half);
+            CardStudioChecks.Check(DisplayFade==45 && writes==1,"save only once at release");
+            var reader=AccessibilityObject.GetChild(ChildIndex(focus));
+            CardStudioChecks.Check(reader.Role==AccessibleRole.Slider && reader.Value=="45","opacity accessible value");
+            ProcessCmdKey(ref msg,Keys.End);ProcessCmdKey(ref msg,Keys.PageDown);ProcessCmdKey(ref msg,Keys.Right);
+            CardStudioChecks.Check(DisplayFade==81,"opacity keyboard");
+            reader.Value="45";
+            PrefClick("fadeActive",0);PreferenceFrame(null,null);
+            CardStudioChecks.Check(current.PetFadeDelay==3 && zones.FindAll(z=>z.Tag=="fadeSeconds").Count==4,"delay choices");
+            PrefClick("fadeSeconds",2);PreferenceFrame(path,"21-display-active");
+            CardStudioChecks.Check(current.PetFadeDelay==5 && DisplayFade==45,"choose idle delay");
+            PrefClick("fadeActive",0);PreferenceFrame(null,null);
+            CardStudioChecks.Check(current.PetFadeDelay==0 && !zones.Exists(z=>z.Tag=="fadeSeconds"),"disable delay");
+        }finally{
+            ComfortChanged=old;current.PetTransparency=transparency;current.PetFadeDelay=delay;
+            dragFade=-1;Capture=false;
+        }
+    }
     internal void CheckNewPreferences(string path){
         PreferenceFrame(path,"19-settings");
-        CardStudioChecks.Check(zones.FindAll(z=>z.Tag=="pref").Count==7,"settings entry count");
+        CardStudioChecks.Check(zones.FindAll(z=>z.Tag=="pref").Count==8,"settings entry count");
         PrefCheckPage(path,PrefMode,"20-follow","prefMode size try");
         PrefCheckPage(path,PrefGuard,"21-guard","fullscreen captureHide keepClear dragGuard markClick overText");
+        PrefCheckPage(path,PrefDisplay,"21-display","petFade fadeActive bodyOutline reduce");
         PrefCheckPage(path,PrefPointer,"22-pointer","cursor cursorImport laserTrail toyReaction yarn");
-        PrefCheckPage(path,PrefSound,"23-audio","mute vol listen bodyOutline reduce lang");
+        PrefCheckPage(path,PrefSound,"23-audio","mute vol listen lang");
         PrefCheckPage(path,PrefKeys,"24-keys","studioKey middleKey pauseKey");
         PrefCheckPage(path,WindowsPage,"25-system","quit");
         CardStudioChecks.Check(startupEntry!=null,"startup entry read on demand");
@@ -969,7 +1053,8 @@ sealed partial class StudioWindow
             PrefClick("studioKey",0);PrefClick("middleKey",0);PrefClick("pauseKey",2);
             PrefClick("prefBack",0);PreferenceFrame(null,null);
             PrefClick("pref",PrefSound);PreferenceFrame(null,null);
-            PrefClick("vol",2);PrefClick("reduce",0);
+            PrefClick("vol",2);PrefClick("prefBack",0);PreferenceFrame(null,null);
+            PrefClick("pref",PrefDisplay);PreferenceFrame(null,null);PrefClick("reduce",0);
             PrefClick("bodyOutline",0);PreferenceFrame(null,null);
             CardStudioChecks.Check(Cat.BodyOutline!=outline,"outline must be live");
             PrefClick("bodyOutline",0);PrefClick("prefBack",0);PreferenceFrame(null,null);

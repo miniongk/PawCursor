@@ -203,6 +203,10 @@ partial class DesktopCat : Form
     }
     static readonly int TestFrames = 512 + 24 * Cat.CoatCount;
     bool paused, ready, drawing, started, yarn = true, hideFromCapture = true, laserTrail = true, toyReaction = true;
+    int petTransparency,petFadeDelay;
+    bool hasFadeSample;
+    Point fadePointer;
+    double fadeUntil,fadeAmount;
     int coat, lang, cursorToy, wheel, count, priorButtons, priorVol;
     string customCursorPath = "";
     double last, raise, lastVolume = -1;
@@ -244,6 +248,7 @@ partial class DesktopCat : Form
             CursorToy = cursorToy,
             Yarn = yarn,
             HideFromCapture = hideFromCapture,
+            PetTransparency = petTransparency, PetFadeDelay = petFadeDelay,
             LaserTrail = laserTrail,
             ToyReaction = toyReaction,
             CustomCursorPath = customCursorPath,
@@ -363,6 +368,26 @@ partial class DesktopCat : Form
         open();
     }
 #endif
+    // Only mouse activity affects the optional fade. The GUI clock does not
+    // advance on the desktop, and the desktop does not depend on wall time.
+    void TrackPetFade(Input input)
+    {
+        if(petFadeDelay==0 || petTransparency==0)return;
+        bool active=!input.noPointer && ((hasFadeSample && input.pointer!=fadePointer) ||
+            input.scroll!=0 || input.press!=0 || input.raw!=0 || input.leftHeld || input.dragging);
+        fadePointer=input.pointer;
+        hasFadeSample=!input.noPointer;
+        if(active)fadeUntil=input.time+petFadeDelay;
+        bool fading=input.time<fadeUntil;
+        if(reducedMotion)fadeAmount=fading?1:0;
+        else fadeAmount=fading?Math.Min(1,fadeAmount+input.dt/.12):Math.Max(0,fadeAmount-input.dt/.28);
+    }
+    internal byte FadePet(byte alpha)
+    {
+        if(alpha==0 || petTransparency==0)return alpha;
+        double factor=petFadeDelay==0?1:fadeAmount;
+        return (byte)Math.Round(alpha*(1-petTransparency*factor/100));
+    }
     void SaveOptions()
     {
         if (test)
@@ -374,7 +399,7 @@ partial class DesktopCat : Form
 #if PAW_PACKS
             if(settingsId>=PawCatalog.BuiltInCount)settingsId=0;
 #endif
-            string line1 = String.Join(",", settingsId, selected, levels[roster.Levels[0]], yarn ? 1 : 0, lang, hideFromCapture ? 1 : 0, cursorToy, laserTrail ? 1 : 0, toyReaction ? 1 : 0, pauseKey, middleShortcut?1:0, reducedMotion?1:0, hideFullscreen?1:0, studioShortcut?1:0, 2, guide.Distance, findSpace?1:0, Cat.BodyOutline?1:0, guide.Policy, guide.KeepClear?1:0);
+            string line1 = String.Join(",", settingsId, selected, levels[roster.Levels[0]], yarn ? 1 : 0, lang, hideFromCapture ? 1 : 0, cursorToy, laserTrail ? 1 : 0, toyReaction ? 1 : 0, pauseKey, middleShortcut?1:0, reducedMotion?1:0, hideFullscreen?1:0, studioShortcut?1:0, 2, guide.Distance, findSpace?1:0, Cat.BodyOutline?1:0, guide.Policy, guide.KeepClear?1:0, petTransparency, petFadeDelay);
             string body = String.IsNullOrEmpty(customCursorPath) ? line1 : line1 + Environment.NewLine + customCursorPath;
             Roster.AtomicWrite(config, body);
             Roster.AtomicWrite(PartnerFile, roster.Serialize());
@@ -448,6 +473,8 @@ partial class DesktopCat : Form
                                     if(values.Length==19 && (flags&6)==0)flags|=Pocket.ClassicFollow.HideOnText;
                                     guide.Policy=flags;
                                     if(values.Length>=20)guide.KeepClear=values[19]!=0;
+                                    if(values.Length>=21 && values[20]>=0 && values[20]<=90)petTransparency=values[20];
+                                    if(values.Length>=22 && ValidFadeDelay(values[21]))petFadeDelay=values[21];
                                 }
                             }
                         }
@@ -878,6 +905,7 @@ partial class DesktopCat : Form
                 input.leftHeld=input.dragging=input.grab=input.busy=input.precision=false;
             }
             if (PanelOpen) return;
+            TrackPetFade(input);
             if (role.Kind!=Partner.Cat)
             {
                 RenderCompanions(input,visible);
@@ -915,7 +943,7 @@ partial class DesktopCat : Form
             }
             var size = new Size(side, side);
             var src = Point.Empty;
-            var blend = new Blend { opacity = test?(byte)0:guide.Alpha, alpha = 1 };
+            var blend = new Blend { opacity = test?(byte)0:FadePet(guide.Alpha), alpha = 1 };
             if (!UpdateLayeredWindow(Handle, IntPtr.Zero, ref pose.origin, ref size, dc, ref src, 0, ref blend, 2))
                 throw new Win32Exception(Marshal.GetLastWin32Error());
             if (!Visible)

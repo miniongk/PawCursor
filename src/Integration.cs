@@ -421,7 +421,7 @@ partial class DesktopCat
         guide.Cast(companions,role,pocketArea,dpi,sample);
         if(reset && role.Duo)CreateSurface();
         if(!guide.Audible || studio.Visible)effects.Stop();
-        byte alpha=test?(byte)0:guide.Alpha;
+        byte alpha=test?(byte)0:FadePet(guide.Alpha);
         if(role.Duo)
         {
             Vec foot=companions.Duet.CatFoot;

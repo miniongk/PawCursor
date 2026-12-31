@@ -167,6 +167,15 @@ sealed partial class StudioWindow
             owner.zones[index].Index==zone.Index && owner.zones[index].Tag==zone.Tag;}}
         public override AccessibleObject Parent {get{return owner.AccessibilityObject;}}
         public override string Name {get{return zone.Label;} set{}}
+        public override string Value
+        {
+            get {return Valid && zone.Tag=="petFade"?owner.DisplayFade.ToString():base.Value;}
+            set
+            {
+                int fade;
+                if(Valid && zone.Tag=="petFade" && int.TryParse(value,out fade))owner.SetPetFade(fade);
+            }
+        }
         public override Rectangle Bounds {get{return Valid?owner.ScreenZone(index):Rectangle.Empty;}}
         public override AccessibleRole Role
         {
@@ -175,10 +184,11 @@ sealed partial class StudioWindow
                 switch(zone.Tag)
                 {
                     case "tab": case "family": case "preferences":case "prefTool":return AccessibleRole.PageTab;
-                    case "prefMode":case "distance":case "overText":case "vol":case "lang":case "role":case "spot":case "size":case "pauseKey":case "cursor":return AccessibleRole.RadioButton;
+                    case "petFade":return AccessibleRole.Slider;
+                    case "fadeSeconds":case "prefMode":case "distance":case "overText":case "vol":case "lang":case "role":case "spot":case "size":case "pauseKey":case "cursor":return AccessibleRole.RadioButton;
                     case "keepClear":case "dragGuard":case "markClick":case "findSpace":
                     case "fullscreen":case "reduce":case "middleKey":case "studioKey":case "captureHide":case "bodyOutline":
-                    case "packSound":case "mute":case "yarn":case "laserTrail":case "toyReaction":case "startupToggle":return AccessibleRole.CheckButton;
+                    case "fadeActive":case "packSound":case "mute":case "yarn":case "laserTrail":case "toyReaction":case "startupToggle":return AccessibleRole.CheckButton;
                     default:return AccessibleRole.PushButton;
                 }
             }

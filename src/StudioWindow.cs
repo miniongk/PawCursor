@@ -42,6 +42,7 @@ sealed partial class StudioWindow : Form
         public double SampleMs;
         public int Coat, Size, VolumeIndex, Lang, CursorToy;
         public bool Yarn, HideFromCapture, Paused, LaserTrail, ToyReaction;
+        public int PetTransparency,PetFadeDelay;
         public string CustomCursorPath;
         public float Dpi;
     }
@@ -93,6 +94,49 @@ sealed partial class StudioWindow : Form
     int family,page,pressedId=-1;
     bool places,inside;
     string pressedTag="";
+    RectangleF petFadeTrack;
+    int dragFade=-1;
+    int DisplayFade {get{return dragFade>=0?dragFade:current.PetTransparency;}}
+    void SetPetFade(int value)
+    {
+        value=Math.Max(0,Math.Min(90,value));
+        if(current.PetTransparency==value)return;
+        if(ComfortChanged!=null)ComfortChanged("petFade",value);
+        Invalidate();
+    }
+    void PreviewFade(int x)
+    {
+        if(petFadeTrack.Width<=0)return;
+        float t=(x/dpi-petFadeTrack.Left)/petFadeTrack.Width;
+        int next=(int)Math.Round(Math.Max(0,Math.Min(1,t))*90);
+        if(next!=dragFade){dragFade=next;Invalidate();}
+    }
+    void EndFadeDrag(bool apply)
+    {
+        int fade=dragFade;
+        dragFade=-1;
+        Capture=false;
+        if(apply && fade>=0)SetPetFade(fade);
+        Invalidate();
+    }
+    protected override void OnMouseCaptureChanged(EventArgs e)
+    {
+        base.OnMouseCaptureChanged(e);
+        if(!Capture && dragFade>=0){dragFade=-1;Invalidate();}
+    }
+    bool FadeKey(Keys key)
+    {
+        switch(key){
+            case Keys.Left:case Keys.Down:SetPetFade(DisplayFade-1);break;
+            case Keys.Right:case Keys.Up:SetPetFade(DisplayFade+1);break;
+            case Keys.Home:SetPetFade(0);break;
+            case Keys.End:SetPetFade(90);break;
+            case Keys.PageDown:SetPetFade(DisplayFade-10);break;
+            case Keys.PageUp:SetPetFade(DisplayFade+10);break;
+            default:return false;
+        }
+        return true;
+    }
     double now, actionEnd;
     int activeExpression=10;
     public Partner Selection { get {return drafts[family];} }
@@ -242,6 +286,10 @@ sealed partial class StudioWindow : Form
     void RetireStudio(bool exiting)
     {
         if(painting){releasePending=true;return;}
+        dragFade=-1;
+#if PAW_CARD_LAB
+        ReleaseFadePreview();
+#endif
         pinAt=0;
         stageReset=true;
         zones.Clear();
@@ -613,6 +661,7 @@ sealed partial class StudioWindow : Form
     {
 #if PAW_CARD_LAB
         if(homeShowing)return base.ProcessCmdKey(ref message,key);
+        if(dragFade>=0){if(key==Keys.Escape)EndFadeDrag(false);return true;}
         if(IsPreferences&&key==Keys.Escape&&!Trying&&!places){PreferenceBack();return true;}
 #endif
         if(Trying)
@@ -648,6 +697,7 @@ sealed partial class StudioWindow : Form
             activeTab=(activeTab+((key&Keys.Shift)==0?1:3))%4;
             places=false; Invalidate(); return true;
         }
+        if(CanFocusZone(focus) && zones[focus].Tag=="petFade" && FadeKey(key))return true;
         if(CanFocusZone(focus) && (key==Keys.Left || key==Keys.Up || key==Keys.Down || key==Keys.Right))
         {FocusNext(key==Keys.Left||key==Keys.Up?-1:1); return true;}
         if(places)return base.ProcessCmdKey(ref message,key);
@@ -701,6 +751,7 @@ sealed partial class StudioWindow : Form
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if(dragFade>=0){PreviewFade(e.X);return;}
         string tag; int index;
         FindZone(e.Location,out tag,out index);
         inside=tag=="stage";
@@ -708,7 +759,7 @@ sealed partial class StudioWindow : Form
         if(hoverTag!=tag || hoverIndex!=index)
         {
             hoverTag=tag;hoverIndex=index;
-            Cursor=tag!="" && tag!="stage"?Cursors.Hand:Cursors.Default;
+            Cursor=tag=="petFade"?Cursors.SizeWE:tag!="" && tag!="stage"?Cursors.Hand:Cursors.Default;
             Invalidate();
         }
     }
@@ -720,6 +771,10 @@ sealed partial class StudioWindow : Form
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         string tag; int id; FindZone(e.Location,out tag,out id);
+        if(tag=="petFade"){
+            if(dragFade<0 && e.Delta!=0)SetPetFade(DisplayFade+Math.Sign(e.Delta));
+            return;
+        }
         if(tag=="stage")
         {
             if(family==0)DoCat(7);
@@ -757,6 +812,14 @@ sealed partial class StudioWindow : Form
             else DoFigure(i==2?(Selection.Group?4:3):i);
             return;
         }
+        if(pressedTag=="petFade" && e.Button==MouseButtons.Left)
+        {
+            focus=zones.FindIndex(z=>z.Tag=="petFade");
+            pressedTag="";
+            Capture=true;
+            PreviewFade(e.X);
+            return;
+        }
         if(pressedTag=="" && e.Button==MouseButtons.Left && e.Y/dpi<=TitleH)
         {
             ReleaseCapture();
@@ -766,6 +829,12 @@ sealed partial class StudioWindow : Form
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        if(dragFade>=0 && e.Button==MouseButtons.Left)
+        {
+            PreviewFade(e.X);
+            EndFadeDrag(true);
+            return;
+        }
         string tag; int idx;
         if(e.Button!=MouseButtons.Left || !FindZone(e.Location,out tag,out idx) || tag!=pressedTag || idx!=pressedId)return;
         pressedTag="";

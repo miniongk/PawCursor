@@ -141,6 +141,13 @@ internal sealed class Words
     public string MuteAll {get{return T("全部静音|全部靜音|Mute all|すべて消音|전체 음소거");}}
     public string SoundOn {get{return T("恢复声音|恢復聲音|Unmute|消音を解除|음소거 해제");}}
     public string Privacy {get{return T("截图 / 录屏时隐藏伙伴|截圖或錄影時隱藏夥伴|Hide companions in screen captures|キャプチャから隠す|화면 캡처 시 숨기기");}}
+    public string Display {get{return T("画面与性能|畫面與效能|Display & performance|表示とパフォーマンス|화면 및 성능");}}
+    public string DisplayHint {get{return T("透明度、描边、动态|透明度、描邊、動態|Transparency, outline, motion|透明度、ふちどり、動き|투명도, 윤곽선, 동작");}}
+    public string SoundLanguage {get{return T("声音与语言|聲音與語言|Sound & language|サウンドと言語|소리 및 언어");}}
+    public string FadeActive {get{return T("仅在操作鼠标时淡化|僅在操作滑鼠時淡化|Fade only while using the mouse|マウス操作中だけ半透明にする|마우스 사용 중에만 흐리게");}}
+    public string FadeWait {get{return T("停止操作后恢复|停止操作後恢復|Restore after inactivity|操作を止めてから戻すまで|멈춘 후 원래대로");}}
+    public string ReduceMotion {get{return T("减弱动态|減弱動態|Reduce motion|動きを減らす|동작 줄이기");}}
+    public string PetFade {get{return T("伙伴透明度|夥伴透明度|Companion transparency|透明度|투명도");}}
     public string BodyOutline {get{return T("身体描边|身體描邊|Body outline|体のふちどり|몸 윤곽선");}}
     public string CatCursor {get{return T("猫咪和小熊猫都能玩指针玩具|貓咪和小貓熊都能玩游標玩具|Toys work with cats and the red panda.|おもちゃは猫とレッサーパンダ用です。|고양이와 레서판다 전용 장난감입니다.");}}
     public string Help {get{return T("左键弹跳 · 右键比心 · 滚轮翻滚|左鍵彈跳 · 右鍵比心 · 滾輪翻滾|Left to bounce · Right for hearts · Scroll to roll|左でジャンプ・右でハート・ホイールで回転|왼쪽 점프 · 오른쪽 하트 · 휠 구르기");}}
