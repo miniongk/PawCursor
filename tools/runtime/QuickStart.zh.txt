@@ -1,4 +1,4 @@
-PawCursor Studio  ·  Windows x64  ·  2.6.2
+PawCursor Studio  ·  Windows x64  ·  2.6.3
 
 打开 Studio
 
