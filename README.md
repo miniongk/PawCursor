@@ -4,9 +4,9 @@
 
 **简体中文** · [繁體中文](README.zh-Hant.md) · [English](README.en.md)
 
-**[Windows 安装包 · 国内下载](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.1/PawCursor-2.6.1-Windows-x64.msi)　·　[GitHub 下载](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/PawCursor-2.6.1-Windows-x64.msi)　·　[免安装 ZIP](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/PawCursor-win-x64.zip)**
+**[Windows 安装包 · 国内下载](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-Windows-x64.msi)　·　[GitHub 下载](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-Windows-x64.msi)　·　[免安装 ZIP](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-win-x64.zip)**
 
-[macOS 2.6.1](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/PawCursor-2.6.1-macOS-Universal.dmg)　·　[Linux 2.6.1](linux/README.md)　·　[所有版本](https://github.com/miniongk/PawCursor/releases)　·　[反馈与许愿](https://github.com/miniongk/PawCursor/issues)
+[macOS 2.6.2](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-macOS-Universal.dmg)　·　[Linux 2.6.2](linux/README.md)　·　[所有版本](https://github.com/miniongk/PawCursor/releases)　·　[反馈与许愿](https://github.com/miniongk/PawCursor/issues)
 
 </div>
 
@@ -24,7 +24,7 @@
 
 ## 先让它住上桌面
 
-1. **Windows 10 / 11 x64**　点上方的安装包，双击下载好的 `.msi`，可以自己选路径。想免安装就下载 ZIP（[国内](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.1/PawCursor-win-x64.zip) · [GitHub](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/PawCursor-win-x64.zip)），完整解压到新文件夹，双击 `PawCursor.exe`。发行页的 **Source code** 是源码。
+1. **Windows 10 / 11 x64**　点上方的安装包，双击下载好的 `.msi`，可以自己选路径。想免安装就下载 ZIP（[国内](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-win-x64.zip) · [GitHub](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-win-x64.zip)），完整解压到新文件夹，双击 `PawCursor.exe`。发行页的 **Source code** 是源码。
    使用 [Mac](macos/README.md) 或 [Linux](linux/README.md)？按对应系统的说明安装，首次打开就能进入 Studio。
 2. **选一位搭子**　点「换伙伴」，再点「装扮」。点一下，或把喜欢的帽子拖到它身上。按住伙伴左右拖动看看背面，满意了点「用在桌面」。
 3. **随时叫它回来**　在 Windows 上，点托盘爪印或按 <kbd>Alt</kbd> + <kbd>P</kbd> 打开 Studio。关掉窗口，桌面上的伙伴会留下。想让它开机就来，在齿轮 → 更多设置 → 启动与系统里打开「开机自启」。
@@ -107,34 +107,38 @@
 
 **就近找空白**（实验功能，默认关闭）　在智能陪伴模式下开启它，指针停稳时，小伙伴会在附近找空位。Windows、macOS 和 Linux X11 会按需读取指针附近一小块画面的颜色，每秒最多一次。只在本机分析，不存图、不上传。Mac 需要屏幕录制权限。Wayland 和 XWayland 不取色。
 
+**Windows 画面与性能**　打开 Studio 右上角齿轮 → 更多设置 → 画面与性能，拖动滑块预览透明度。想看清鼠标下的内容，可以打开「仅在操作鼠标时淡化」，停下后自动恢复。动画帧率默认自动，也可设置 1–200 Hz 上限。
+
+**AI 说话（仅 Windows，默认关闭）**　在「更多设置 → AI 说话」填入你信任的接口地址、模型 ID 和密钥。「检测并保存」成功后，再开启定时文字气泡。**检测和定时请求都可能收费。** 请求包含认证信息、模型参数、内置角色、语言和固定提示。此功能不读取或发送窗口标题，不发送屏幕内容或自定义昵称。连接信息用当前 Windows 账户加密保存，点「忘记连接」可清除。
+
 <details>
 <summary><b>三个逗它玩的小办法</b></summary>
 
 - **猫咪和小熊猫**　左键拍左爪，右键拍右爪，中键双爪一起拍。轻轻摸摸小猫的头，听它打呼噜。
-- **指针玩具**　在「指针」里开启拖动时显示毛线球或气泡。猫咪会拨毛线球，水母会托起气泡。
+- **指针玩具**　在「指针」里开启拖动时显示毛线球或气泡。在智能陪伴下，试着拖着毛线球拐个弯，猫咪会跟着转向，松手后停在落点附近。水母会托起气泡。
 - **卜卜和五球**　在「装扮」里换造型。试试从两边按中键，看[五球接力跳](docs/front-row.gif)的方向怎么变。
 
 </details>
 
 ## 下载、更新与备份
 
-**Windows 2.6.1**　[GitHub 发行页](https://github.com/miniongk/PawCursor/releases/tag/v2.6.1) · [Gitee 发行页](https://gitee.com/miniongk/PawCursor/releases/tag/v2.6.1) · [完整上手指南](tools/runtime/QuickStart.zh.txt)
+**Windows 2.6.2**　[GitHub 发行页](https://github.com/miniongk/PawCursor/releases/tag/v2.6.2) · [Gitee 发行页](https://gitee.com/miniongk/PawCursor/releases/tag/v2.6.2) · [完整上手指南](tools/runtime/QuickStart.zh.txt)
 
-- **从正式版升级**　2.4 / 2.5 / 2.6.0 用户可右击托盘爪印，选「检查主程序更新」。2.3 或更早版本请先退出旧版，手动装一次新版。Runtime Lab 和卡册体验版使用单独的存档，升级正式版不会自动合并。
+- **从正式版升级**　2.4 / 2.5 / 2.6.0 / 2.6.1 用户可右击托盘爪印，选「检查主程序更新」。2.3 或更早版本请先退出旧版，手动装一次新版。Runtime Lab 和卡册体验版使用单独的存档，升级正式版不会自动合并。
 - **主程序和伙伴分别更新**　在齿轮 → 软件更新里检查。默认每天一次，中国大陆优先 Gitee，其他地区优先 GitHub。可以换源或关闭自动检查。确认后才下载，伙伴包校验后刷新，主程序还会让你确认打开安装向导。便携版可手动换新 ZIP。
 - **备份**　右击托盘爪印退出，完整复制 `%LOCALAPPDATA%\PawCursorFusion`。保留整个目录，卡册和领取进度才能一起带走。
 - **自己动手**　[伙伴制作指南](tools/animals/README.md) · [签名花纹包规范](tools/runtime/patterns/README.md)
 
-**macOS 14 及以上** · 2.6.1 · Apple 芯片与 Intel 通用
+**macOS 14 及以上** · 2.6.2 · Apple 芯片与 Intel 通用
 
-打开 [DMG](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/PawCursor-2.6.1-macOS-Universal.dmg)，将 PawCursor 拖进“应用程序”。按 <kbd>⌥</kbd> + <kbd>P</kbd> 或点菜单栏爪印打开控制台，按住 <kbd>⌥</kbd> 点按可以代替中键。　[国内下载 DMG](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.1/PawCursor-2.6.1-macOS-Universal.dmg)
+打开 [DMG](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-macOS-Universal.dmg)，将 PawCursor 拖进“应用程序”。按 <kbd>⌥</kbd> + <kbd>P</kbd> 或点菜单栏爪印打开控制台，按住 <kbd>⌥</kbd> 点按可以代替中键。　[国内下载 DMG](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-macOS-Universal.dmg)
 
 Mac 版使用临时签名，尚未经过 Apple 公证。首次打开前请看[安装说明和控制台预览](macos/README.md)。
 
-**Linux** · 2.6.1 · x64 和 ARM64
+**Linux** · 2.6.2 · x64 和 ARM64
 
-- x64（`x86_64`）　[DEB](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/pawcursor_2.6.1_amd64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/PawCursor-2.6.1-Linux-x64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/pawcursor-2.6.1-1.x86_64.rpm)
-- ARM64（`aarch64`）　[DEB](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/pawcursor_2.6.1_arm64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/PawCursor-2.6.1-Linux-arm64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/pawcursor-2.6.1-1.aarch64.rpm)
+- x64（`x86_64`）　[DEB](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor_2.6.2_amd64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-Linux-x64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor-2.6.2-1.x86_64.rpm)
+- ARM64（`aarch64`）　[DEB](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor_2.6.2_arm64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-Linux-arm64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor-2.6.2-1.aarch64.rpm)
 
 打开 PawCursor，选好伙伴后点「用在桌面」。再次启动程序即可打开控制台。X11 支持全桌面跟随和点击穿透。Wayland 可用互动小窗，兼容的桌面还能显示透明浮层，跨应用跟随需要桌面支持。[安装与扩展说明](linux/README.md) · [Linux 控制台预览](docs/linux-studio.png)
 
