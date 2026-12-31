@@ -44,6 +44,12 @@ sealed partial class StudioWindow : Form
         public int Coat, Size, VolumeIndex, Lang, CursorToy;
         public bool Yarn, HideFromCapture, Paused, LaserTrail, ToyReaction;
         public int PetTransparency,PetFadeDelay;
+#if PAW_CARD_LAB
+        public bool TalkOn,TalkReady;
+        public int TalkInterval=300,TalkHold=5;
+        public string TalkHost="",TalkModel="";
+        public CompanionTalk.Status TalkStatus;
+#endif
         public string CustomCursorPath;
         public float Dpi;
     }
@@ -293,6 +299,7 @@ sealed partial class StudioWindow : Form
         dragFade=-1;
 #if PAW_CARD_LAB
         ReleaseFadePreview();
+        LeaveTalk();
 #endif
         pinAt=0;
         stageReset=true;
@@ -371,6 +378,7 @@ sealed partial class StudioWindow : Form
         current = s;
         words = new Words(s.Lang);
 #if PAW_CARD_LAB
+        if(s.TalkReady)ClearTalkEditors();
         if(Lounge!=null)Lounge.HostOptions(s.Paused,s.Book!=null&&s.Book.Muted,s.Reduce,s.ArtReady);
 #endif
         if(Visible)RefreshCustomThumb();
@@ -666,6 +674,7 @@ sealed partial class StudioWindow : Form
         if(dragFade>=0){if(key==Keys.Escape)EndFadeDrag(false);return true;}
         if(dragHz!=0){if(key==Keys.Escape)EndRateDrag(false);return true;}
 #if PAW_CARD_LAB
+        if(TalkTyping())return TalkEditorKey(ref message,key);
         if(homeShowing)return base.ProcessCmdKey(ref message,key);
         if(IsPreferences&&key==Keys.Escape&&!Trying&&!places){PreferenceBack();return true;}
 #endif

@@ -136,6 +136,17 @@ namespace Pocket
                 (int)Math.Ceiling(bottom-top+(reach+32)*u+1e-6)+2*margin+1);
         }
 #if PAW_CARD_LAB
+        // A line is fixed for several seconds. Move the cached surface with
+        // the character without shaping text or allocating a new bitmap.
+        internal void PlaceTalk(Point origin,Size size,byte alpha,Action<Graphics> repaint)
+        {
+            if(repaint!=null){
+                Allocate(size.Width,size.Height);
+                graphics.Clear(Color.Transparent);
+                repaint(graphics);
+            }
+            Present(origin,alpha);
+        }
         internal void PlaceGift(Rectangle box,PackGift gift)
         {
             Allocate(box.Width,box.Height);

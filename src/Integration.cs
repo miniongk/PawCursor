@@ -184,6 +184,7 @@ partial class DesktopCat
         probe.Stop();
         ready=false;
 #if PAW_CARD_LAB
+        ParkTalk(false);
         HideDrop();
         ForgetCardMonitors();
 #endif
@@ -411,6 +412,9 @@ partial class DesktopCat
     // next paint. Hiding a window does not rasterize another frame.
     void HideBetweenFrames()
     {
+#if PAW_CARD_LAB
+        if(talkBubble!=null&&guide.Alpha<255)DismissTalk();
+#endif
         if(guide.Alpha!=0)return;
         if(Visible)Hide();
         if(overlay.Visible)overlay.Hide();
@@ -446,6 +450,9 @@ partial class DesktopCat
         }
         else if(Visible)Hide();
         overlay.PlaceScene(companions.Actors,alpha,guide);
+#if PAW_CARD_LAB
+        TickTalk(input,alpha);
+#endif
         if(input.time>raise)
         {
             if(role.Duo)SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x13);

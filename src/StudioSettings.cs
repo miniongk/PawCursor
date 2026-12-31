@@ -57,15 +57,16 @@ internal sealed partial class CardRoom
 sealed partial class StudioWindow
 {
     // Retain the existing setting IDs for the Windows shell integration.
-    const int PrefHome=-1,PrefSound=0,PrefKeys=1,PrefMode=2,PrefGuard=3,PrefPointer=5,PrefMoves=6,PrefLook=7,PrefDisplay=8;
-    static readonly int[] PrefIndex={PrefMode,PrefGuard,PrefDisplay,PrefPointer,PrefSound,PrefKeys,WindowsPage,PrefMoves};
+    const int PrefHome=-1,PrefSound=0,PrefKeys=1,PrefMode=2,PrefGuard=3,PrefPointer=5,PrefMoves=6,PrefLook=7,PrefDisplay=8,PrefTalk=9;
+    static readonly int[] PrefIndex={PrefMode,PrefGuard,PrefDisplay,PrefPointer,PrefSound,PrefTalk,PrefKeys,WindowsPage,PrefMoves};
     bool previewOnPlinth,fromMode;
     double prefPat=-5;
     bool IsPreferences {get{return Lounge!=null&&!homeShowing;}}
     bool ToolsPage {get{return settingsTab==PrefMoves||settingsTab==PrefLook;}}
     void PreferencePage(int id)
     {
-        if(id<PrefHome||id>PrefDisplay)return;
+        if(id<PrefHome||id>PrefTalk)return;
+        if(id!=PrefTalk)LeaveTalk();
         if(id!=PrefDisplay&&!painting)ReleaseFadePreview();
         if(settingsTab==PrefMoves&&id!=PrefMoves){currentActionLabel=queuedPreviewDemo="";activeExpression=10;}
         if(id!=PrefGuard||settingsTab!=PrefGuard)fromMode=id==PrefGuard&&settingsTab==PrefMode;
@@ -85,6 +86,7 @@ sealed partial class StudioWindow
     }
     bool PreferenceCommand(string key,int id)
     {
+        if(settingsTab==PrefTalk&&TalkCommand(key,id))return true;
         if(key=="prefPet"){
             if(!current.Reduce){prefPat=watch.Elapsed.TotalSeconds;Invalidate();}
             return true;
@@ -275,6 +277,7 @@ sealed partial class StudioWindow
             case PrefDisplay:return words.Display;
             case PrefPointer:return T("指针与玩具","Pointer & toys");
             case PrefSound:return words.SoundLanguage;
+            case PrefTalk:return TalkTitle;
             case PrefKeys:return T("快捷键","Shortcuts");
             case WindowsPage:return T("启动与系统","Startup & system");
             case PrefMoves:case PrefLook:return T("动作与造型","Actions & styles");
@@ -288,6 +291,7 @@ sealed partial class StudioWindow
             case PrefGuard:return T("全屏、截图、拖选文字","Full screen, capture, selection");
             case PrefDisplay:return words.DisplayHint;
             case PrefPointer:return PointerTitle(current.CursorToy);
+            case PrefTalk:return TalkSummary;
             case PrefSound:return (Book.Muted?words.MutedAll:VolLevels[Book.Levels[family]]+"%")+"   ·   "+Locale.NativeNames[current.Lang];
             case PrefKeys:return current.StudioKey?"Alt + P":words.PauseKey;
             case WindowsPage:return words.StartupTitle+"   ·   Windows";
@@ -319,6 +323,11 @@ sealed partial class StudioWindow
                     g.DrawPolygon(p,new[]{new Point(-9,-3),new Point(-5,-3),new Point(0,-8),
                         new Point(0,8),new Point(-5,3),new Point(-9,3)});
                     g.DrawArc(p,-5,-5,10,10,-45,90);g.DrawArc(p,-9,-9,18,18,-50,100);break;
+                case PrefTalk:
+                    using(var chat=RoundedRect(R(-9,-8,18,14),5))g.DrawPath(p,chat);
+                    g.DrawLine(p,-3,6,-6,9);
+                    for(int i=-1;i<=1;i++)Dot(g,4.5f*i,-1,1.15f,color);
+                    break;
                 case PrefKeys:
                     using(var shape=RoundedRect(R(-10,-7,20,14),3))g.DrawPath(p,shape);
                     for(int i=-1;i<=1;i++)Dot(g,4.5f*i,-2,1,color);
@@ -344,10 +353,10 @@ sealed partial class StudioWindow
         for(int i=0;i<PrefIndex.Length;i++){
             int id=PrefIndex[i];
             bool hot=IsHover("pref",id);
-            float y=171+i*59;
-            var zone=R(406,y-27,549,54);
+            float y=166+i*53;
+            var zone=R(406,y-25,549,50);
             if(hot)FillRound(g,zone,16,C(0xfbf2e7),Color.Transparent,0);
-            if(i!=0)Divider(g,475,y-29,933);
+            if(i!=0)Divider(g,475,y-26.5f,933);
             Dot(g,442,y,18,hot?C(0xffe4c4):C(0xf6eee3));
             SettingIcon(g,id,442,y,hot?accentInk:C(0x99643e));
             string title=PrefTitle(id),summary=PrefSummary(id);
@@ -394,6 +403,7 @@ sealed partial class StudioWindow
                 case PrefDisplay:DisplayPane(g);break;
                 case PrefPointer:PointerPane(g);break;
                 case PrefSound:SoundPane(g);break;
+                case PrefTalk:TalkPane(g);break;
                 case PrefKeys:ShortcutsPane(g);break;
                 case WindowsPage:SystemPane(g);break;
                 case PrefMoves:Actions(g);break;

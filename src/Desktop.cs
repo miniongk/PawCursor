@@ -253,6 +253,11 @@ partial class DesktopCat : Form
             ToyReaction = toyReaction,
             CustomCursorPath = customCursorPath,
             Paused = paused,
+#if PAW_CARD_LAB
+            TalkOn=talk.Enabled, TalkReady=talk.Ready, TalkStatus=talkStatus,
+            TalkModel=talk.Model, TalkHost=talk.Ready?new Uri(talk.Url).Authority:"",
+            TalkInterval=talk.Interval, TalkHold=talk.Hold,
+#endif
             Dpi = monitorDpi
         };
     }
@@ -603,6 +608,9 @@ partial class DesktopCat : Form
             Close();
         };
         LoadOptions();
+#if PAW_CARD_LAB
+        ConnectTalk();
+#endif
         int testHz;
         if(test && int.TryParse(Environment.GetEnvironmentVariable("PAWCURSOR_ACTIVE_FPS"), out testHz) &&
             testHz>=FrameLimit.Min && testHz<=FrameLimit.Max)
@@ -618,6 +626,7 @@ partial class DesktopCat : Form
         {
             shuttingDown = true;
 #if PAW_CARD_LAB
+            ParkTalk(true);
             EndCompanionPacks();
 #endif
             CursorToys.Restore();
@@ -696,6 +705,7 @@ partial class DesktopCat : Form
             }
             shuttingDown=true;
 #if PAW_CARD_LAB
+            ParkTalk(true);
             EndCompanionPacks();
 #endif
 #if PAW_PACKS
@@ -889,7 +899,13 @@ partial class DesktopCat : Form
 #if PAW_CARD_LAB
             TickPacks();
 #endif
-            if (legacy || paused || PanelOpen || menuOpen || shuttingDown) return;
+            if (legacy || paused || PanelOpen || menuOpen || shuttingDown)
+            {
+#if PAW_CARD_LAB
+                if(talk.Enabled)ParkTalk(false);
+#endif
+                return;
+            }
             if (SuspendForFullscreen())return;
         }
         if (drawing) return;
@@ -967,6 +983,9 @@ partial class DesktopCat : Form
                 throw new Win32Exception(Marshal.GetLastWin32Error());
             if (!Visible)
                 Show();
+#if PAW_CARD_LAB
+            TickTalk(input,blend.opacity);
+#endif
             if (test)
                 VerifyFrame(pose);
             if (++count == TestFrames && test)

@@ -126,6 +126,7 @@ sealed partial class StudioWindow
         if(Lounge==null||!Visible)return;
         if(!homeShowing){
             if(Trying)EndTry();
+            LeaveTalk();
             places=false;pinAt=0;
             zones.Clear();focus=-1;Cursor=Cursors.Default;
             homeShowing=true;stageTimer.Stop();

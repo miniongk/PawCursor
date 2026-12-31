@@ -83,7 +83,7 @@ internal static class CardStudioChecks
             File.WriteAllText(Path.Combine(profile,"partners.txt"),new Roster().Serialize());
             File.WriteAllText(Path.Combine(profile,"settings.txt"),"0,1,0,1,0,1,0,1,1,1,0,0,0,1,2,0,0,1,4,1");
             using(var host=new DesktopCat(profile))host.TestEmbeddedStudio(dest);
-            Console.WriteLine("PASS native Studio settings, 8 groups, 4 modes, back, escape, draft and 3 scales");
+            Console.WriteLine("PASS native Studio settings, 9 groups, 4 modes, back, escape, draft and 3 scales");
             Console.WriteLine("PASS studio + isolated profile");
             return 0;
         }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
@@ -961,6 +961,7 @@ sealed partial class StudioWindow
             CardStudioChecks.Check(settingsTab==PrefMoves&&activeTab==2,"actions page");
         }
         if(pageId==PrefDisplay)VerifyDisplayPage(path);
+        if(pageId==PrefTalk)VerifyTalkPage(path);
         if(pageId==PrefGuard){
             if(Lounge.DailyMode){
                 bool enabled=Lounge.PackNotices;
@@ -974,6 +975,62 @@ sealed partial class StudioWindow
         }else PrefClick("prefBack",0);
         PreferenceFrame(null,null);
         CardStudioChecks.Check(settingsTab==PrefHome,"return to settings");
+    }
+    void VerifyTalkPage(string path)
+    {
+        var original=current;
+        var probe=CheckTalk;
+        var change=TalkChange;
+        int requests=0,edits=0;
+        const string sample="local-test-key";
+        try{
+            CardStudioChecks.Check(!current.TalkOn&&!current.TalkReady&&talkFields!=null,"AI speech starts off");
+            var fields=talkFields;
+            CardStudioChecks.Check(fields.Length==3&&fields[2].UseSystemPasswordChar&&!zones.Exists(z=>z.Tag=="talkOn"),
+                "no unverified toggle or plain key");
+            CheckTalk=(url,model,key)=>{
+                CardStudioChecks.Check(key==sample&&url=="https://provider.invalid/v1"&&model=="mock","probe settings");
+                ++requests;current.TalkStatus=CompanionTalk.Status.Checking;
+            };
+            TalkChange=(command,id)=>{
+                if(command=="talkOn")current.TalkOn=!current.TalkOn;
+                else if(command=="talkHold")current.TalkHold=CompanionTalk.Durations[id];
+                else if(command=="talkInterval")current.TalkInterval=CompanionTalk.Intervals[id];
+                else if(command!="talkForget")throw new InvalidDataException(command);
+                edits++;
+            };
+            fields[0].Text="https://other.invalid";fields[2].Text=sample;
+            fields[0].Text="https://provider.invalid/v1";
+            CardStudioChecks.Check(fields[2].TextLength==0&&!fields[2].CanUndo,"no credential transfer to another address");
+            fields[1].Text="mock";fields[2].Text=sample;
+            PrefClick("talkCheck",0);
+            Dispatch("talkCheck",0);
+            PreferenceFrame(null,null);
+            CardStudioChecks.Check(requests==1&&!current.TalkOn&&!fields[2].CanUndo&&fields[2].TextLength==0
+                &&!fields[0].Enabled&&!zones.Exists(z=>z.Tag=="talkCheck"||z.Label.Contains(sample)),"single explicit masked probe");
+            current.TalkReady=true;current.TalkHost="provider.invalid";current.TalkModel="mock";
+            current.TalkStatus=CompanionTalk.Status.Connected;
+            SyncState(current);
+            PreferenceFrame(path,"23-talk-saved");
+            CardStudioChecks.Check(fields[2].IsDisposed&&talkFields==null&&edits==0&&!current.TalkOn,"safe probe completion");
+            PrefClick("talkInterval",2);PrefClick("talkHold",2);
+            PrefClick("talkOn",0);
+            current.TalkStatus=CompanionTalk.Status.None;
+            PreferenceFrame(path,"23-talk-enabled");
+            CardStudioChecks.Check(current.TalkOn&&current.TalkHold==8&&current.TalkInterval==600&&edits==3,"speech controls");
+            PrefClick("talkOn",0);PrefClick("talkForget",0);PreferenceFrame(null,null);
+            CardStudioChecks.Check(!current.TalkOn&&edits==4,"first click must not delete");
+            PrefClick("talkForget",0);
+            CardStudioChecks.Check(edits==5,"confirm deletion");
+        }finally{
+            original.TalkReady=original.TalkOn=false;
+            original.TalkHost=original.TalkModel="";
+            original.TalkInterval=300;original.TalkHold=5;
+            original.TalkStatus=CompanionTalk.Status.None;
+            CheckTalk=probe;TalkChange=change;
+            SyncState(original);
+            PreferenceFrame(null,null);
+        }
     }
     void VerifyDisplayPage(string path)
     {
@@ -1041,12 +1098,13 @@ sealed partial class StudioWindow
     }
     internal void CheckNewPreferences(string path){
         PreferenceFrame(path,"19-settings");
-        CardStudioChecks.Check(zones.FindAll(z=>z.Tag=="pref").Count==8,"settings entry count");
+        CardStudioChecks.Check(zones.FindAll(z=>z.Tag=="pref").Count==9,"settings entry count");
         PrefCheckPage(path,PrefMode,"20-follow","prefMode size try");
         PrefCheckPage(path,PrefGuard,"21-guard","fullscreen captureHide keepClear dragGuard markClick overText");
         PrefCheckPage(path,PrefDisplay,"21-display","petFade fadeActive frameRate frameAuto rateStep bodyOutline reduce");
         PrefCheckPage(path,PrefPointer,"22-pointer","cursor cursorImport laserTrail toyReaction yarn");
         PrefCheckPage(path,PrefSound,"23-audio","mute vol listen lang");
+        PrefCheckPage(path,PrefTalk,"23-talk","talkField talkCheck");
         PrefCheckPage(path,PrefKeys,"24-keys","studioKey middleKey pauseKey");
         PrefCheckPage(path,WindowsPage,"25-system","quit");
         CardStudioChecks.Check(startupEntry!=null,"startup entry read on demand");
@@ -1071,6 +1129,12 @@ sealed partial class StudioWindow
         PrefClick("prefBack",0);PreferenceFrame(null,null);
         PrefClick("pref",PrefDisplay);PreferenceFrame(path,n<6?"30-display-"+n:null);
         PrefClick("prefBack",0);PreferenceFrame(null,null);
+        PrefClick("pref",PrefTalk);PreferenceFrame(path,n<6?"31-talk-"+n:null);
+        foreach(var field in talkFields)
+            CardStudioChecks.Check(ClientRectangle.Contains(field.Bounds),"AI speech input outside scaled Studio");
+        var keyField=talkFields[2];keyField.Text="discard";
+        PrefClick("prefBack",0);PreferenceFrame(null,null);
+        CardStudioChecks.Check(talkFields==null&&keyField.IsDisposed,"leaving speech must retire inputs");
         PrefClick("pref",PrefGuard);PreferenceFrame(null,null);
         Message msg=new Message();
         ProcessCmdKey(ref msg,Keys.Escape);

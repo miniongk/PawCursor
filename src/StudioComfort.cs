@@ -192,10 +192,10 @@ sealed partial class StudioWindow
                 {
                     case "tab": case "family": case "preferences":case "prefTool":return AccessibleRole.PageTab;
                     case "petFade":case "frameRate":return AccessibleRole.Slider;
-                    case "fadeSeconds":case "prefMode":case "distance":case "overText":case "vol":case "lang":case "role":case "spot":case "size":case "pauseKey":case "cursor":return AccessibleRole.RadioButton;
+                    case "talkInterval":case "talkHold":case "fadeSeconds":case "prefMode":case "distance":case "overText":case "vol":case "lang":case "role":case "spot":case "size":case "pauseKey":case "cursor":return AccessibleRole.RadioButton;
                     case "keepClear":case "dragGuard":case "markClick":case "findSpace":
                     case "frameAuto":case "fullscreen":case "reduce":case "middleKey":case "studioKey":case "captureHide":case "bodyOutline":
-                    case "fadeActive":case "packSound":case "mute":case "yarn":case "laserTrail":case "toyReaction":case "startupToggle":return AccessibleRole.CheckButton;
+                    case "talkOn":case "fadeActive":case "packSound":case "mute":case "yarn":case "laserTrail":case "toyReaction":case "startupToggle":return AccessibleRole.CheckButton;
                     default:return AccessibleRole.PushButton;
                 }
             }

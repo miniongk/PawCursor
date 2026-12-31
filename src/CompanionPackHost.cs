@@ -57,6 +57,11 @@ partial class DesktopCat
             else if(action==7||action==18)packSleep=false;
             else return;
         }else return;
+        if(packLocked||packSleep){
+            bool checking=talkRequest!=null&&talkRequest.Probe;
+            ParkTalk(true);
+            if(checking)SyncStudio();
+        }
         ParkPacks();packTick=0;
     }
     void EndGesture(){
