@@ -14,6 +14,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include "monitor_path.hpp"
 #ifdef PAW_PACKS
 #include "../../native/StudioBridge.h"
 #include <atomic>
@@ -184,7 +185,6 @@ public:
     int written() const;
     int waves() const;
 };
-struct Point { double x=0,y=0; };
 struct Studio;
 struct Desktop;
 #ifdef PAW_PACKS
@@ -406,6 +406,11 @@ struct Desktop {
     GdkMonitor* mapped_monitor=nullptr;
     double raised=0;
     GdkRectangle damage[3]{};
+    MonitorPath path;
+    GdkRectangle output{}; // selected monitor, for the courier and its input region
+    double layout_check=0;
+    int layout_count=0;
+    Point plane_shift{};
     Point toy_origin{};
     int toy_width=0,toy_height=0;
     bool init();

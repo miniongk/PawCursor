@@ -9,6 +9,41 @@ namespace {
 void expect(App& a,bool ok,const char* what) {
     if(!ok){a.failed=true;g_printerr("FAIL [%s] %s\n",a.mode.c_str(),what);}
 }
+// Deterministic GTK logical coordinates, including a left-hand display,
+// an offset work area, a dock, a vertical pair and an empty corner.
+void monitor_checks(App& a) {
+    MonitorPath path;
+    expect(a,path.layout({{-1000,0,1000,700},{0,100,1100,750}}) &&
+        path.stage.x==-1000 && path.stage.width==2100 && path.seams.size()==1,
+        "spanning stage retains negative origins");
+    auto missing=path.correction({1590,32});
+    expect(a,missing.y>=68 && path.correction({990,360}).x==0,"off-screen corner correction");
+    auto travel=[&](bool vertical,bool reverse,double side,double goal) {
+        path.reset();
+        double peak=0;
+        for(int i=0;i<110;++i){
+            double line=reverse?1370-7*i:630+7*i;
+            Point p=vertical?Point{line,side}:Point{side,line};
+            Point cursor=vertical?Point{goal,side}:Point{side,goal};
+            peak=min(peak,path.lift(p,cursor,1.+i/60.,true));
+        }
+        return peak;
+    };
+    expect(a,travel(true,false,310,1550)<-62 && travel(true,true,500,510)<-62,
+           "bidirectional seam hop");
+    expect(a,travel(true,false,310,940)==0 && travel(true,false,45,1500)==0,
+           "no hop for same display targets or beyond a shared edge");
+    expect(a,path.layout({{0,0,1000,958},{0,1000,1000,900}}) &&
+        travel(false,false,400,1300)<-62,"stacked monitors with panel gap");
+    path.reset();
+    path.lift({400,900},{400,1200},1,true);
+    path.lift({400,935},{400,1200},1.02,true);
+    expect(a,path.lift({400,960},{400,1200},1.08,true)<0 &&
+        path.lift({400,960},{400,1200},1.09,false)==0 && !path.tracking,
+        "interrupt leap immediately for drag, reset or reduced motion");
+    expect(a,!path.layout({{0,0,1100,900},{1100,900,1000,750}}) && path.areas.empty() &&
+           !path.layout({{0,0,1100,900}}),"no paths through corner-only or unplugged monitors");
+}
 void snapshot(App& a,GtkWidget* w,string name) {
     if(!w || !gtk_widget_get_mapped(w)){expect(a,false,"snapshot target not mapped");return;}
     gtk_container_check_resize(GTK_CONTAINER(w));
@@ -787,6 +822,7 @@ gboolean next_capture(gpointer data) {
 }
 }
 void App::smoke() {
+    monitor_checks(*this);
     prefs=Settings{};
 #ifdef PAW_PACKS
     res.bind(prefs);

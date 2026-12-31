@@ -94,7 +94,7 @@ void Desktop::describe() {
 void Desktop::place_gift(GtkWidget* w,int x,int y,bool initialize){
     auto panel=GTK_WINDOW(w);
     if(!layer){
-        gtk_window_move(panel,bounds.x+x,bounds.y+y);
+        gtk_window_move(panel,output.x+x,output.y+y);
         return;
     }
     if(initialize){
@@ -112,6 +112,7 @@ void Desktop::place_gift(GtkWidget* w,int x,int y,bool initialize){
 }
 #endif
 void Desktop::hide() {
+    path.reset();plane_shift={};
     track(false);
     for(auto w:planes)hide_if(w);
     hide_if(sheet);
@@ -214,8 +215,24 @@ void Desktop::present() {
         if(!p.pixels)return {};
         return {int(floor(p.left)),int(floor(p.top)),int(ceil(p.width))+1,int(ceil(p.height))+1};
     };
+    plane_shift={};
+    if(!layer && !path.areas.empty() && a.picture.front.pixels) {
+        auto& front=a.picture.front;
+        Point c{front.left+front.width*.5,front.top+front.height*.5};
+        const int stop=Reset|Reduced|Drag|Grab|NoPointer|MenuOpen|LeftHeld;
+        bool moving=!(a.request.flags&stop) && !a.request.buttons && !a.request.scroll &&
+                    a.picture.alpha>0 && !a.picture.holding;
+        double lift=path.lift(c,pos,now(),moving);
+        auto delta=path.correction({c.x,c.y+lift});
+        plane_shift={delta.x,delta.y+lift};
+    } else path.reset();
     GdkRectangle next[]={rectangle(a.picture.back),rectangle(a.picture.front),
         toy?GdkRectangle{int(toy_origin.x),int(toy_origin.y),toy_width,toy_height}:GdkRectangle{}};
+    // The second plane is a partner in Duo but a ground trail in solo mode.
+    if(!layer)for(int i=a.request.kind==Duo?0:1;i<=1;++i){
+        next[i].x+=int(std::round(plane_shift.x));
+        next[i].y+=int(std::round(plane_shift.y));
+    }
     if(layer) {
         if(sheet && mapped_monitor!=monitor)drop(sheet);
         if(!sheet) {

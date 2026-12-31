@@ -195,9 +195,42 @@ bool Desktop::sample(Pick p,Point& local,int& buttons,int& display) {
     for(int i=0;i<total;++i)if(gdk_display_get_monitor(d,i)==m)display=i;
     scale=clamp(gdk_monitor_get_scale_factor(m),1,2);
     if(layer)gdk_monitor_get_geometry(m,&bounds);else gdk_monitor_get_workarea(m,&bounds);
+    const bool span=x11 && !layer && total>1 && (p.spot==-1 || p.spot==-2);
+    const auto previousOutput=output;
+    output=bounds;
+    if(span) {
+        // Query the other work areas only on topology changes or a slow
+        // refresh. Rebuilding vectors on every input tick adds latency.
+        double t=now();
+        if(total!=layout_count || m!=monitor || t>=layout_check || a.reset ||
+           !gdk_rectangle_equal(&output,&previousOutput)) {
+            std::vector<GdkRectangle> work;
+            work.reserve(total);
+            bool changed=int(path.areas.size())!=total;
+            for(int i=0;i<total;i++) {
+                auto device=gdk_display_get_monitor(d,i);
+                GdkRectangle area{};
+                if(device==m)area=output;
+                else if(device)gdk_monitor_get_workarea(device,&area);
+                work.push_back(area);
+                if(!changed) {
+                    auto old=path.areas[i];old.x+=path.stage.x;old.y+=path.stage.y;
+                    changed=!gdk_rectangle_equal(&area,&old);
+                }
+            }
+            if(changed) {
+                bool had=!path.areas.empty();
+                if(path.layout(work) || had)a.reset=true;
+            }
+            layout_count=total;layout_check=t+1;
+        }
+        if(!path.areas.empty())bounds=path.stage;
+    } else if(layout_count) {
+        path.clear();layout_count=0;a.reset=true;
+    }
     if(m!=monitor) {
         monitor=m;
-        a.reset=true;
+        if(path.areas.empty())a.reset=true;
     }
     if(bounds.width<100 || bounds.height<100)return false;
     if(valid)pos={double(gx-bounds.x),double(gy-bounds.y)};

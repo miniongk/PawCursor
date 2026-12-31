@@ -507,13 +507,17 @@ void Home::poll(){
     if(fullscreen)io.flags|=StudioFullScreen;
     if(!toast)io.idle=idle_ms(d,io.idle);
     io.scale=d.scale;
-    io.screen=a->last_monitor;io.width=d.bounds.width;io.height=d.bounds.height;
-    io.x=int(d.pos.x);io.y=int(d.pos.y);
+    // A delivery stays on the pointer's output even on a spanning scene.
+    const auto area=d.path.areas.empty()?d.bounds:d.output;
+    int ox=d.bounds.x-area.x,oy=d.bounds.y-area.y;
+    io.screen=a->last_monitor;io.width=area.width;io.height=area.height;
+    io.x=int(d.pos.x)+ox;io.y=int(d.pos.y)+oy;
     auto p=a->picture.front;
     if(p.pixels){
         // Transparent margins in the scene buffer are much larger than the
         // animal. Reserve its centre so the gift can remain within reach.
-        io.pet_x=int(p.left+p.width*.25);io.pet_y=int(p.top+p.height*.22);
+        io.pet_x=int(p.left+p.width*.25+d.plane_shift.x)+ox;
+        io.pet_y=int(p.top+p.height*.22+d.plane_shift.y)+oy;
         io.pet_width=int(p.width*.5);io.pet_height=int(p.height*.58);
     }
     if(send(StudioPulse,io)){
