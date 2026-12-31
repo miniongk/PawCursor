@@ -14,7 +14,8 @@ using Pocket;
 // parameter on the request API. Only built-in identities are eligible.
 internal static class CompanionTalk
 {
-    internal enum Status { None, Invalid, Checking, Connected, Auth, Quota, Busy, Failed, Storage, Stopped, Unavailable }
+    internal enum Status { None, Invalid, Checking, Connected, Auth, Quota, Busy, Failed, Storage, Stopped, Unavailable, Timeout, NotFound, Unusable }
+    internal enum RequestKind { Automatic, Connect, Preview }
     internal static readonly int[] Intervals={60,300,600,1800};
     internal static readonly int[] Durations={3,5,8,15};
     const int Limit=64*1024;
@@ -202,6 +203,8 @@ internal static class CompanionTalk
         int code=(int)response.StatusCode;
         if(code==401||code==403)return Status.Auth;
         if(code==402)return Status.Quota;
+        if(code==404)return Status.NotFound;
+        if(code==408||code==504)return Status.Timeout;
         if(code==400||code==429){
             string text=Encoding.UTF8.GetString(ReadBounded(response)).ToLowerInvariant();
             foreach(string mark in new[]{"insufficient_quota","insufficient_balance","billing_hard_limit",
@@ -217,28 +220,33 @@ internal static class CompanionTalk
     internal sealed class Request
     {
         internal readonly Config Settings;
-        internal readonly bool Probe;
+        internal readonly RequestKind Kind;
+        internal bool Manual {get{return Kind==RequestKind.Connect||Kind==RequestKind.Preview;}}
         internal readonly Partner Role;
         internal readonly int Speaker, Lang;
         readonly object gate=new object();
         HttpWebRequest pending;
-        bool cancelled;
+        bool cancelled,timedOut;
 
-        internal Request(Config cfg,bool probe,Partner role,int speaker,int lang){
-            Settings=cfg.Copy();Probe=probe;Role=role;Speaker=speaker;Lang=lang;
+        internal Request(Config cfg,RequestKind kind,Partner role,int speaker,int lang){
+            Settings=cfg.Copy();Kind=kind;Role=role;Speaker=speaker;Lang=lang;
         }
-        internal void Cancel(){
+        internal void Cancel(){Stop(false);}
+        void Stop(bool timeout){
             HttpWebRequest req;
-            lock(gate){cancelled=true;req=pending;}
+            lock(gate){
+                if(cancelled)return;
+                cancelled=true;timedOut=timeout;req=pending;
+            }
             if(req!=null)try{req.Abort();}catch(WebException){}
         }
         // Local models may need a cold start. Tests can shorten the wait for
         // a silent peer, but no caller can extend the one-minute deadline.
         internal Reply Send(int timeoutMs=TimeoutMs){
             timeoutMs=Math.Max(1000,Math.Min(timeoutMs,TimeoutMs));
-            if(!Settings.Valid()||(!Probe&&!Settings.Enabled))return new Reply{Result=Status.Invalid};
+            if(!Settings.Valid()||(!Manual&&!Settings.Enabled))return new Reply{Result=Status.Invalid};
             var reply=new Reply();
-            using(var deadline=new Timer(delegate{Cancel();},null,timeoutMs,Timeout.Infinite))
+            using(var deadline=new Timer(delegate{Stop(true);},null,timeoutMs,Timeout.Infinite))
             try{
                 // Match the updater and clock on older .NET installations,
                 // without overriding the OS default or a newer protocol.
@@ -257,27 +265,37 @@ internal static class CompanionTalk
                 if(req.RequestUri.IsLoopback)req.Proxy=null;
                 req.ContentType="application/json; charset=utf-8";
                 req.Headers[HttpRequestHeader.Authorization]="Bearer "+Settings.Key;
-                byte[] body=Body(Settings.Model,Role,Speaker,Lang,Probe);
+                // A saved-connection preview uses exactly the normal role and
+                // prompt, even when the user has not opted into a schedule.
+                byte[] body=Body(Settings.Model,Role,Speaker,Lang,Kind==RequestKind.Connect);
                 req.ContentLength=body.Length;
                 lock(gate){if(cancelled)return reply;pending=req;}
                 using(var stream=req.GetRequestStream())stream.Write(body,0,body.Length);
                 using(var result=(HttpWebResponse)req.GetResponse()){
                     if(result.StatusCode!=HttpStatusCode.OK)return reply;
-                    Response value=Parse<Response>(ReadBounded(result));
+                    var bytes=ReadBounded(result);
+                    reply.Result=Status.Unusable;
+                    Response value=Parse<Response>(bytes);
                     if(value==null||value.choices==null||value.choices.Length==0||
                         value.choices[0]==null||value.choices[0].message==null)return reply;
                     reply.Line=CleanLine(value.choices[0].message.content,Settings.Key);
                     if(reply.Line.Length>0)reply.Result=Status.Connected;
                 }
             }catch(WebException error){
+                if(error.Status==WebExceptionStatus.Timeout)reply.Result=Status.Timeout;
                 using(var response=error.Response as HttpWebResponse){
                     if(response!=null)try{reply.Result=Failure(response);}catch(Exception){reply.Result=Status.Failed;}
                 }
+            }catch(SerializationException){
+                reply=new Reply{Result=Status.Unusable};
             }catch(Exception){
                 // Never surface provider content, headers, URLs or exception text.
                 reply=new Reply();
             }finally{
-                lock(gate){pending=null;if(cancelled)reply=new Reply();}
+                lock(gate){
+                    pending=null;
+                    if(cancelled){reply.Line="";reply.Result=timedOut?Status.Timeout:Status.Failed;}
+                }
             }
             return reply;
         }

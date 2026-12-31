@@ -109,7 +109,7 @@ Open the gear → **更多设置** → [陪伴方式](docs/album-mode.png) to tr
 
 **Display & performance on Windows.** Open the gear in Studio → 更多设置 (More settings) → Display & performance. Drag the transparency slider to preview the effect. Turn on **Fade only while using the mouse** to restore full opacity when the pointer stops. Leave the frame rate on automatic or set a 1–200 Hz limit.
 
-**AI speech on Windows** is optional and off by default. In 更多设置 → AI speech, enter a trusted provider’s base URL, model ID and API key. Test and save the connection, then enable periodic text bubbles separately. **Your provider may charge for both the test and scheduled requests.** Requests include authentication, model parameters, the built-in character, language and a fixed prompt. The feature never reads window titles. It sends no window titles, screen contents or custom nicknames. Connection details are encrypted for your Windows account and can be cleared at any time.
+**AI speech on Windows** is optional and off by default. In 更多设置 → AI speech, enter a trusted provider’s base URL, model ID and API key. Choose **Test and save**, then **Try now** to see one real reply in Studio without changing your schedule. For desktop bubbles, turn on automatic text bubbles and close Studio to start the timer. **Your provider may charge for tests, previews and scheduled requests.** Requests include authentication, model parameters, the built-in character, language and a fixed prompt. The feature never reads window titles. It sends no window titles, screen contents or custom nicknames. Connection details are encrypted for your Windows account and can be cleared at any time.
 
 <details>
 <summary><b>Three things to try in the preview</b></summary>

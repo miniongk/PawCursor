@@ -981,18 +981,28 @@ sealed partial class StudioWindow
         var original=current;
         var probe=CheckTalk;
         var change=TalkChange;
-        int requests=0,edits=0;
+        int requests=0,edits=0,previews=0,cancels=0,clears=0;
         const string sample="local-test-key";
         try{
             CardStudioChecks.Check(!current.TalkOn&&!current.TalkReady&&talkFields!=null,"AI speech starts off");
             var fields=talkFields;
-            CardStudioChecks.Check(fields.Length==3&&fields[2].UseSystemPasswordChar&&!zones.Exists(z=>z.Tag=="talkOn"),
+            CardStudioChecks.Check(fields.Length==3&&fields[2].UseSystemPasswordChar&&!zones.Exists(z=>z.Tag=="talkOn"||z.Tag=="talkTry"),
                 "no unverified toggle or plain key");
             CheckTalk=(url,model,key)=>{
                 CardStudioChecks.Check(key==sample&&url=="https://provider.invalid/v1"&&model=="mock","probe settings");
                 ++requests;current.TalkStatus=CompanionTalk.Status.Checking;
             };
             TalkChange=(command,id)=>{
+                if(command=="talkTry"){
+                    previews++;current.TalkStatus=CompanionTalk.Status.Checking;return;
+                }
+                if(command=="talkCancel"){
+                    cancels++;current.TalkStatus=CompanionTalk.Status.None;return;
+                }
+                if(command=="talkClear"){
+                    CardStudioChecks.Check(current.TalkSample==""&&current.TalkStatus==CompanionTalk.Status.None,"clear the view before notifying the host");
+                    clears++;return;
+                }
                 if(command=="talkOn")current.TalkOn=!current.TalkOn;
                 else if(command=="talkHold")current.TalkHold=CompanionTalk.Durations[id];
                 else if(command=="talkInterval")current.TalkInterval=CompanionTalk.Intervals[id];
@@ -1013,18 +1023,41 @@ sealed partial class StudioWindow
             SyncState(current);
             PreferenceFrame(path,"23-talk-saved");
             CardStudioChecks.Check(fields[2].IsDisposed&&talkFields==null&&edits==0&&!current.TalkOn,"safe probe completion");
+            PrefClick("talkTry",0);Dispatch("talkTry",0);PreferenceFrame(null,null);
+            CardStudioChecks.Check(previews==1&&!current.TalkOn&&zones.Exists(z=>z.Tag=="talkCancel")&&!zones.Exists(z=>z.Tag=="talkTry"),
+                "only one preview request while disabled");
+            PrefClick("talkCancel",0);PreferenceFrame(null,null);
+            CardStudioChecks.Check(cancels==1&&zones.Exists(z=>z.Tag=="talkTry"),"preview can be cancelled and retried");
+            focus=zones.FindIndex(z=>z.Tag=="talkTry");
+            var keyMessage=new Message();
+            ProcessCmdKey(ref keyMessage,Keys.Enter);
+            CardStudioChecks.Check(previews==2&&current.TalkStatus==CompanionTalk.Status.Checking,"preview by keyboard");
+            current.TalkStatus=CompanionTalk.Status.Connected;
+            current.TalkSample="今天的云朵像一团软绵绵的毛线。";
+            PreferenceFrame(path,"23-talk-preview");
+            var preview=AccessibilityObject.GetChild(ChildIndex(focus));
+            CardStudioChecks.Check(preview.Role==AccessibleRole.PushButton&&preview.Description.Contains(current.TalkSample)
+                &&preview.Description.Contains(TalkTryNote)&&!preview.Description.Contains(sample)&&!current.TalkOn&&edits==0,
+                "readable preview without enabling scheduled requests");
+            PrefClick("prefBack",0);PreferenceFrame(null,null);
+            CardStudioChecks.Check(clears==1&&current.TalkSample=="","leaving removes preview");
+            PrefClick("pref",PrefTalk);PreferenceFrame(null,null);
             PrefClick("talkInterval",2);PrefClick("talkHold",2);
             PrefClick("talkOn",0);
             current.TalkStatus=CompanionTalk.Status.None;
             PreferenceFrame(path,"23-talk-enabled");
             CardStudioChecks.Check(current.TalkOn&&current.TalkHold==8&&current.TalkInterval==600&&edits==3,"speech controls");
+            PrefClick("talkTry",0);PreferenceFrame(null,null);
+            ProcessCmdKey(ref keyMessage,Keys.Escape);PreferenceFrame(null,null);
+            CardStudioChecks.Check(previews==3&&cancels==2&&current.TalkOn&&edits==3,"leaving cancels a preview and preserves the schedule");
+            PrefClick("pref",PrefTalk);PreferenceFrame(null,null);
             PrefClick("talkOn",0);PrefClick("talkForget",0);PreferenceFrame(null,null);
             CardStudioChecks.Check(!current.TalkOn&&edits==4,"first click must not delete");
             PrefClick("talkForget",0);
             CardStudioChecks.Check(edits==5,"confirm deletion");
         }finally{
             original.TalkReady=original.TalkOn=false;
-            original.TalkHost=original.TalkModel="";
+            original.TalkHost=original.TalkModel=original.TalkSample="";
             original.TalkInterval=300;original.TalkHold=5;
             original.TalkStatus=CompanionTalk.Status.None;
             CheckTalk=probe;TalkChange=change;
@@ -1143,12 +1176,45 @@ sealed partial class StudioWindow
         var keyField=talkFields[2];keyField.Text="discard";
         PrefClick("prefBack",0);PreferenceFrame(null,null);
         CardStudioChecks.Check(talkFields==null&&keyField.IsDisposed,"leaving speech must retire inputs");
+        if(n==8)VerifySmallTalkPreview(path);
         PrefClick("pref",PrefGuard);PreferenceFrame(null,null);
         Message msg=new Message();
         ProcessCmdKey(ref msg,Keys.Escape);
         PreferenceFrame(null,null);
         ProcessCmdKey(ref msg,Keys.Escape);
         CardStudioChecks.Check(IsHomeTest(),"escape from settings root");
+    }
+    void VerifySmallTalkPreview(string path)
+    {
+        var size=ClientSize;
+        int language=current.Lang;
+        try{
+            ClientSize=new Size(689,455); // 70% of the logical Studio surface.
+            current.TalkReady=true;current.TalkHost="provider.invalid";current.TalkModel="mock";
+            PreferenceFrame(null,null);PrefClick("pref",PrefTalk);
+            for(int i=0;i<5;i++){
+                current.Lang=i;
+                current.TalkStatus=CompanionTalk.Status.Connected;
+                current.TalkSample=Speech("我把今天的阳光藏进了尾巴尖，等到夜晚再轻轻抖落一地暖洋洋的小星星。|我把今天的陽光藏進了尾巴尖，等到夜晚再輕輕抖落一地暖洋洋的小星星。|I tucked a little sunshine into my tail for a rainy day.|しっぽの先にお日さまの光を少しだけしまっておいたよ。|꼬리 끝에 햇살을 조금 담아 뒀어요.");
+                SyncState(current);PreferenceFrame(path,"31-talk-preview-"+i);
+                var button=zones.Find(z=>z.Tag=="talkTry");
+                var forget=zones.Find(z=>z.Tag=="talkForget");
+                CardStudioChecks.Check(!String.IsNullOrEmpty(button.Label)&&!String.IsNullOrEmpty(forget.Label)
+                    &&!button.Rect.IntersectsWith(forget.Rect),"scaled preview and forget controls "+i);
+                current.TalkSample="";
+                var notices=new HashSet<string>();
+                foreach(var status in new[]{CompanionTalk.Status.Timeout,CompanionTalk.Status.NotFound,CompanionTalk.Status.Unusable}){
+                    current.TalkStatus=status;
+                    CardStudioChecks.Check(TalkNotice().Length>0&&notices.Add(TalkNotice()),"distinct speech failure notice "+i);
+                }
+            }
+        }finally{
+            ClientSize=size;
+            current.Lang=language;current.TalkReady=false;current.TalkStatus=CompanionTalk.Status.None;
+            current.TalkHost=current.TalkModel=current.TalkSample="";
+            SyncState(current);
+            PreferencePage(PrefHome);PreferenceFrame(null,null);
+        }
     }
     void VerifyPreferenceBindings()
     {

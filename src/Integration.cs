@@ -413,7 +413,7 @@ partial class DesktopCat
     void HideBetweenFrames()
     {
 #if PAW_CARD_LAB
-        if(talkBubble!=null&&guide.Alpha<255)DismissTalk();
+        if(hideTalkAt>0&&guide.Alpha<255)DismissTalk();
 #endif
         if(guide.Alpha!=0)return;
         if(Visible)Hide();

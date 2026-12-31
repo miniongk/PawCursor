@@ -58,7 +58,7 @@ partial class DesktopCat
             else return;
         }else return;
         if(packLocked||packSleep){
-            bool checking=talkRequest!=null&&talkRequest.Probe;
+            bool checking=talkSample.Length>0||(talkRequest!=null&&talkRequest.Manual);
             ParkTalk(true);
             if(checking)SyncStudio();
         }

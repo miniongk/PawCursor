@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading;
 using Pocket;
 using Status=CompanionTalk.Status;
+using TalkKind=CompanionTalk.RequestKind;
 
 internal static class TalkChecks
 {
@@ -46,7 +47,7 @@ internal static class TalkChecks
 
         var cfg=CompanionTalk.Config.Connection(endpoint,"mock",Secret);
         Check(cfg.Ready&&!cfg.Enabled&&cfg.Interval==300&&cfg.Hold==5,"opt-in defaults");
-        Check(new CompanionTalk.Request(cfg,false,cat,0,0).Send().Result==Status.Invalid,"disabled request");
+        Check(new CompanionTalk.Request(cfg,TalkKind.Automatic,cat,0,0).Send().Result==Status.Invalid,"disabled request");
         string tmp=Path.Combine(Path.GetTempPath(),"Paw-Talk-"+Guid.NewGuid().ToString("N"));
         string file=Path.Combine(tmp,"talk-v1.dat");
         try{
@@ -72,10 +73,17 @@ internal static class TalkChecks
             if(Directory.Exists(tmp))Directory.Delete(tmp);
         }
         Check(Exchange(200,Good,true,false).Result==Status.Connected,"one-shot probe");
+        Check(Exchange(200,Good,false,false,true).Line=="Hi ☀","preview can test the real prompt with scheduling off");
+        Check(Exchange(200,Good,false,true,true).Result==Status.Failed,"cancel preview");
         Check(Exchange(200,Good,false,false).Line=="Hi ☀","structured first choice");
-        Check(Exchange(200,"{\"content\":\"wrong field\"}",false,false).Result==Status.Failed,"unrelated fields");
-        Check(Exchange(200,"{{bad",false,false).Result==Status.Failed,"bad JSON");
-        Check(Exchange(200,Good.Replace("Hi",Secret),false,false).Result==Status.Failed,"reflected key");
+        Check(Exchange(200,"{\"content\":\"wrong field\"}",false,false).Result==Status.Unusable,"unrelated fields");
+        Check(Exchange(200,"{{bad",false,false).Result==Status.Unusable,"bad JSON");
+        Check(Exchange(200,Good.Replace("Hi",Secret),false,false).Result==Status.Unusable,"reflected key");
+        Check(Exchange(200,Good.Replace("Hi","http://invalid"),false,false,true).Result==Status.Unusable,"no links in previews");
+        Check(Exchange(404,"",false,false,true).Result==Status.NotFound,"missing endpoint or model");
+        Check(Exchange(504,"",false,false,true).Result==Status.Timeout,"provider timeout");
+        Check(Exchange(401,Secret,false,false,true).Result==Status.Auth,"preview permission denied");
+        Check(Exchange(307,Good,false,false,true).Result==Status.Failed,"preview never follows redirects");
         Check(Exchange(401,Secret,false,false).Result==Status.Auth,"bad authorization");
         Check(Exchange(403,"",false,false).Result==Status.Auth,"denied");
         Check(Exchange(402,"",false,false).Result==Status.Quota,"payment required");
@@ -85,13 +93,13 @@ internal static class TalkChecks
         Check(Exchange(200,Good+new string(' ',65536),false,false).Result==Status.Failed,"response bound");
         Check(Exchange(200,Good,false,true).Result==Status.Failed,"cancel in flight");
         Check(CompanionTalk.TimeoutMs==60000,"allow one minute for model startup");
-        Check(Exchange(0,"",false,false).Result==Status.Failed,"stalled response timeout");
+        Check(Exchange(0,"",false,false,true).Result==Status.Timeout,"stalled preview timeout");
         Console.WriteLine("PASS AI speech: local protected settings, opt-in, fixed payload, loopback only, errors, limits and cancellation");
     }
 
     // The server listens only on 127.0.0.1 with an ephemeral port. Even the
     // redirect target is a second loopback listener. No real provider or key.
-    static CompanionTalk.Reply Exchange(int status,string content,bool probe,bool abort){
+    static CompanionTalk.Reply Exchange(int status,string content,bool probe,bool abort,bool preview=false){
         var http=new TcpListener(IPAddress.Loopback,0);
         var trap=new TcpListener(IPAddress.Loopback,0);
         http.Start();trap.Start();
@@ -99,8 +107,9 @@ internal static class TalkChecks
         try{
             string address="http://"+http.LocalEndpoint+"/v1";
             var config=CompanionTalk.Config.Connection(address,"mock",Secret);
-            config.Enabled=!probe;
-            job=new CompanionTalk.Request(config,probe,Partner.New(Partner.Cat,0),0,2);
+            config.Enabled=!probe&&!preview;
+            job=new CompanionTalk.Request(config,probe?TalkKind.Connect:preview?TalkKind.Preview:TalkKind.Automatic,
+                                          Partner.New(Partner.Cat,0),0,2);
             config.Url="http://"+trap.LocalEndpoint+"/v1";
             CompanionTalk.Reply reply=null;
             var caller=new Thread(new ThreadStart(delegate{reply=status==0?job.Send(1500):job.Send();})){IsBackground=true};
@@ -158,6 +167,40 @@ internal static class TalkChecks
 #if PAW_CARD_LAB
 partial class DesktopCat
 {
+    static void VerifyTalkFrames(){
+        using(var app=new DesktopCat(new FullscreenProbe())){
+            app.ready=app.started=app.packRegistered=true;
+            app.talk.Enabled=true;app.talk.Interval=60;app.talk.Hold=15;
+            app.offerWaiting=true;
+            Verify.Check(!app.TalkBlocked(),"undelivered pack does not reset speech");
+            var work=new Rectangle(0,0,1280,720);
+            app.packDrop=CompanionDrop.TryCreate(work,new Point(640,360),Rectangle.Empty,"test",1,0,1,true,null);
+            Verify.Check(app.TalkBlocked(),"pack presentation still blocks speech");
+            app.HideDrop();
+            Verify.Check(!app.PrepareTalkFrame(new Input{time=0},255)&&app.nextTalk==60&&
+                !app.PrepareTalkFrame(new Input{time=59},255)&&app.PrepareTalkFrame(new Input{time=60},255),
+                "one minute until the first request");
+
+            app.QueueTalkBubble("hello",61);
+            app.nextTalk=121;
+            var pending=app.talkBubble;
+            Verify.Check(pending!=null&&!app.PrepareTalkFrame(new Input{time=62,textPointer=true},255)&&
+                !app.PrepareTalkFrame(new Input{time=63,leftHeld=true},255)&&
+                !app.PrepareTalkFrame(new Input{time=64},0)&&app.talkBubble==pending&&app.hideTalkAt==0,
+                "keep an unseen reply through text entry, clicks and fading");
+            Verify.Check(app.PrepareTalkFrame(new Input{time=65},255)&&app.hideTalkAt==80&&
+                app.PrepareTalkFrame(new Input{time=79},255)&&!app.PrepareTalkFrame(new Input{time=80},255)&&
+                app.talkBubble==null&&app.nextTalk==121,"hold for 15 seconds from the first clear frame");
+            app.QueueTalkBubble("expired",81);
+            Verify.Check(!app.PrepareTalkFrame(new Input{time=96},255)&&app.talkBubble==null,
+                "discard a stale reply even if the pointer just cleared");
+            app.QueueTalkBubble("once",97);
+            Verify.Check(app.PrepareTalkFrame(new Input{time=97},255)&&
+                !app.PrepareTalkFrame(new Input{time=98,dragging=true},255)&&app.talkBubble==null&&
+                !app.PrepareTalkFrame(new Input{time=99},255)&&app.nextTalk==121,"no replay after a drag");
+            app.packRegistered=false;
+        }
+    }
     internal static void VerifyTalkHost(string file,CompanionTalk.Config fixture){
         using(var app=new DesktopCat(new FullscreenProbe())){
             app.talkFile=file;
@@ -170,7 +213,7 @@ partial class DesktopCat
             app.ChangeTalk("talkInterval",1);
             Verify.Check(app.talk.Enabled&&app.talk.Hold==5&&app.talk.Interval==300,"timing settings");
             var role=app.DesktopRole;
-            var delayed=new CompanionTalk.Request(app.talk,false,role,0,app.lang);
+            var delayed=new CompanionTalk.Request(app.talk,TalkKind.Automatic,role,0,app.lang);
             app.talkRequest=delayed;
             app.ChangeTalk("talkOn",0);
             app.FinishTalk(delayed,new CompanionTalk.Reply{Result=Status.Connected,Line="obsolete"});
@@ -184,23 +227,28 @@ partial class DesktopCat
             app.packSleep=true;Verify.Check(app.TalkBlocked(),"suspend");app.packSleep=false;
             app.paused=true;Verify.Check(app.TalkBlocked(),"paused");app.paused=false;
             app.fullscreen=true;Verify.Check(app.TalkBlocked(),"full screen");app.fullscreen=false;
-            app.talkRequest=new CompanionTalk.Request(app.talk,false,role,0,app.lang);
+            app.talkRequest=new CompanionTalk.Request(app.talk,TalkKind.Automatic,role,0,app.lang);
             app.FinishTalk(app.talkRequest,new CompanionTalk.Reply{Result=Status.Connected,Line="hello"});
             Verify.Check(app.talkBubble!=null&&app.nextTalk>=300,"bubble after response");
             app.ParkTalk(false);
             Verify.Check(app.talkBubble==null&&app.nextTalk==0,"no catch up after pause");
             for(int n=1;n<=3;n++){
-                app.talkRequest=new CompanionTalk.Request(app.talk,false,role,0,app.lang);
+                app.talkRequest=new CompanionTalk.Request(app.talk,TalkKind.Automatic,role,0,app.lang);
                 app.FinishTalk(app.talkRequest,new CompanionTalk.Reply{Result=Status.Busy});
                 Verify.Check(n==3?!app.talk.Enabled:app.talk.Enabled&&app.nextTalk>=n*300,"bounded retries");
             }
             foreach(var issue in new[]{Status.Quota,Status.Auth}){
                 app.ChangeTalk("talkOn",0);
-                app.talkRequest=new CompanionTalk.Request(app.talk,false,role,0,app.lang);
+                app.talkRequest=new CompanionTalk.Request(app.talk,TalkKind.Automatic,role,0,app.lang);
                 app.FinishTalk(app.talkRequest,new CompanionTalk.Reply{Result=issue});
                 Verify.Check(!CompanionTalk.Load(file).Enabled&&app.talkStatus==issue,"stop on provider refusal");
             }
-            app.talkRequest=new CompanionTalk.Request(app.talk,true,role,0,app.lang);
+            app.talkRequest=new CompanionTalk.Request(app.talk,TalkKind.Preview,role,0,app.lang);
+            var preview=app.talkRequest;
+            app.ChangeTalk("talkCancel",0);
+            app.FinishTalk(preview,new CompanionTalk.Reply{Result=Status.Connected,Line="late"});
+            Verify.Check(app.talkSample==""&&app.talkRequest==null&&!app.talk.Enabled,"ignore cancelled preview");
+            app.talkRequest=new CompanionTalk.Request(app.talk,TalkKind.Connect,role,0,app.lang);
             app.ChangeTalk("talkForget",0);
             Verify.Check(!File.Exists(file)&&app.talkRequest==null&&!app.talk.Ready,"forget key");
             app.packRegistered=false;
@@ -218,6 +266,7 @@ partial class DesktopCat
             for(int i=0;i<20;i++)
                 Verify.Check(bubble.ShowAt(new Point(-9600+i,-9600),room.Location,room,scale,0,false),"native bubble");
         }
+        VerifyTalkFrames();
         Console.WriteLine("PASS AI speech host: disable, stale replies, privacy, backoff, cost stops, forgetting and negative monitors");
     }
 }

@@ -5,21 +5,23 @@ using System.IO;
 using System.Threading;
 using Pocket;
 using Status=CompanionTalk.Status;
+using TalkKind=CompanionTalk.RequestKind;
 
 partial class DesktopCat
 {
     CompanionTalk.Config talk=new CompanionTalk.Config();
     string talkFile;
     Status talkStatus;
+    string talkSample="";
     CompanionTalk.Request talkRequest;
     TalkBubble talkBubble;
-    double nextTalk,hideTalkAt;
+    double nextTalk,showTalkBy,hideTalkAt;
     int talkFailures,talkSpeaker;
 
     void ConnectTalk(){
         studio.TalkChange+=ChangeTalk;
         studio.CheckTalk+=ProbeTalk;
-        studio.VisibleChanged+=delegate{if(studio.Visible)ParkTalk(false);};
+        studio.VisibleChanged+=delegate{ParkTalk(!studio.Visible);};
         if(test)return;
         talkFile=Path.Combine(Path.GetDirectoryName(config),"talk-v1.dat");
         try{talk=CompanionTalk.Load(talkFile);}
@@ -27,17 +29,24 @@ partial class DesktopCat
     }
 
     void DismissTalk(){
+        showTalkBy=hideTalkAt=0;
         if(talkBubble!=null){talkBubble.Dispose();talkBubble=null;}
     }
-    void ParkTalk(bool cancelProbe){
+    void ClearTalkSample(){
+        if(talkSample.Length==0)return;
+        talkSample="";
+        talkStatus=Status.None;
+    }
+    void ParkTalk(bool cancelManual){
         DismissTalk();
         nextTalk=0;
+        if(cancelManual)ClearTalkSample();
         var previous=talkRequest;
-        if(previous==null||(!cancelProbe&&previous.Probe))return;
+        if(previous==null||(!cancelManual&&previous.Manual))return;
         // Invalidate first. An already queued UI callback must have no effect.
         talkRequest=null;
         previous.Cancel();
-        if(previous.Probe)talkStatus=Status.None;
+        if(previous.Manual)talkStatus=Status.None;
     }
     void SaveTalk(CompanionTalk.Config next,Status status){
         ParkTalk(true);
@@ -56,8 +65,16 @@ partial class DesktopCat
     }
     void ChangeTalk(string key,int index){
         if(shuttingDown||talkFile==null)return;
-        if(key=="talkCancel"){
-            if(talkRequest==null||!talkRequest.Probe)return;
+        if(key=="talkClear"){
+            ClearTalkSample();
+            return;
+        }else if(key=="talkTry"){
+            if(!talk.Ready||!CanTestTalk())return;
+            ClearTalkSample();
+            talkStatus=Status.Checking;
+            SendTalk(new CompanionTalk.Request(talk,TalkKind.Preview,DesktopRole,talkSpeaker,lang));
+        }else if(key=="talkCancel"){
+            if(talkRequest==null||!talkRequest.Manual)return;
             ParkTalk(true);
         }else if(key=="talkForget"){
             ParkTalk(true);
@@ -79,14 +96,17 @@ partial class DesktopCat
         SyncStudio();
     }
 
+    bool CanTestTalk(){
+        return !test&&!shuttingDown&&talkRequest==null&&studio.Visible&&!packLocked&&!packSleep;
+    }
     void ProbeTalk(string address,string model,string key){
-        if(test||shuttingDown||talkRequest!=null||talk.Ready||!studio.Visible||packLocked||packSleep)return;
+        if(talk.Ready||!CanTestTalk())return;
         // Only a newly entered key can be tested. Existing credentials never go
         // back to an editor, even when the model or host looks identical.
         var candidate=CompanionTalk.Config.Connection(address,model,key);
         if(candidate==null){talkStatus=Status.Invalid;SyncStudio();return;}
         talkStatus=Status.Checking;
-        SendTalk(new CompanionTalk.Request(candidate,true,default(Partner),0,lang));
+        SendTalk(new CompanionTalk.Request(candidate,TalkKind.Connect,default(Partner),0,lang));
         SyncStudio();
     }
     void SendTalk(CompanionTalk.Request job){
@@ -101,10 +121,14 @@ partial class DesktopCat
     void FinishTalk(CompanionTalk.Request job,CompanionTalk.Reply reply){
         if(talkRequest!=job||shuttingDown||IsDisposed||Disposing)return;
         talkRequest=null;
-        if(job.Probe){
+        if(job.Manual){
             if(!studio.Visible||packSleep||packLocked){talkStatus=Status.None;return;}
-            if(reply.Result==Status.Connected)SaveTalk(job.Settings,Status.Connected);
-            else talkStatus=reply.Result;
+            talkStatus=reply.Result;
+            if(job.Kind==TalkKind.Preview){
+                // An explicit trial cannot rewrite credentials or consent, affect
+                // scheduled failures, or leave a pending bubble on the desktop.
+                talkSample=reply.Result==Status.Connected?reply.Line:"";
+            }else if(reply.Result==Status.Connected)SaveTalk(job.Settings,Status.Connected);
             SyncStudio();
             return;
         }
@@ -123,16 +147,14 @@ partial class DesktopCat
         }
         talkFailures=0;talkStatus=Status.None;
         talkSpeaker=job.Speaker;
-        hideTalkAt=now+talk.Hold;
-        DismissTalk();
-        talkBubble=new TalkBubble(reply.Line);
+        QueueTalkBubble(reply.Line,now);
     }
 
     bool TalkAvailable(){return packRegistered&&(!hideFromCapture||privacyReady);}
     bool TalkBlocked(){
         return paused||legacy||shuttingDown||!started||!ready||!TalkAvailable()||packSleep||packLocked||
             studio.Visible||PanelOpen||fullscreen||gameHidden||menuOpen||systemMenu||
-            giving!=null||packDrop!=null||offerWaiting;
+            giving!=null||packDrop!=null;
     }
     Point TalkHead(){
         Partner role=DesktopRole;
@@ -155,23 +177,38 @@ partial class DesktopCat
         SaveTalk(off,Status.Unavailable);
         SyncStudio();
     }
+    void QueueTalkBubble(string line,double now){
+        DismissTalk();
+        talkBubble=new TalkBubble(line);
+        showTalkBy=now+15;
+    }
+    // A reply can arrive in the middle of a click or selection. Wait briefly
+    // for the first clear frame, but never replay a line already shown.
+    bool PrepareTalkFrame(Input input,byte alpha){
+        double now=input.time;
+        if(nextTalk<=0)nextTalk=now+talk.Interval;
+        if(talkBubble==null&&(talkRequest!=null||now<nextTalk))return false;
+        if(talkBubble!=null&&now>=(hideTalkAt>0?hideTalkAt:showTalkBy)){
+            DismissTalk();
+            return false;
+        }
+        if(alpha==0||input.obscured||input.noPointer||input.textPointer||input.dragging||
+            input.menu||input.grab||input.precision||input.leftHeld||guide.Alpha<255||
+            (DesktopRole.Kind!=Partner.Cat&&companions.Actors.Count==0)){
+            if(hideTalkAt>0)DismissTalk();
+            return false;
+        }
+        if(talkBubble!=null&&hideTalkAt==0)hideTalkAt=now+talk.Hold;
+        return true;
+    }
     void TickTalk(Input input,byte alpha){
         if(test||!talk.Enabled)return;
         if(!TalkAvailable()){StopUnavailableTalk();return;}
         if(TalkBlocked()){ParkTalk(false);return;}
-        double now=input.time;
-        if(nextTalk<=0)nextTalk=now+talk.Interval;
-        if(talkBubble==null&&(talkRequest!=null||now<nextTalk))return;
-        if(alpha==0||input.obscured||input.noPointer||input.textPointer||input.dragging||
-            input.menu||input.grab||input.precision||input.leftHeld||guide.Alpha<255||
-            (DesktopRole.Kind!=Partner.Cat&&companions.Actors.Count==0)){
-            DismissTalk();
-            return;
-        }
+        if(!PrepareTalkFrame(input,alpha))return;
         if(talkBubble!=null){
             try{
-                if(now>=hideTalkAt)DismissTalk();
-                else if(!talkBubble.ShowAt(TalkHead(),input.pointer,pocketArea,dpi,alpha,hideFromCapture))
+                if(!talkBubble.ShowAt(TalkHead(),input.pointer,pocketArea,dpi,alpha,hideFromCapture))
                     StopUnavailableTalk();
             }catch(System.ComponentModel.Win32Exception){StopUnavailableTalk();}
             catch(System.Runtime.InteropServices.ExternalException){StopUnavailableTalk();}
@@ -179,12 +216,13 @@ partial class DesktopCat
             return;
         }
         // No timer or polling while disabled. Do not accumulate missed slots.
+        double now=input.time;
         if(now>=nextTalk&&talkRequest==null){
             nextTalk=now+talk.Interval;
             long idle=PackIdleTime();
             if(idle<0||idle>300000||IsFullscreen())return;
             if(DesktopRole.Duo)talkSpeaker=1-talkSpeaker;
-            SendTalk(new CompanionTalk.Request(talk,false,DesktopRole,talkSpeaker,lang));
+            SendTalk(new CompanionTalk.Request(talk,TalkKind.Automatic,DesktopRole,talkSpeaker,lang));
         }
     }
 }

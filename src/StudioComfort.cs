@@ -167,6 +167,20 @@ sealed partial class StudioWindow
             owner.zones[index].Index==zone.Index && owner.zones[index].Tag==zone.Tag;}}
         public override AccessibleObject Parent {get{return owner.AccessibilityObject;}}
         public override string Name {get{return zone.Label;} set{}}
+#if PAW_CARD_LAB
+        public override string Description {get{
+            if(Valid){
+                if(zone.Tag=="talkOn")return owner.TalkTimerNote;
+                if(zone.Tag=="talkTry"){
+                    string status=owner.TalkNotice();
+                    if(owner.HasTalkSample)status+=" "+owner.current.TalkSample;
+                    return status.Length==0?owner.TalkTryNote:status+" "+owner.TalkTryNote;
+                }
+                if(zone.Tag=="talkCancel")return owner.TalkNotice();
+            }
+            return base.Description;
+        }}
+#endif
         public override string Value
         {
             get

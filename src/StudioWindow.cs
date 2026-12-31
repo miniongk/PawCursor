@@ -47,7 +47,7 @@ sealed partial class StudioWindow : Form
 #if PAW_CARD_LAB
         public bool TalkOn,TalkReady;
         public int TalkInterval=300,TalkHold=5;
-        public string TalkHost="",TalkModel="";
+        public string TalkHost="",TalkModel="",TalkSample="";
         public CompanionTalk.Status TalkStatus;
 #endif
         public string CustomCursorPath;

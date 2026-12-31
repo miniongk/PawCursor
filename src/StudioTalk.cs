@@ -17,13 +17,22 @@ sealed partial class StudioWindow
         return current.TalkOn?Speech("定时文字气泡 · 已开启|定時文字氣泡 · 已開啟|Text bubbles · On|吹き出し · オン|말풍선 · 켜짐"):
             Speech("文字气泡 · 已关闭|文字氣泡 · 已關閉|Text bubbles · Off|吹き出し · オフ|말풍선 · 꺼짐");
     }}
+    string TalkTimerNote {get{return Speech("收起 Studio 后才开始计时。暂停陪伴或锁屏会重置计时。|收起 Studio 後才開始計時。暫停陪伴或鎖定螢幕會重設計時。|The timer starts when you hide Studio. Pausing or locking the screen resets it.|Studio を閉じると計測開始。一時停止や画面ロックでリセットされます。|Studio를 숨기면 시간이 흐르기 시작해요. 일시 정지나 화면 잠금 시 초기화돼요.");}}
+    string TalkTryNote {get{return Speech("试说不改变定时开关。每次发送一个请求，可能收费。|試說不會變更定時開關。每次傳送一個請求，可能收費。|Each preview sends one potentially billable request. The switch stays as set.|お試しは設定を変えず、1 回だけ送信します。料金がかかる場合があります。|미리보기는 자동 설정을 바꾸지 않아요. 요청 1회에 요금이 부과될 수 있어요.");}}
+    string TalkCancelLabel {get{return Speech("取消|取消|Cancel|キャンセル|취소");}}
+    bool HasTalkSample {get{return current.TalkStatus==Status.Connected&&!String.IsNullOrEmpty(current.TalkSample);}}
     string TalkNotice(){
         switch(current.TalkStatus){
             case Status.Invalid:return Speech("请检查地址、模型和密钥。地址需使用 HTTPS。|請檢查網址、模型及金鑰。網址須使用 HTTPS。|Check the HTTPS address, model and key.|HTTPS の URL、モデル、キーを確認してください。|HTTPS 주소, 모델과 키를 확인하세요.");
-            case Status.Checking:return Speech("正在检测连接…|正在檢測連線…|Checking your connection…|接続を確認中…|연결 확인 중…");
-            case Status.Connected:return Speech("连接成功。开启后，伙伴才会定时说话。|連線成功。開啟後，夥伴才會定時說話。|Connected. Automatic speech is still off.|接続しました。自動表示はまだオフです。|연결 완료. 자동 말풍선은 아직 꺼져 있어요.");
+            case Status.Checking:if(current.TalkReady)return Speech("正在试说，最长等待 60 秒…|正在試說，最多等候 60 秒…|Requesting a preview… This may take up to 60 seconds.|お試し中です。最大 60 秒かかります…|미리보기를 요청했어요. 최대 60초 걸려요…");
+                return Speech("正在检测连接…|正在檢測連線…|Checking your connection…|接続を確認中…|연결 확인 중…");
+            case Status.Connected:if(HasTalkSample)return Speech("试说成功|試說成功|Preview received|お試し成功|미리보기 성공");
+                return Speech("连接成功。开启后，伙伴才会定时说话。|連線成功。開啟後，夥伴才會定時說話。|Connected. Automatic speech is still off.|接続しました。自動表示はまだオフです。|연결 완료. 자동 말풍선은 아직 꺼져 있어요.");
             case Status.Auth:return Speech("授权失败，请检查密钥和模型访问权限。|授權失敗，請檢查金鑰及模型權限。|Access denied. Check the key and model permissions.|キーとモデルの権限を確認してください。|키와 모델 권한을 확인하세요.");
-            case Status.Quota:return Speech("接口额度不足，已停止调用。|介面額度不足，已停止呼叫。|Provider quota exhausted. Calls stopped.|残高不足のため停止しました。|한도 초과로 호출을 중지했어요.");
+            case Status.Quota:return Speech("接口额度不足，请检查余额。|介面額度不足，請檢查餘額。|Quota exhausted. Check your balance with the provider.|利用枠を超えました。残高を確認してください。|한도가 초과됐어요. 잔액을 확인하세요.");
+            case Status.Timeout:return Speech("请求超时，请检查网络或稍后重试。|請求逾時，請檢查網路或稍後再試。|Request timed out. Check your connection or try again later.|タイムアウトしました。接続を確認して再度お試しください。|요청 시간이 초과됐어요. 연결을 확인하거나 잠시 후 다시 시도하세요.");
+            case Status.NotFound:return Speech("找不到接口或模型（404），请检查地址和模型 ID。|找不到介面或模型（404），請檢查網址和模型 ID。|Endpoint or model not found (404). Check the URL and model ID.|接続先またはモデルが見つかりません（404）。URL とモデル ID を確認してください。|주소나 모델을 찾지 못했어요(404). URL과 모델 ID를 확인하세요.");
+            case Status.Unusable:return Speech("已收到回复，但没有可显示的短句。请检查模型的文字输出。|已收到回覆，但沒有可顯示的短句。請檢查模型的文字輸出。|The reply had no displayable text. Check the model’s text output.|応答に表示できる文がありません。モデルのテキスト出力を確認してください。|응답에 표시할 문장이 없어요. 모델의 텍스트 출력을 확인하세요.");
             case Status.Busy:return Speech("接口繁忙，请稍后再试。|介面忙碌，請稍後再試。|Rate limited. Please try again later.|混雑しています。しばらくお待ちください。|잠시 후 다시 시도하세요.");
             case Status.Storage:return Speech("无法读取或保存设置，请检查本机文件权限。|無法讀取或儲存設定，請檢查本機檔案權限。|Check local file permissions. Settings could not be saved or read.|設定ファイルの権限を確認してください。|설정을 읽거나 저장할 수 없어요. 파일 권한을 확인하세요.");
             case Status.Unavailable:return Speech("气泡暂不可用，已停止调用。请检查系统和防干扰设置。|氣泡暫時無法顯示，已停止呼叫。請檢查系統及防干擾設定。|Calls stopped. Check system and privacy settings.|表示できないため停止しました。システムとプライバシー設定をご確認ください。|말풍선을 표시할 수 없어 중지했어요. 시스템 및 개인 정보 설정을 확인하세요.");
@@ -43,8 +52,14 @@ sealed partial class StudioWindow
     void LeaveTalk(){
         confirmForget=false;
         ClearTalkEditors();
-        if(current!=null&&current.TalkStatus==Status.Checking&&TalkChange!=null)
-            TalkChange("talkCancel",0);
+        if(current==null)return;
+        if(current.TalkStatus==Status.Checking){
+            if(TalkChange!=null)TalkChange("talkCancel",0);
+        }else if(!String.IsNullOrEmpty(current.TalkSample)){
+            current.TalkSample="";
+            current.TalkStatus=Status.None;
+            if(TalkChange!=null)TalkChange("talkClear",0);
+        }
     }
     void MakeTalkEditors(){
         if(talkFields!=null)return;
@@ -96,6 +111,13 @@ sealed partial class StudioWindow
             CheckTalk(talkFields[0].Text,talkFields[1].Text,secret);
             return true;
         }
+        if(key=="talkTry"){
+            if(!current.TalkReady||current.TalkStatus==Status.Checking||TalkChange==null)return true;
+            confirmForget=false;
+            TalkChange("talkTry",0);
+            Invalidate();
+            return true;
+        }
         if(key!="talkCancel"&&key!="talkForget"&&key!="talkOn"&&key!="talkHold"&&key!="talkInterval")return false;
         if(key=="talkForget"&&!confirmForget){confirmForget=true;Invalidate();return true;}
         confirmForget=false;
@@ -133,7 +155,7 @@ sealed partial class StudioWindow
             if(current.TalkStatus==Status.Storage)
                 PrefPill(g,R(Px,566,170,40),ForgetLabel(),"talkForget",0,false);
             else SettingNoteSmall(g,Speech("检测成功后仍保持关闭|檢測成功後仍保持關閉|Stays off after testing|テスト後もオフです|테스트 후에도 꺼져 있어요"));
-            PrefPill(g,R(Px+312,561,192,45),checking?T("取消","Cancel"):
+            PrefPill(g,R(Px+312,561,192,45),checking?TalkCancelLabel:
                 Speech("检测并保存|檢測並儲存|Test and save|テストして保存|테스트 후 저장"),checking?"talkCancel":"talkCheck",0,true);
             return;
         }
@@ -146,12 +168,22 @@ sealed partial class StudioWindow
         SettingTitle(g,319,Speech("气泡停留时间|氣泡停留時間|Bubble duration|表示時間|표시 시간"));
         Bar(g,R(Px,356,Pw,42),words.Split("3 秒/5 秒/8 秒/15 秒|3 秒/5 秒/8 秒/15 秒|3 s/5 s/8 s/15 s|3 秒/5 秒/8 秒/15 秒|3초/5초/8초/15초"),
             Array.IndexOf(CompanionTalk.Durations,current.TalkHold),"talkHold",13);
-        SettingNote(g,416,Speech("仅在桌面陪伴时说话。暂停、锁屏或打开 Studio 时停止。|只在桌面陪伴時說話。暫停、鎖定或開啟 Studio 時停止。|Pauses when locked, paused or using Studio.|ロック中、一時停止中、Studio 使用中は表示しません。|일시 정지, 잠금 또는 Studio 사용 중에는 멈춰요."));
+        SettingNote(g,403,TalkTimerNote);
+        SettingNote(g,429,TalkTryNote);
         Divider(g,Px,464,Px+Pw);
-        Write(g,current.TalkHost,R(Px,480,Pw-176,31),15,ink,true,true);
-        Write(g,current.TalkModel,R(Px,510,Pw-176,28),13,muted,false,true);
-        PrefPill(g,R(Px+332,489,172,42),ForgetLabel(),"talkForget",0,false);
-        SettingNote(g,561,TalkNotice(),current.TalkStatus!=Status.Connected);
+        Write(g,current.TalkHost,R(Px,472,206,29),15,ink,true,true);
+        Write(g,current.TalkModel,R(Px,499,206,27),13,muted,false,true);
+        PrefPill(g,R(Px+218,478,120,42),checking?TalkCancelLabel:
+            Speech("立即试说|立即試說|Try now|今すぐ試す|지금 미리보기"),checking?"talkCancel":"talkTry",0,true);
+        PrefPill(g,R(Px+350,478,154,42),ForgetLabel(),"talkForget",0,false);
+        if(HasTalkSample){
+            FillRound(g,R(Px,534,Pw,82),14,peach,Color.Transparent,0);
+            Write(g,TalkNotice(),R(Px+15,540,Pw-30,22),12.5f,accentInk,true,true);
+            // Preserve the literal reply, wrapping longer lines within the sheet.
+            using(var brush=new SolidBrush(ink))
+            using(var format=new StringFormat(StringFormatFlags.LineLimit){LineAlignment=StringAlignment.Center,Trimming=StringTrimming.EllipsisCharacter})
+                g.DrawString(current.TalkSample,TypeFace(14,false),brush,R(Px+15,562,Pw-30,48),format);
+        }else SettingNote(g,561,TalkNotice(),!checking&&current.TalkStatus!=Status.Connected);
     }
     void SettingNoteSmall(Graphics g,string label){Write(g,label,R(Px,562,297,43),12.5f,muted,false,true);}
     string ForgetLabel(){

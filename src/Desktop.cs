@@ -254,7 +254,7 @@ partial class DesktopCat : Form
             CustomCursorPath = customCursorPath,
             Paused = paused,
 #if PAW_CARD_LAB
-            TalkOn=talk.Enabled, TalkReady=talk.Ready, TalkStatus=talkStatus,
+            TalkOn=talk.Enabled, TalkReady=talk.Ready, TalkStatus=talkStatus, TalkSample=talkSample,
             TalkModel=talk.Model, TalkHost=talk.Ready?new Uri(talk.Url).Authority:"",
             TalkInterval=talk.Interval, TalkHold=talk.Hold,
 #endif
