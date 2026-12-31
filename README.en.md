@@ -4,7 +4,7 @@
 
 [简体中文](README.md) · [繁體中文](README.zh-Hant.md) · **English**
 
-**[Download for Windows](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-Windows-x64.msi)　·　[Portable ZIP](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-win-x64.zip)　·　[Gitee mirror](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-Windows-x64.msi)**
+**[Download for Windows](https://github.com/miniongk/PawCursor/releases/download/v2.6.3/PawCursor-2.6.3-Windows-x64.msi)　·　[Portable ZIP](https://github.com/miniongk/PawCursor/releases/download/v2.6.3/PawCursor-win-x64.zip)　·　[Gitee mirror](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.3/PawCursor-2.6.3-Windows-x64.msi)**
 
 [macOS 2.6.2](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-macOS-Universal.dmg)　·　[Linux 2.6.2](linux/README.md)　·　[All releases](https://github.com/miniongk/PawCursor/releases)　·　[Feedback and ideas](https://github.com/miniongk/PawCursor/issues)
 
@@ -24,7 +24,7 @@ Pick a companion to chase the pointer, tap the spot you just clicked, and wait p
 
 ## Meet your first companion
 
-1. **Windows 10 or 11, x64.** Download the installer above and double-click the `.msi` to choose where to install. Prefer the portable build? Get the ZIP from [GitHub](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-win-x64.zip) or [Gitee](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-win-x64.zip), extract the entire folder and open `PawCursor.exe`. The **Source code** archives on the release page are for developers.
+1. **Windows 10 or 11, x64.** Download the installer above and double-click the `.msi` to choose where to install. Prefer the portable build? Get the ZIP from [GitHub](https://github.com/miniongk/PawCursor/releases/download/v2.6.3/PawCursor-win-x64.zip) or [Gitee](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.3/PawCursor-win-x64.zip), extract the entire folder and open `PawCursor.exe`. The **Source code** archives on the release page are for developers.
    On [macOS](macos/README.md) or [Linux](linux/README.md)? Pick the package for your system and launch PawCursor to open Studio.
 2. **Try a look.** Choose a friend in **换伙伴**, then select **装扮**. Click a hat or drag it onto your companion. Drag the companion left and right to see the back. Select **用在桌面** to apply.
 3. **Come back any time.** On Windows, click the paw in the system tray or press <kbd>Alt</kbd> + <kbd>P</kbd> to open Studio. Closing Studio leaves your companion on the desktop. To start at sign-in, open the gear → **更多设置** → **启动与系统** and turn on **开机自启**.
@@ -122,9 +122,9 @@ Open the gear → **更多设置** → [陪伴方式](docs/album-mode.png) to tr
 
 ## Downloads, updates and backups
 
-**Windows 2.6.2**　[GitHub release](https://github.com/miniongk/PawCursor/releases/tag/v2.6.2) · [Gitee release](https://gitee.com/miniongk/PawCursor/releases/tag/v2.6.2) · [Full Windows guide in Chinese](tools/runtime/QuickStart.zh.txt)
+**Windows 2.6.3**　[GitHub release](https://github.com/miniongk/PawCursor/releases/tag/v2.6.3) · [Gitee release](https://gitee.com/miniongk/PawCursor/releases/tag/v2.6.3) · [Full Windows guide in Chinese](tools/runtime/QuickStart.zh.txt)
 
-- **Upgrading.** On stable versions 2.4 through 2.6.1, right-click the tray paw and check for app updates. On 2.3 or earlier, quit the old app and install the current release manually. Runtime Lab and the album preview keep separate profiles. Their saves do not automatically merge into the stable app.
+- **Upgrading.** On stable versions 2.4 through 2.6.2, right-click the tray paw and check for app updates. On 2.3 or earlier, quit the old app and install the current release manually. Runtime Lab and the album preview keep separate profiles. Their saves do not automatically merge into the stable app.
 - **App and companion updates.** Open the gear → **软件更新**. By default the app checks daily, preferring Gitee in mainland China and GitHub elsewhere. You can change sources or disable automatic checks. Downloads require your confirmation. Verified companion packs load in place. Starting the app installer takes a second confirmation. For portable upgrades, extract a fresh ZIP.
 - **Backups.** Quit from the tray, then copy the entire `%LOCALAPPDATA%\PawCursorFusion` folder to keep the album and pack progress together.
 - **For creators.** [Local authoring guide in Chinese](tools/animals/README.md) · [Signed coat packs](tools/runtime/patterns/README.md)
