@@ -84,6 +84,7 @@ internal static class TalkChecks
         Check(Exchange(307,Good,false,false).Result==Status.Failed,"redirect refused");
         Check(Exchange(200,Good+new string(' ',65536),false,false).Result==Status.Failed,"response bound");
         Check(Exchange(200,Good,false,true).Result==Status.Failed,"cancel in flight");
+        Check(CompanionTalk.TimeoutMs==60000,"allow one minute for model startup");
         Check(Exchange(0,"",false,false).Result==Status.Failed,"stalled response timeout");
         Console.WriteLine("PASS AI speech: local protected settings, opt-in, fixed payload, loopback only, errors, limits and cancellation");
     }
@@ -102,7 +103,7 @@ internal static class TalkChecks
             job=new CompanionTalk.Request(config,probe,Partner.New(Partner.Cat,0),0,2);
             config.Url="http://"+trap.LocalEndpoint+"/v1";
             CompanionTalk.Reply reply=null;
-            var caller=new Thread(new ThreadStart(delegate{reply=job.Send();})){IsBackground=true};
+            var caller=new Thread(new ThreadStart(delegate{reply=status==0?job.Send(1500):job.Send();})){IsBackground=true};
             caller.Start();
             var waiting=http.BeginAcceptTcpClient(null,null);
             using(var handle=waiting.AsyncWaitHandle)Check(handle.WaitOne(5000),"no local request");
@@ -141,7 +142,7 @@ internal static class TalkChecks
                     Write(stream,"HTTP/1.1 "+status+" Reply\r\nConnection: close\r\nContent-Type: application/json\r\n"+
                         redirect+"Content-Length: "+Encoding.UTF8.GetByteCount(content)+"\r\n\r\n"+content);
                 }
-                Check(caller.Join(status==0?23000:5000),"request did not stop");
+                Check(caller.Join(5000),"request did not stop");
                 Check(!trap.Pending()&&!http.Pending(),"redirect or repeated call");
                 Check(reply!=null&&!reply.Line.Contains(Secret),"secret in reply");
                 return reply;

@@ -17,7 +17,8 @@ internal static class CompanionTalk
     internal enum Status { None, Invalid, Checking, Connected, Auth, Quota, Busy, Failed, Storage, Stopped, Unavailable }
     internal static readonly int[] Intervals={60,300,600,1800};
     internal static readonly int[] Durations={3,5,8,15};
-    const int Limit=64*1024, TimeoutMs=15000;
+    const int Limit=64*1024;
+    internal const int TimeoutMs=60000;
     static readonly byte[] Purpose=Encoding.UTF8.GetBytes("PawCursor/Windows/CompanionTalk/v1");
 
     [DataContract]
@@ -231,10 +232,13 @@ internal static class CompanionTalk
             lock(gate){cancelled=true;req=pending;}
             if(req!=null)try{req.Abort();}catch(WebException){}
         }
-        internal Reply Send(){
+        // Local models may need a cold start. Tests can shorten the wait for
+        // a silent peer, but no caller can extend the one-minute deadline.
+        internal Reply Send(int timeoutMs=TimeoutMs){
+            timeoutMs=Math.Max(1000,Math.Min(timeoutMs,TimeoutMs));
             if(!Settings.Valid()||(!Probe&&!Settings.Enabled))return new Reply{Result=Status.Invalid};
             var reply=new Reply();
-            using(var deadline=new Timer(delegate{Cancel();},null,TimeoutMs,Timeout.Infinite))
+            using(var deadline=new Timer(delegate{Cancel();},null,timeoutMs,Timeout.Infinite))
             try{
                 // Match the updater and clock on older .NET installations,
                 // without overriding the OS default or a newer protocol.
@@ -249,7 +253,7 @@ internal static class CompanionTalk
                 req.AllowWriteStreamBuffering=false;
                 req.UseDefaultCredentials=false;
                 req.MaximumResponseHeadersLength=32;
-                req.Timeout=req.ReadWriteTimeout=TimeoutMs;
+                req.Timeout=req.ReadWriteTimeout=timeoutMs;
                 if(req.RequestUri.IsLoopback)req.Proxy=null;
                 req.ContentType="application/json; charset=utf-8";
                 req.Headers[HttpRequestHeader.Authorization]="Bearer "+Settings.Key;
