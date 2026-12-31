@@ -406,6 +406,11 @@ struct Desktop {
     GdkMonitor* mapped_monitor=nullptr;
     double raised=0;
     GdkRectangle damage[3]{};
+    // Monitor seams in stage coordinates and the cross-seam hop state.
+    std::vector<double> seams_x,seams_y;
+    Point prev_center{};
+    bool have_center=false;
+    double hop_start=-10,hop_lift=0;
     Point toy_origin{};
     int toy_width=0,toy_height=0;
     bool init();

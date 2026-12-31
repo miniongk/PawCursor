@@ -201,11 +201,25 @@ bool Desktop::sample(Pick p,Point& local,int& buttons,int& display) {
     // Layer-shell surfaces are bound to a single output, and pinned
     // spots keep their chosen display, so both keep the old behaviour.
     const bool span=!layer && p.spot<0 && total>1;
+    seams_x.clear(); seams_y.clear();
     if(span) {
+        std::vector<GdkRectangle> areas;
         for(int i=0;i<total;++i) {
             GdkRectangle area;
             gdk_monitor_get_workarea(gdk_display_get_monitor(d,i),&area);
+            areas.push_back(area);
             gdk_rectangle_union(&bounds,&area,&bounds);
+        }
+        // Shared edges between neighbouring work areas, in stage
+        // coordinates, so present() can hop the companion over them.
+        for(auto& a:areas)for(auto& b:areas) {
+            // Docks shrink a work area, so allow a small gap and put
+            // the seam at the neighbouring monitor's own edge.
+            int gap_x=b.x-(a.x+a.width),gap_y=b.y-(a.y+a.height);
+            if(gap_x>=0 && gap_x<=128 && a.y<b.y+b.height && b.y<a.y+a.height)
+                seams_x.push_back(b.x-bounds.x);
+            if(gap_y>=0 && gap_y<=128 && a.x<b.x+b.width && b.x<a.x+a.width)
+                seams_y.push_back(b.y-bounds.y);
         }
     }
     if(m!=monitor) {
