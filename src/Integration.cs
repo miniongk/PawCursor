@@ -227,6 +227,7 @@ partial class DesktopCat
         gameHidden=false;
         gameButtons=gameVolume=0;
         Withdraw();
+        nextPaint=0;
         RetainActiveArt();
         checkScreenAt=0;
         ApplyCursorToy();
@@ -406,7 +407,15 @@ partial class DesktopCat
         };
     }
 
-    void RenderCompanions(Input input, bool visible)
+    // At a low cap a stale frame must not obscure text or a drag until the
+    // next paint. Hiding a window does not rasterize another frame.
+    void HideBetweenFrames()
+    {
+        if(guide.Alpha!=0)return;
+        if(Visible)Hide();
+        if(overlay.Visible)overlay.Hide();
+    }
+    void RenderCompanions(Input input, bool visible, bool paint=true)
     {
         Partner role=DesktopRole;
         bool reset=RefreshWorkArea(role,input);
@@ -421,6 +430,8 @@ partial class DesktopCat
         guide.Cast(companions,role,pocketArea,dpi,sample);
         if(reset && role.Duo)CreateSurface();
         if(!guide.Audible || studio.Visible)effects.Stop();
+        timer.Interval=companions.Actors.Sleeping && companions.Calm?64:companions.Calm?32:10;
+        if(!paint){HideBetweenFrames();return;}
         byte alpha=test?(byte)0:FadePet(guide.Alpha);
         if(role.Duo)
         {
@@ -441,6 +452,5 @@ partial class DesktopCat
             SetWindowPos(overlay.Handle,new IntPtr(-1),0,0,0,0,0x13);
             raise=input.time+3;
         }
-        timer.Interval=companions.Actors.Sleeping && companions.Calm?64:companions.Calm?32:10;
     }
 }

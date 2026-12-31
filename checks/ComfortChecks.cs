@@ -9,6 +9,7 @@ sealed partial class StudioWindow
 {
     public void Comfort()
     {
+        CheckFrameLimits();
         var state=new State {Book=new Roster(), Dpi=1f, Yarn=true, HasPause=true};
         state.Book.Select(Partner.New(Partner.Pair,0));
         state.Book.HasPrevious=false;

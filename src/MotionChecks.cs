@@ -191,7 +191,7 @@ internal static class MotionChecks
 
     public static void Verify()
     {
-        foreach (int hz in new[] { 30, 60, 120 })
+        foreach (int hz in new[] { 30, 60, 120, 160, 200 })
         {
             DoubleClick(hz);
             CheckGrooming(hz);

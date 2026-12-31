@@ -749,6 +749,10 @@ partial class DesktopCat
         studio.Lounge.SavedPreferencesCheck(dest);
         studio.HidePanel();
     }
+    bool CheckLimit(bool enabled,int hz=FrameLimit.Default)
+    {
+        return frameLimit.Enabled==enabled && frameLimit.Hz==hz;
+    }
     internal static void TestDisplayProfile(string folder)
     {
         Directory.CreateDirectory(folder);
@@ -757,12 +761,15 @@ partial class DesktopCat
         File.WriteAllText(file,baseline);
         using(var first=new DesktopCat(folder)){
             VerifyWindow(first.petTransparency==0 && first.FadePet(255)==255,"default companion stays opaque");
+            first.SetComfort("frameRate",144);
             first.SetComfort("petFade",45);
             VerifyWindow(first.FadePet(0)==0 && first.FadePet(198)==109,"respect hiding and trail strength");
         }
         using(var again=new DesktopCat(folder)){
             VerifyWindow(again.petTransparency==45 && again.FadePet(255)==140 &&
                 again.BuildStudioState(1).PetTransparency==45,"saved companion transparency");
+            VerifyWindow(again.CheckLimit(true,144),"saved rate independent of opacity");
+            again.SetComfort("frameRate",0);
             again.SetComfort("fadeDelay",3);
             var tick=new Input{pointer=new Point(80,90),time=1,dt=.04};
             again.TrackPetFade(tick);
@@ -780,10 +787,24 @@ partial class DesktopCat
         }
         using(var restored=new DesktopCat(folder)){
             VerifyWindow(restored.petFadeDelay==3 && restored.petTransparency==45,"activity delay saved");
+            VerifyWindow(restored.CheckLimit(false,144),"auto preserves chosen rate");
         }
-        File.WriteAllText(file,baseline+",99,12");
+        File.WriteAllText(file,baseline+",1");
+        using(var old=new DesktopCat(folder))
+            VerifyWindow(old.CheckLimit(true) && old.petTransparency==0,"old rate flag");
+        File.WriteAllText(file,baseline+",45");
+        using(var old=new DesktopCat(folder))
+            VerifyWindow(old.CheckLimit(false) && old.petTransparency==45,"standalone opacity profile");
+        File.WriteAllText(file,baseline+",1,60");
+        using(var old=new DesktopCat(folder))
+            VerifyWindow(old.CheckLimit(true,60) && old.petTransparency==0,"standalone rate profile");
+        File.WriteAllText(file,baseline+",1,201,99,12");
         using(var bad=new DesktopCat(folder))
-            VerifyWindow(bad.petTransparency==0 && bad.petFadeDelay==0,"invalid transparency ignored");
+            VerifyWindow(bad.CheckLimit(false) && bad.petTransparency==0 && bad.petFadeDelay==0,"invalid values ignored");
+        File.WriteAllText(file,baseline+",1,oops,35,5");
+        using(var damaged=new DesktopCat(folder))
+            VerifyWindow(damaged.CheckLimit(false) && damaged.petTransparency==35 && damaged.petFadeDelay==5 &&
+                damaged.guide.KeepClear,"broken frame rate does not discard other options");
         Console.WriteLine("PASS  companion opacity, delayed recovery, hiding and profile migration");
     }
     static void TestTrayGesture(){
@@ -958,11 +979,13 @@ sealed partial class StudioWindow
     {
         var old=ComfortChanged;
         int transparency=current.PetTransparency,delay=current.PetFadeDelay;
+        var oldLimit=current.Limit;
         int writes=0;
         try{
             ComfortChanged=(key,id)=>{
                 if(key=="petFade")current.PetTransparency=id;
                 else if(key=="fadeDelay")current.PetFadeDelay=id;
+                else if(key=="frameRate")current.Limit=new FrameLimit(id==0?current.Limit.Hz:id,id!=0);
                 else throw new InvalidOperationException(key);
                 writes++;
             };
@@ -989,13 +1012,31 @@ sealed partial class StudioWindow
             reader.Value="45";
             PrefClick("fadeActive",0);PreferenceFrame(null,null);
             CardStudioChecks.Check(current.PetFadeDelay==3 && zones.FindAll(z=>z.Tag=="fadeSeconds").Count==4,"delay choices");
+            int initial=writes;
+            var track=zones.Find(z=>z.Tag=="frameRate").Rect;
+            var rate=new MouseEventArgs(MouseButtons.Left,1,(int)Math.Round(RateX(144)*dpi),(int)((track.Y+12)*dpi),0);
+            OnMouseDown(rate);OnMouseMove(end);
+            CardStudioChecks.Check(DisplayHz==200 && writes==initial,"rate preview");
+            ProcessCmdKey(ref msg,Keys.Escape);
+            CardStudioChecks.Check(writes==initial && settingsTab==PrefDisplay && dragHz==0,"cancel rate without leaving settings");
+            OnMouseDown(rate);OnMouseMove(end);OnMouseUp(rate);
+            CardStudioChecks.Check(DisplayHz==144 && writes==initial+1,"one frame rate change");
+            var rateReader=AccessibilityObject.GetChild(ChildIndex(focus));
+            CardStudioChecks.Check(rateReader.Role==AccessibleRole.Slider && rateReader.Value=="144","rate accessible value");
+            ProcessCmdKey(ref msg,Keys.PageDown);ProcessCmdKey(ref msg,Keys.Right);
+            CardStudioChecks.Check(DisplayHz==135,"rate keyboard");
+            rateReader.Value="144";
+            PrefClick("frameAuto",0);
+            CardStudioChecks.Check(!current.Limit.Enabled && DisplayHz==144,"auto keeps the limit");
+            PrefClick("frameAuto",0);
+            CardStudioChecks.Check(current.Limit.Enabled && DisplayHz==144,"restore the limit");
             PrefClick("fadeSeconds",2);PreferenceFrame(path,"21-display-active");
             CardStudioChecks.Check(current.PetFadeDelay==5 && DisplayFade==45,"choose idle delay");
             PrefClick("fadeActive",0);PreferenceFrame(null,null);
             CardStudioChecks.Check(current.PetFadeDelay==0 && !zones.Exists(z=>z.Tag=="fadeSeconds"),"disable delay");
         }finally{
             ComfortChanged=old;current.PetTransparency=transparency;current.PetFadeDelay=delay;
-            dragFade=-1;Capture=false;
+            current.Limit=oldLimit;dragHz=0;dragFade=-1;Capture=false;
         }
     }
     internal void CheckNewPreferences(string path){
@@ -1003,7 +1044,7 @@ sealed partial class StudioWindow
         CardStudioChecks.Check(zones.FindAll(z=>z.Tag=="pref").Count==8,"settings entry count");
         PrefCheckPage(path,PrefMode,"20-follow","prefMode size try");
         PrefCheckPage(path,PrefGuard,"21-guard","fullscreen captureHide keepClear dragGuard markClick overText");
-        PrefCheckPage(path,PrefDisplay,"21-display","petFade fadeActive bodyOutline reduce");
+        PrefCheckPage(path,PrefDisplay,"21-display","petFade fadeActive frameRate frameAuto rateStep bodyOutline reduce");
         PrefCheckPage(path,PrefPointer,"22-pointer","cursor cursorImport laserTrail toyReaction yarn");
         PrefCheckPage(path,PrefSound,"23-audio","mute vol listen lang");
         PrefCheckPage(path,PrefKeys,"24-keys","studioKey middleKey pauseKey");
@@ -1027,6 +1068,8 @@ sealed partial class StudioWindow
     {
         PreferenceFrame(path,n<6?"28-settings-"+n:null);
         PrefClick("pref",PrefMode);PreferenceFrame(path,n<6?"29-follow-"+n:null);
+        PrefClick("prefBack",0);PreferenceFrame(null,null);
+        PrefClick("pref",PrefDisplay);PreferenceFrame(path,n<6?"30-display-"+n:null);
         PrefClick("prefBack",0);PreferenceFrame(null,null);
         PrefClick("pref",PrefGuard);PreferenceFrame(null,null);
         Message msg=new Message();

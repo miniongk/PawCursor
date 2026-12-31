@@ -169,11 +169,18 @@ sealed partial class StudioWindow
         public override string Name {get{return zone.Label;} set{}}
         public override string Value
         {
-            get {return Valid && zone.Tag=="petFade"?owner.DisplayFade.ToString():base.Value;}
+            get
+            {
+                if(Valid && zone.Tag=="petFade")return owner.DisplayFade.ToString();
+                if(Valid && zone.Tag=="frameRate")return owner.DisplayHz.ToString();
+                return base.Value;
+            }
             set
             {
-                int fade;
-                if(Valid && zone.Tag=="petFade" && int.TryParse(value,out fade))owner.SetPetFade(fade);
+                int number;
+                if(!Valid || !int.TryParse(value,out number))return;
+                if(zone.Tag=="petFade")owner.SetPetFade(number);
+                if(zone.Tag=="frameRate")owner.ChangeRate(number);
             }
         }
         public override Rectangle Bounds {get{return Valid?owner.ScreenZone(index):Rectangle.Empty;}}
@@ -184,10 +191,10 @@ sealed partial class StudioWindow
                 switch(zone.Tag)
                 {
                     case "tab": case "family": case "preferences":case "prefTool":return AccessibleRole.PageTab;
-                    case "petFade":return AccessibleRole.Slider;
+                    case "petFade":case "frameRate":return AccessibleRole.Slider;
                     case "fadeSeconds":case "prefMode":case "distance":case "overText":case "vol":case "lang":case "role":case "spot":case "size":case "pauseKey":case "cursor":return AccessibleRole.RadioButton;
                     case "keepClear":case "dragGuard":case "markClick":case "findSpace":
-                    case "fullscreen":case "reduce":case "middleKey":case "studioKey":case "captureHide":case "bodyOutline":
+                    case "frameAuto":case "fullscreen":case "reduce":case "middleKey":case "studioKey":case "captureHide":case "bodyOutline":
                     case "fadeActive":case "packSound":case "mute":case "yarn":case "laserTrail":case "toyReaction":case "startupToggle":return AccessibleRole.CheckButton;
                     default:return AccessibleRole.PushButton;
                 }

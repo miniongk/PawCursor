@@ -116,6 +116,7 @@ partial class DesktopCat
             value==SystemShape(IntPtr.Zero,new IntPtr(32512));
     }
 
+    int workAreaPoll;
     MonitorHandoff handoff;
     bool displayChanged;
     bool RefreshWorkArea(Partner role,Input sample)
@@ -125,7 +126,7 @@ partial class DesktopCat
         bool refresh=displayChanged;
         displayChanged=false;
         if(!ready || mon==monitor || refresh)handoff.Reset();
-        if(!refresh && ready && mon==monitor && count%80!=0)return false;
+        if(!refresh && ready && mon==monitor && ++workAreaPoll%80!=0)return false;
         Rectangle work=test ? SystemInformation.VirtualScreen : Screen.FromPoint(reference).WorkingArea;
         uint dx,dy;
         float next=!test && GetDpiForMonitor(mon,0,out dx,out dy)==0 ? dx/96f : 1;
@@ -279,6 +280,13 @@ partial class DesktopCat
         if(option=="studioKey")studioShortcut=!studioShortcut;
         if(option=="middleKey")middleShortcut=!middleShortcut;
         if(option=="reduce")reducedMotion=!reducedMotion;
+        if(option=="frameRate")
+        {
+            if(id<0 || id>FrameLimit.Max)return;
+            frameLimit=new FrameLimit(id==0?frameLimit.Hz:id,id!=0);
+            ReleasePacer();
+            if(started && !shuttingDown)timer.Start();
+        }
         if(option=="distance" && id>=0 && id<3)guide.Distance=id;
         if(option=="keepClear")guide.KeepClear=!guide.KeepClear;
         if(option=="dragGuard")guide.Policy^=Pocket.ClassicFollow.AllowDrag;

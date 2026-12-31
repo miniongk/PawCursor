@@ -134,15 +134,15 @@ sealed partial class StudioWindow
         Btn(g,R(x+239,474,206,37),pinAt>0?Seconds(pinAt)+" s":words.PinLater,"pin",0,pinAt>0,13);
         Write(g,words.PinHint,R(x,520,445,34),12,muted,false,true);
     }
-    void Flag(Graphics g,float y,string label,string tag,bool on)
+    void Flag(Graphics g,float y,string label,string tag,bool on,float height=46)
     {
-        RectangleF row=R(Rx,y,Rw,46);
+        RectangleF row=R(Rx,y,Rw,height);
         bool hover=IsHover(tag,0);
         FillRound(g,row,11,hover?peach:soft,hover?accent:line,1);
-        Write(g,label,R(Rx+14,y,Rw-80,46),13,ink,true,true);
-        float x=Rx+Rw-57;
-        FillRound(g,R(x,y+12,42,22),11,on?accent:C(dark?0x596270:0xc3c7ce),Color.Transparent,0);
-        Dot(g,x+(on?31:11),y+23,8,Color.White);
+        Write(g,label,R(Rx+14,y,Rw-80,height),13,ink,true,true);
+        float x=Rx+Rw-57,cy=y+height/2;
+        FillRound(g,R(x,cy-11,42,22),11,on?accent:C(dark?0x596270:0xc3c7ce),Color.Transparent,0);
+        Dot(g,x+(on?31:11),cy,8,Color.White);
         AddZone(row,tag,0,label,on);
     }
     void Toys(Graphics g)
@@ -413,14 +413,15 @@ sealed partial class StudioWindow
         else if(settingsTab==WindowsPage)WindowsOptions(g);
         else
         {
-            Flag(g,194,words.Reduce,"reduce",current.Reduce);
-            Flag(g,248,words.Fullscreen,"fullscreen",current.Fullscreen);
-            Flag(g,302,words.HotkeyOpen,"studioKey",current.StudioKey);
-            Flag(g,356,words.Middle,"middleKey",current.MiddleKey);
-            Write(g,words.PauseKey,R(Rx,413,Rw,30),14,ink,true,true);
-            Bar(g,R(Rx,451,Rw,40),words.PauseKeys,current.PauseKey,"pauseKey",12.5f);
+            RateSlider(g);
+            Flag(g,284,words.Reduce,"reduce",current.Reduce,40);
+            Flag(g,329,words.Fullscreen,"fullscreen",current.Fullscreen,40);
+            Flag(g,374,words.HotkeyOpen,"studioKey",current.StudioKey,40);
+            Flag(g,419,words.Middle,"middleKey",current.MiddleKey,40);
+            Write(g,words.PauseKey,R(Rx,467,142,38),13,ink,true,true);
+            Bar(g,R(Rx+148,467,Rw-148,38),words.PauseKeys,current.PauseKey,"pauseKey",12.5f);
             bool unavailable=current.StudioKey&&!current.HasKey || current.PauseKey!=0&&!current.HasPause;
-            Write(g,unavailable?words.LostKey:words.TrayTip,R(Rx,499,Rw,34),12.5f,unavailable?warning:muted,false,true);
+            Write(g,unavailable?words.LostKey:words.TrayTip,R(Rx,508,Rw,32),12.5f,unavailable?warning:muted,false,true);
         }
         Divider(g,Rx,546,Rx+Rw);
         Write(g,DesktopCat.Edition,R(Rx,565,273,43),12.5f,muted,true,true);

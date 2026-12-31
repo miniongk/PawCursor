@@ -34,6 +34,7 @@ sealed partial class StudioWindow : Form
         public Roster Book;
         public bool Legacy, HasKey=true, Saved=true, ArtReady=true, PrivacyReady=true;
         public bool HasPause=true, StudioKey=true, MiddleKey, Reduce, Fullscreen=true;
+        public FrameLimit Limit;
         public int PauseKey=1;
         public int PointerPolicy;
         public bool KeepClear=true;
@@ -122,7 +123,9 @@ sealed partial class StudioWindow : Form
     protected override void OnMouseCaptureChanged(EventArgs e)
     {
         base.OnMouseCaptureChanged(e);
-        if(!Capture && dragFade>=0){dragFade=-1;Invalidate();}
+        if(!Capture && (dragFade>=0 || dragHz!=0)){
+            dragFade=-1;dragHz=0;Invalidate();
+        }
     }
     bool FadeKey(Keys key)
     {
@@ -286,6 +289,7 @@ sealed partial class StudioWindow : Form
     void RetireStudio(bool exiting)
     {
         if(painting){releasePending=true;return;}
+        dragHz=0;
         dragFade=-1;
 #if PAW_CARD_LAB
         ReleaseFadePreview();
@@ -659,9 +663,10 @@ sealed partial class StudioWindow : Form
     }
     protected override bool ProcessCmdKey(ref Message message,Keys key)
     {
+        if(dragFade>=0){if(key==Keys.Escape)EndFadeDrag(false);return true;}
+        if(dragHz!=0){if(key==Keys.Escape)EndRateDrag(false);return true;}
 #if PAW_CARD_LAB
         if(homeShowing)return base.ProcessCmdKey(ref message,key);
-        if(dragFade>=0){if(key==Keys.Escape)EndFadeDrag(false);return true;}
         if(IsPreferences&&key==Keys.Escape&&!Trying&&!places){PreferenceBack();return true;}
 #endif
         if(Trying)
@@ -698,6 +703,7 @@ sealed partial class StudioWindow : Form
             places=false; Invalidate(); return true;
         }
         if(CanFocusZone(focus) && zones[focus].Tag=="petFade" && FadeKey(key))return true;
+        if(CanFocusZone(focus) && zones[focus].Tag=="frameRate" && RateKey(key))return true;
         if(CanFocusZone(focus) && (key==Keys.Left || key==Keys.Up || key==Keys.Down || key==Keys.Right))
         {FocusNext(key==Keys.Left||key==Keys.Up?-1:1); return true;}
         if(places)return base.ProcessCmdKey(ref message,key);
@@ -752,6 +758,7 @@ sealed partial class StudioWindow : Form
     {
         base.OnMouseMove(e);
         if(dragFade>=0){PreviewFade(e.X);return;}
+        if(dragHz!=0){PreviewRate(e.X);return;}
         string tag; int index;
         FindZone(e.Location,out tag,out index);
         inside=tag=="stage";
@@ -759,7 +766,7 @@ sealed partial class StudioWindow : Form
         if(hoverTag!=tag || hoverIndex!=index)
         {
             hoverTag=tag;hoverIndex=index;
-            Cursor=tag=="petFade"?Cursors.SizeWE:tag!="" && tag!="stage"?Cursors.Hand:Cursors.Default;
+            Cursor=tag=="petFade"||tag=="frameRate"?Cursors.SizeWE:tag!="" && tag!="stage"?Cursors.Hand:Cursors.Default;
             Invalidate();
         }
     }
@@ -773,6 +780,11 @@ sealed partial class StudioWindow : Form
         string tag; int id; FindZone(e.Location,out tag,out id);
         if(tag=="petFade"){
             if(dragFade<0 && e.Delta!=0)SetPetFade(DisplayFade+Math.Sign(e.Delta));
+            return;
+        }
+        if(tag=="frameRate")
+        {
+            if(dragHz==0 && e.Delta!=0)ChangeRate(current.Limit.Hz+Math.Sign(e.Delta));
             return;
         }
         if(tag=="stage")
@@ -804,6 +816,14 @@ sealed partial class StudioWindow : Form
             places=false;pinAt=0;
             pressedTag="";Invalidate();return;
         }
+        if(pressedTag=="frameRate" && e.Button==MouseButtons.Left)
+        {
+            focus=zones.FindIndex(z=>z.Tag=="frameRate");
+            pressedTag="";
+            Capture=true;
+            PreviewRate(e.X);
+            return;
+        }
         if(pressedTag=="stage")
         {
             if((ModifierKeys&Keys.Alt)!=0 && e.Button==MouseButtons.Middle)return;
@@ -833,6 +853,12 @@ sealed partial class StudioWindow : Form
         {
             PreviewFade(e.X);
             EndFadeDrag(true);
+            return;
+        }
+        if(dragHz!=0 && e.Button==MouseButtons.Left)
+        {
+            PreviewRate(e.X);
+            EndRateDrag(true);
             return;
         }
         string tag; int idx;
@@ -872,6 +898,8 @@ sealed partial class StudioWindow : Form
             else Badge(current.Paused?words.Paused:Book.Muted?words.MutedAll:words.SilentGroup,1.7);
             return;
         }
+        if(tag=="frameAuto"){ChangeRate(current.Limit.Hz,current.Limit.Enabled);return;}
+        if(tag=="frameRate" || tag=="rateStep"){ChangeRate(current.Limit.Hz+idx);return;}
         if(tag=="keepClear" || tag=="dragGuard" || tag=="overText" || tag=="markClick" ||
             tag=="distance" || tag=="findSpace" || tag=="reduce" || tag=="fullscreen" || tag=="pauseKey" || tag=="middleKey" || tag=="studioKey")
         {if(ComfortChanged!=null)ComfortChanged(tag,idx);return;}

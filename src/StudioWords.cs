@@ -79,6 +79,11 @@ internal sealed class Words
     public string StartupChanged {get{return T("启动项有新变化，已刷新。请确认后再操作。|啟動項目有新變化，已重新整理。請確認後再操作。|The startup item changed elsewhere. Review it and try again.|別の場所で変更されました。内容を確認してもう一度お試しください。|시작 항목이 변경됐어요. 확인한 후 다시 시도하세요.");}}
     public string StartupOpenFailed {get{return T("无法打开，请在 Windows 设置中查看启动应用。|無法開啟，請在 Windows 設定中查看啟動應用程式。|Could not open it. Check Startup apps in Windows Settings.|開けません。Windows の設定でスタートアップを確認してください。|열 수 없어요. Windows 설정에서 시작 앱을 확인하세요.");}}
     public string Reduce {get{return T("减少动作，安静陪伴|減少動作，安靜陪伴|Reduce motion and quiet desktop reactions|動きを減らして静かに過ごす|움직임과 소리 줄이기");}}
+    public string FrameRate {get{return T("桌面动画帧率上限|桌面動畫幀率上限|Desktop animation frame limit|デスクトップアニメの上限|데스크톱 애니메이션 프레임 제한");}}
+    public string RateAutoHint {get{return T("正在自动调节，拖动滑条可手动限帧|正在自動調節，拖曳滑桿可手動限幀|Automatic · Drag to set a limit|自動調整中 · ドラッグして上限を設定|자동 조절 중 · 드래그하여 제한 설정");}}
+    public string RateAuto {get{return T("自动|自動|Auto|自動|자동");}}
+    public string RateHint {get{return T("较高帧率会增加 CPU 占用|較高幀率會增加 CPU 使用量|Higher rates use more CPU|高いほど CPU 負荷が増えます|높을수록 CPU 사용량이 늘어납니다");}}
+    public string RateReduced {get{return T("减少动作时，实际帧率可能更低|減少動作時，實際幀率可能更低|Reduce motion may lower the actual rate|動きを減らすと実際のレートが下がります|움직임 줄이기 사용 시 실제 속도가 낮아질 수 있어요");}}
     public string Fullscreen {get{return T("全屏时自动收起|全螢幕時自動收起|Hide automatically in full screen|フルスクリーン時は自動で隠す|전체 화면에서 자동으로 숨기기");}}
     public string HotkeyOpen {get{return T("Alt + P  打开或收起控制台|Alt + P  開啟或收起控制台|Alt + P  Toggle Studio|Alt + P  パネルを開閉|Alt + P  설정 창 열기 및 닫기");}}
     public string Middle {get{return T("Alt + 鼠标中键  打开或收起控制台|Alt + 滑鼠中鍵  開啟或收起控制台|Alt + middle click  Toggle Studio|Alt + 中クリック  パネルを開閉|Alt + 가운데 클릭  설정 창 열기 및 닫기");}}
@@ -142,9 +147,10 @@ internal sealed class Words
     public string SoundOn {get{return T("恢复声音|恢復聲音|Unmute|消音を解除|음소거 해제");}}
     public string Privacy {get{return T("截图 / 录屏时隐藏伙伴|截圖或錄影時隱藏夥伴|Hide companions in screen captures|キャプチャから隠す|화면 캡처 시 숨기기");}}
     public string Display {get{return T("画面与性能|畫面與效能|Display & performance|表示とパフォーマンス|화면 및 성능");}}
-    public string DisplayHint {get{return T("透明度、描边、动态|透明度、描邊、動態|Transparency, outline, motion|透明度、ふちどり、動き|투명도, 윤곽선, 동작");}}
+    public string DisplayHint {get{return T("透明度、帧率、描边|透明度、幀率、描邊|Transparency, frame rate, outline|透明度、フレームレート、ふちどり|투명도, 프레임률, 윤곽선");}}
     public string SoundLanguage {get{return T("声音与语言|聲音與語言|Sound & language|サウンドと言語|소리 및 언어");}}
     public string FadeActive {get{return T("仅在操作鼠标时淡化|僅在操作滑鼠時淡化|Fade only while using the mouse|マウス操作中だけ半透明にする|마우스 사용 중에만 흐리게");}}
+    public string FadeHint {get{return T("拖动滑条预览效果，0% 表示完全不透明。|拖曳滑桿預覽效果，0% 表示完全不透明。|Drag to preview. At 0% your companion is fully opaque.|ドラッグしてプレビュー。0% で完全に不透明です。|슬라이더로 미리 보세요. 0%는 완전히 불투명합니다.");}}
     public string FadeWait {get{return T("停止操作后恢复|停止操作後恢復|Restore after inactivity|操作を止めてから戻すまで|멈춘 후 원래대로");}}
     public string ReduceMotion {get{return T("减弱动态|減弱動態|Reduce motion|動きを減らす|동작 줄이기");}}
     public string PetFade {get{return T("伙伴透明度|夥伴透明度|Companion transparency|透明度|투명도");}}

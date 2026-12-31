@@ -236,7 +236,7 @@ partial class DesktopCat : Form
         {
             Book = roster, Legacy = legacy, HasKey = hotkeyRegistered, Saved = saved,
             PauseKey=pauseKey, HasPause=pauseRegistered, StudioKey=studioShortcut, MiddleKey=middleShortcut,
-            Reduce=reducedMotion, Fullscreen=hideFullscreen,
+            Reduce=reducedMotion, Limit=frameLimit, Fullscreen=hideFullscreen,
             FindSpace=findSpace, Distance=guide.Distance, PointerPolicy=guide.Policy, KeepClear=guide.KeepClear, SampleCount=probe.Gate.Count,
             SampleMs=probe.Gate.LastMs, Cooling=probe.Gate.Cooling(clock.Elapsed.TotalSeconds),
             SampleFailed=probe.Gate.Failed,
@@ -399,7 +399,8 @@ partial class DesktopCat : Form
 #if PAW_PACKS
             if(settingsId>=PawCatalog.BuiltInCount)settingsId=0;
 #endif
-            string line1 = String.Join(",", settingsId, selected, levels[roster.Levels[0]], yarn ? 1 : 0, lang, hideFromCapture ? 1 : 0, cursorToy, laserTrail ? 1 : 0, toyReaction ? 1 : 0, pauseKey, middleShortcut?1:0, reducedMotion?1:0, hideFullscreen?1:0, studioShortcut?1:0, 2, guide.Distance, findSpace?1:0, Cat.BodyOutline?1:0, guide.Policy, guide.KeepClear?1:0, petTransparency, petFadeDelay);
+            string line1 = String.Join(",", settingsId, selected, levels[roster.Levels[0]], yarn ? 1 : 0, lang, hideFromCapture ? 1 : 0, cursorToy, laserTrail ? 1 : 0, toyReaction ? 1 : 0, pauseKey, middleShortcut?1:0, reducedMotion?1:0, hideFullscreen?1:0, studioShortcut?1:0, 2, guide.Distance, findSpace?1:0, Cat.BodyOutline?1:0, guide.Policy, guide.KeepClear?1:0,
+                frameLimit.Enabled?1:0, frameLimit.Hz, petTransparency, petFadeDelay);
             string body = String.IsNullOrEmpty(customCursorPath) ? line1 : line1 + Environment.NewLine + customCursorPath;
             Roster.AtomicWrite(config, body);
             Roster.AtomicWrite(PartnerFile, roster.Serialize());
@@ -435,7 +436,14 @@ partial class DesktopCat : Form
                 string[] lines = File.ReadAllLines(source);
                 if (lines.Length > 0)
                 {
-                    int[] values = Array.ConvertAll(lines[0].Split(','), int.Parse);
+                    string[] fields=lines[0].Split(',');
+                    int[] values=new int[fields.Length];
+                    for(int field=0;field<fields.Length;field++)
+                    {
+                        // A malformed optional display option must not discard older preferences.
+                        if(field<20)values[field]=int.Parse(fields[field]);
+                        else if(!int.TryParse(fields[field],out values[field]))values[field]=int.MinValue;
+                    }
                     if (values.Length >= 4 && values[0] >= 0 && values[0] < Cat.CoatCount && values[1] >= 0 && values[1] < 3 && Array.IndexOf(levels, values[2]) >= 0)
                     {
                         coat = values[0];
@@ -473,8 +481,13 @@ partial class DesktopCat : Form
                                     if(values.Length==19 && (flags&6)==0)flags|=Pocket.ClassicFollow.HideOnText;
                                     guide.Policy=flags;
                                     if(values.Length>=20)guide.KeepClear=values[19]!=0;
-                                    if(values.Length>=21 && values[20]>=0 && values[20]<=90)petTransparency=values[20];
-                                    if(values.Length>=22 && ValidFadeDelay(values[21]))petFadeDelay=values[21];
+                                    frameLimit=FrameLimit.Read(values);
+                                    // A 21-field preview profile contained either the old 160 Hz
+                                    // flag (0/1) or a standalone opacity setting from #20.
+                                    int fade=values.Length>=23?values[22]:
+                                        values.Length==21 && values[20]>1?values[20]:0;
+                                    if(fade>=0 && fade<=90)petTransparency=fade;
+                                    if(values.Length>=24 && ValidFadeDelay(values[23]))petFadeDelay=values[23];
                                 }
                             }
                         }
@@ -590,9 +603,13 @@ partial class DesktopCat : Form
             Close();
         };
         LoadOptions();
+        int testHz;
+        if(test && int.TryParse(Environment.GetEnvironmentVariable("PAWCURSOR_ACTIVE_FPS"), out testHz) &&
+            testHz>=FrameLimit.Min && testHz<=FrameLimit.Max)
+            frameLimit=new FrameLimit(testHz,true);
         tray.Visible = !test;
         timer.Interval = 10;
-        timer.Tick += Tick;
+        timer.Tick += ScheduleFrame;
         Shown += Start;
 #if PAW_PACKS
         if(!test)ConnectPackages();
@@ -685,6 +702,7 @@ partial class DesktopCat : Form
             StopPackages();
 #endif
             probe.Stop();
+            ReleasePacer();
             timer.Dispose();
             effects.Dispose();
             tray.Visible = false;
@@ -837,7 +855,7 @@ partial class DesktopCat : Form
         }
         priorVol = vol;
     }
-    void Tick(object sender, EventArgs args)
+    void Tick(bool paint)
     {
         if (quit.WaitOne(0))
         {
@@ -908,15 +926,15 @@ partial class DesktopCat : Form
             TrackPetFade(input);
             if (role.Kind!=Partner.Cat)
             {
-                RenderCompanions(input,visible);
-                count++;
+                RenderCompanions(input,visible,paint);
+                if(paint)count++;
                 return;
             }
             input.reset |= RefreshWorkArea(role,input);
             ObserveBackground(input,role,input.reset);
             area=pocketArea;
             if(input.reset)CreateSurface();
-            Pose pose = Render(input);
+            Pose pose = Render(input,paint);
             if (IsDisposed || paused || !ready)
                 return;
             if(test || (guide.Audible && !studio.Visible))
@@ -930,12 +948,13 @@ partial class DesktopCat : Form
 #endif
             else effects.Stop();
             bool laserActive = !test && !studio.Visible && !input.noPointer && guide.Alpha==255 && !reducedMotion && cursorToy == CursorToys.Laser && laserTrail;
-            if (!test)
+            if (!test && (paint || !laserActive))
                 laserOverlay.Step(input.pointer, input.time, dpi, laserActive, hideFromCapture);
             bool calm = (pose.state == "idle" || pose.state == "sit") && input.press == 0 && input.scroll == 0 && !input.grab;
             timer.Interval = test ? 1 : laserActive ? 10 : pose.state == "sleep" ? 48 : calm ? 22 : 10;
             if(!test && role.Spot==Partner.Classic)
                 timer.Interval=guide.Alpha==0?36:guide.Alpha<255?12:calm?18:timer.Interval;
+            if (!paint) { HideBetweenFrames(); return; }
             if (!test && input.time > raise && !studio.Visible && pose.state != "roll")
             {
                 SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13);

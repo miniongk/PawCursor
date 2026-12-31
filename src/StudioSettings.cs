@@ -502,7 +502,10 @@ sealed partial class StudioWindow
             Bar(g,R(Px+220,274,Pw-220,38),new[]{"1 s","3 s","5 s","10 s"},
                 Array.IndexOf(fadeSeconds,current.PetFadeDelay),"fadeSeconds",13);
         }
+        else SettingNote(g,272,words.FadeHint);
         Divider(g,Px,332,Px+Pw);
+        RateSlider(g,357);
+        Divider(g,Px,475,Px+Pw);
         SettingRow(g,494,words.BodyOutline,"bodyOutline",Cat.BodyOutline);
         SettingRow(g,552,words.ReduceMotion,"reduce",current.Reduce);
     }

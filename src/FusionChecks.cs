@@ -167,7 +167,7 @@ internal static class FusionChecks
             }
             Check((before-stage.Actors.Actor(2).Foot).Length<.01,"pinned drift");
         }
-        foreach(int hz in new[]{30,60,120})VerifyPair(hz);
+        foreach(int hz in new[]{30,60,120,160,200})VerifyPair(hz);
     }
     static void VerifyPair(int hz)
     {
