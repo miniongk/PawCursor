@@ -50,7 +50,7 @@ sealed partial class Effects
         }
         return pcm;
     }
-    struct Layer{
+    partial struct Layer{
         public byte[] Data;
         public double Rate,Gain,Delay;
         public Layer(byte[] wav,double rate,double gain,double delay){
@@ -120,7 +120,10 @@ sealed partial class Effects
         }
         return pcm;
     }
+#if !PAW_NATIVE_SCENE
     void Mix(string key,params Layer[] rows){players["@"+key]=RenderLayers(rows);}
+    Layer FromSource(string source,double speed,double gain){return L(SourceClip(source),speed,gain);}
+#endif
     void ChooseVoice(int family,int id){
         if(Volume==0)return;
         int profile=(family<<16)|id;
@@ -147,14 +150,21 @@ sealed partial class Effects
             foreach(string key in players.Keys)if(key[0]=='@')evict.Add(key);
             foreach(string key in evict)players.Remove(key);
 #endif
-#if PAW_CARD_LAB
-            if(family==Partner.Cat&&cardPersona>0)CardBank(cardPersona);
-            else
+#if PAW_NATIVE_SCENE
+            DeferBank(family,id);
+#else
+            BuildBank(family,id);
 #endif
-            if(family==0)AnimalBank(id);
-            else DollBank(family,id);
             soundProfile=profile;
         }
+    }
+    void BuildBank(int family,int id){
+#if PAW_CARD_LAB
+        if(family==Partner.Cat&&cardPersona>0)CardBank(cardPersona);
+        else
+#endif
+        if(family==0)AnimalBank(id);
+        else DollBank(family,id);
     }
     // Main colour changes do not change a partner's instrument. Stock
     // variations have individual formants, body sizes and foot pressures.
@@ -259,12 +269,12 @@ sealed partial class Effects
         if(name=="ferret"||name=="weasel")
             Mix("rub",L(brush,1.28*m,.58),L(impact,1.17*m,.5,.155),L(brief,1.09*note,gain*.52,.25));
         if(cat){
-            Mix("dizzy",L(SourceClip("fall"),shape*.965,.755),L(landing,m,.684,.426));
-            Mix("rub",L(SourceClip("purr"),shape,.881));
-            Mix("happy",L(SourceClip("purr"),shape*1.066,.84),L(call,shape*1.06,.595,.12));
-            Mix("love",L(SourceClip("purr"),shape*.967,.772));
-            Mix("nap",L(SourceClip("sleep"),shape,.918));
-            Mix("rise",L(SourceClip("chirp"),note,.773));
+            Mix("dizzy",FromSource("fall",shape*.965,.755),L(landing,m,.684,.426));
+            Mix("rub",FromSource("purr",shape,.881));
+            Mix("happy",FromSource("purr",shape*1.066,.84),L(call,shape*1.06,.595,.12));
+            Mix("love",FromSource("purr",shape*.967,.772));
+            Mix("nap",FromSource("sleep",shape,.918));
+            Mix("rise",FromSource("chirp",note,.773));
         }
         if(milk){
             Mix("rub",L(brush,.889,.72),L(brief,note*.957,.736,.24),L(brush,.941,.603,.74));
@@ -389,6 +399,9 @@ sealed partial class Effects
         if(!walk)pendingStep=false;
 #if PAW_CARD_LAB
         if(shoreQuiet&&pendingStep){
+#if PAW_NATIVE_SCENE
+            PrepareBank();
+#endif
             if(cardPersona!=0||!players.ContainsKey("@wings"))pendingStep=false;
         }
 #endif

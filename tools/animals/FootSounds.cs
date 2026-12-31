@@ -105,6 +105,10 @@ sealed partial class Effects
             bool brush=form>=2;
             double decay=Decay*(form==3?3.65:form==2?2.7:form==1?1.43:.93)+(brush?.036:0);
             int count=(int)(Hz*decay*1.56);
+#if PAW_NATIVE_SCENE
+            var native=NativeFoley.TryRender(Seed,form,volume,Pitch,Decay,Air,count);
+            if(native!=null)return native;
+#endif
             var signal=new double[count];
             var rng=new Random(Seed*539+form*103);
             double resin=Pitch*(brush?.55:form==1?.65:1);

@@ -376,19 +376,19 @@ internal sealed partial class Cat
     // the hat clear of the canopy, including dangling lamps and spouts.
     V GestureHat(GraphicsPath outline)
     {
-        int x=(int)((head.x+X0)*samples),pad=39*samples;
+        int x=(int)((head.x+X0)*samples)-cropLeft,pad=39*samples;
         int l=Math.Max(xMin,x-pad),r=Math.Min(xMax,x+pad);
-        int left=w,right=-1,top=h,stop=Math.Min(yMax,(int)((head.y+Y0+9)*samples));
+        int left=w,right=-1,top=h,stop=Math.Min(yMax,(int)((head.y+Y0+9)*samples)-cropTop);
         for(int y=yMin;y<=stop;y++){
             int a=l,b=r,row=y*w;
             while(a<=b&&(parts[row+a]<HBase||parts[row+a]>HGlow))a++;
             if(a>b)continue;
             while(b>a&&(parts[row+b]<HBase||parts[row+b]>HGlow))b--;
             left=Math.Min(a,left);right=Math.Max(b,right);top=Math.Min(top,y);
-            if(outline!=null)outline.AddRectangle(new RectangleF(a/(float)samples-X0-.9f,y/(float)samples-Y0-.5f,
+            if(outline!=null)outline.AddRectangle(new RectangleF((a+cropLeft)/(float)samples-X0-.9f,(y+cropTop)/(float)samples-Y0-.5f,
                 (b-a+1)/(float)samples+1.8f,1+1f/samples));
         }
-        return left>right?new V():new V(.5*(left+right)/samples-X0,top/(double)samples-Y0,.5*(right-left+1)/samples);
+        return left>right?new V():new V(.5*(left+right+cropLeft*2)/samples-X0,(top+cropTop)/(double)samples-Y0,.5*(right-left+1)/samples);
     }
     // Live and studio rendering already have the fitted pose. Bind to the
     // solved paws so that short legs and lifted wrists carry the props too.
@@ -430,13 +430,13 @@ internal sealed partial class Cat
         if(v==CardGestures.Parasol||v==8&&view.cap.z<=0&&(look.CardHead!=0||look.Hat!=HatType.None)){
             // Sample a few columns above the forehead only during a toss.
             // A hat becomes the new contact surface when it is worn.
-            int cx=(int)Math.Round((head.x+X0)*samples);
-            int stop=Math.Min(yMax,(int)Math.Round((head.y+Y0)*samples));
+            int cx=(int)Math.Round((head.x+X0)*samples)-cropLeft;
+            int stop=Math.Min(yMax,(int)Math.Round((head.y+Y0)*samples)-cropTop);
             for(int y=Math.Max(yMin,0);y<stop;y++){
                 int row=y*w;
                 if(cx<4*samples||cx>=w-4*samples)break;
                 if(parts[row+cx]==0&&parts[row+cx-4*samples]==0&&parts[row+cx+4*samples]==0)continue;
-                double high=y/(double)samples-Y0;
+                double high=(y+cropTop)/(double)samples-Y0;
                 if(v==CardGestures.Parasol)view.roof=Math.Min(view.roof,high-4.11);
                 else view.head.y=Math.Min(head.y,high+16.64);
                 break;

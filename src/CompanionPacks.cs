@@ -128,6 +128,16 @@ internal sealed class CompanionPacks
     internal bool OfferPending {
         get{
             if(!HasToday||!Ready||!prompts)return false;
+#if PAW_NATIVE_STUDIO
+            return UnseenOffer;
+        }
+    }
+    // The resident host already confirmed the pending offer before handing
+    // us the journal. Showing it never creates credit or advances the day.
+    internal bool StoredOffer {get{return Ready&&earned>0&&prompts&&UnseenOffer;}}
+    bool UnseenOffer {
+        get{
+#endif
             if(shownThrough<0){
                 try{
                     int seen;

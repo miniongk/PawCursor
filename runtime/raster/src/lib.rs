@@ -7,6 +7,8 @@ mod light;
 mod pocket;
 mod silhouette;
 mod spans;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod windows_planes;
 
 #[cfg(target_arch = "x86_64")]
 #[inline]

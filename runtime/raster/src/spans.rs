@@ -38,31 +38,64 @@ pub unsafe extern "C" fn paw_spans_v1(
     commands: *const Shape,
     count: i32,
 ) {
+    paw_crop_spans_v1(parts, depth, width, height, samples, commands, count, 0, 0);
+}
+
+/// Preserve all ray intersections in the original model coordinates. Only
+/// the integer buffer index changes. Re-centering f32 shapes changes both
+/// chord endpoints and repeated-addition rounding at 3x supersampling.
+///
+/// # Safety
+/// Same allocation contract as paw_spans_v1. Width and height describe
+/// storage for the selected rectangle. Commands use full model coordinates.
+#[no_mangle]
+pub unsafe extern "C" fn paw_crop_spans_v1(
+    parts: *mut u8,
+    depth: *mut f32,
+    width: i32,
+    height: i32,
+    samples: i32,
+    commands: *const Shape,
+    count: i32,
+    left: i32,
+    top: i32,
+) {
+    if width <= 0
+        || height <= 0
+        || left < 0
+        || top < 0
+        || left > i32::MAX - width
+        || top > i32::MAX - height
+        || count <= 0
+    {
+        return;
+    }
+    let bias = top as usize * width as usize + left as usize;
     let len = width as usize * height as usize;
     let parts = slice::from_raw_parts_mut(parts, len);
     let depth = slice::from_raw_parts_mut(depth, len);
     #[cfg(target_arch = "x86_64")]
     let avx2 = crate::use_avx2();
     for s in slice::from_raw_parts(commands, count as usize) {
-        if s.x0 < 0 || s.y0 < 0 || s.x1 >= width || s.y1 >= height {
+        if s.x0 < left || s.y0 < top || s.x1 >= left + width || s.y1 >= top + height {
             continue;
         }
         let part = s.part as u8;
         let fuse = part == TRUNK || LEGS.contains(&part);
         #[cfg(target_arch = "x86_64")]
-        if avx2 && s.x1 <= width - 8 {
+        if avx2 && s.x1 <= left + width - 8 {
             // There are seven addressable guard pixels past the last x.
             if fuse {
-                wide::span::<true>(parts, depth, width as usize, samples as f32, s);
+                wide::span::<true>(parts, depth, width as usize, bias, samples as f32, s);
             } else {
-                wide::span::<false>(parts, depth, width as usize, samples as f32, s);
+                wide::span::<false>(parts, depth, width as usize, bias, samples as f32, s);
             }
             continue;
         }
         if fuse {
-            span::<true>(parts, depth, width as usize, samples as f32, s);
+            span::<true>(parts, depth, width as usize, bias, samples as f32, s);
         } else {
-            span::<false>(parts, depth, width as usize, samples as f32, s);
+            span::<false>(parts, depth, width as usize, bias, samples as f32, s);
         }
     }
 }
@@ -73,6 +106,7 @@ fn span<const MAY_FUSE: bool>(
     parts: &mut [u8],
     depth: &mut [f32],
     w: usize,
+    bias: usize,
     samples: f32,
     s: &Shape,
 ) {
@@ -84,8 +118,8 @@ fn span<const MAY_FUSE: bool>(
         let Some((l, r, line, skew, z0)) = s.chord(y, samples, k, inv_2xx) else {
             continue;
         };
-        let start = y as usize * w + l as usize;
-        let end = y as usize * w + r as usize + 1;
+        let start = y as usize * w + l as usize - bias;
+        let end = y as usize * w + r as usize + 1 - bias;
         let mut dx = (l as f32 - s.cx) * k;
         for (id, old) in parts[start..end].iter_mut().zip(&mut depth[start..end]) {
             let x = dx;
@@ -172,6 +206,7 @@ mod wide {
         parts: &mut [u8],
         depth: &mut [f32],
         w: usize,
+        bias: usize,
         samples: f32,
         s: &Shape,
     ) {
@@ -209,7 +244,7 @@ mod wide {
             };
             let mut x = l;
             while x <= r {
-                let i = y as usize * w + x as usize;
+                let i = y as usize * w + x as usize - bias;
                 let bp = parts.as_mut_ptr().add(i).cast::<__m128i>();
                 let dp = depth.as_mut_ptr().add(i);
                 let ids = _mm_loadl_epi64(bp);
@@ -282,6 +317,66 @@ mod tests {
     use super::*;
 
     #[test]
+    fn crop_offsets_only_rebase_storage() {
+        let (w, h) = (421usize, 495usize);
+        let (left, top, pitch, rows) = (137usize, 211usize, 128usize, 150usize);
+        for scale in [2, 3] {
+            let mut ids = vec![0u8; w * h];
+            let mut depth = vec![0f32; w * h];
+            let mut target = vec![0u8; pitch * rows];
+            let mut reduced = vec![0f32; pitch * rows];
+            let shapes: Vec<Shape> = (0..40)
+                .map(|n| Shape {
+                    x0: 150 + n,
+                    x1: 250,
+                    y0: 230,
+                    y1: 341 - n,
+                    part: n % 9 + 1,
+                    cx: 184.234 + n as f32 * 0.38,
+                    cy: 288.753 - n as f32 * 0.83,
+                    cz: n as f32 - 3.4,
+                    xx: 0.00121,
+                    yy: 0.00173,
+                    xy: 0.00018,
+                    zx: 0.19,
+                    zy: -0.08,
+                    zz: 981.34,
+                })
+                .collect();
+            unsafe {
+                paw_spans_v1(
+                    ids.as_mut_ptr(),
+                    depth.as_mut_ptr(),
+                    w as i32,
+                    h as i32,
+                    scale,
+                    shapes.as_ptr(),
+                    shapes.len() as i32,
+                );
+                paw_crop_spans_v1(
+                    target.as_mut_ptr(),
+                    reduced.as_mut_ptr(),
+                    pitch as i32,
+                    rows as i32,
+                    scale,
+                    shapes.as_ptr(),
+                    shapes.len() as i32,
+                    left as i32,
+                    top as i32,
+                );
+            }
+            assert!(ids.iter().any(|&p| p != 0));
+            for y in 0..rows {
+                for x in 0..pitch {
+                    let (i, j) = ((y + top) * w + x + left, y * pitch + x);
+                    assert_eq!(ids[i], target[j]);
+                    assert_eq!(depth[i].to_bits(), reduced[j].to_bits());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn batched_shapes_equal_scalar_even_at_edges_and_joints() {
         assert_eq!(std::mem::size_of::<Shape>(), 56);
         let (w, h) = (149, 107);
@@ -322,9 +417,9 @@ mod tests {
                     zz: r * r,
                 };
                 if part == TRUNK || LEGS.contains(&part) {
-                    span::<true>(&mut reference, &mut expected, w, scale as f32, &shape);
+                    span::<true>(&mut reference, &mut expected, w, 0, scale as f32, &shape);
                 } else {
-                    span::<false>(&mut reference, &mut expected, w, scale as f32, &shape);
+                    span::<false>(&mut reference, &mut expected, w, 0, scale as f32, &shape);
                 }
                 commands.push(shape);
             }

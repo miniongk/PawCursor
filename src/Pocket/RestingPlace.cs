@@ -9,7 +9,13 @@ namespace Pocket
     {
         public const int Columns=40, Rows=28, Tile=8;
         public const int Width=Columns*Tile, Height=Rows*Tile;
+#if PAW_NATIVE_SCENE
+        // The single-threaded native scene may replace the previous
+        // sample once it has received a complete new table of scores.
+        internal Rectangle Region;
+#else
         public readonly Rectangle Region;
+#endif
         public readonly byte[] Edges=new byte[Columns*Rows];
         public SpaceMap(Rectangle region){Region=region;}
 

@@ -16,7 +16,7 @@ internal sealed class GroveCoat
         for(int i=0;i<tones.Length;i++)tones[i]|=unchecked((int)0xff000000);
     }
 
-#if PAW_PORTABLE
+#if PAW_PORTABLE || PAW_NATIVE_SCENE
     static readonly GroveCoat[,] coats=new GroveCoat[Enum.GetValues<GroveKind>().Length,2];
 #else
     static readonly GroveCoat[,] coats=new GroveCoat[Enum.GetValues(typeof(GroveKind)).Length,2];

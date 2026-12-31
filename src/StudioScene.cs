@@ -44,15 +44,27 @@ internal sealed partial class CardRoom
         internal Bitmap Wall,Platform,Logo;
         internal bool Wrapper;
         internal Bitmap[] Dock;
-        internal RoomArt(){
+#if PAW_NATIVE_STUDIO
+        // Decode before allocating the actor, gallery and back buffers. The
+        // same GDI+ path is used on a size miss or a monitor change.
+        internal RoomArt(Size size){
             try{
-                Logo=StudioImage("pawcursor-horizontal.png");
-                Platform=StudioImage("Studio.Plinth.png");
-                Dock=new Bitmap[3];
-                Dock[0]=StudioImage("Studio.Choose.png");
-                Dock[1]=StudioImage("Studio.Wear.png");
-                Dock[2]=StudioImage("Studio.Book.png");
+                Wall=new Bitmap(size.Width,size.Height,PixelFormat.Format32bppPArgb);
+                using(var g=Graphics.FromImage(Wall))DrawAfternoon(g,Wall);
+                LoadStage();
             }catch{Dispose();throw;}
+        }
+#endif
+        internal RoomArt(){
+            try{LoadStage();}catch{Dispose();throw;}
+        }
+        void LoadStage(){
+            Logo=StudioImage("pawcursor-horizontal.png");
+            Platform=StudioImage("Studio.Plinth.png");
+            Dock=new Bitmap[3];
+            Dock[0]=StudioImage("Studio.Choose.png");
+            Dock[1]=StudioImage("Studio.Wear.png");
+            Dock[2]=StudioImage("Studio.Book.png");
         }
         public void Dispose(){
             if(Platform!=null)Platform.Dispose();
@@ -110,6 +122,14 @@ internal sealed partial class CardRoom
     }
     // Only one full-window background lives in memory, including while a
     // packet is being opened. Repaint a gradient once, not on every glint.
+    static void DrawAfternoon(Graphics target,Bitmap surface){
+        using(var data=typeof(CardRoom).Assembly.GetManifestResourceStream("Studio.Afternoon.jpg"))
+        using(var image=Image.FromStream(data)){
+            target.InterpolationMode=InterpolationMode.HighQualityBicubic;
+            target.PixelOffsetMode=PixelOffsetMode.HighQuality;
+            target.DrawImage(image,0,0,surface.Width,surface.Height);
+        }
+    }
     void Afternoon(Graphics g){
         bool wrap=modal!=0;
         if(wall==null||wall.Size!=ClientSize||roomArt.Wrapper!=wrap){
@@ -129,12 +149,7 @@ internal sealed partial class CardRoom
                             b.FillRectangle(gradient,-1,-1,W+3,H+3);
                         }
                     }
-                }else using(var data=typeof(CardRoom).Assembly.GetManifestResourceStream("Studio.Afternoon.jpg"))
-                using(var image=Image.FromStream(data)){
-                    b.InterpolationMode=InterpolationMode.HighQualityBicubic;
-                    b.PixelOffsetMode=PixelOffsetMode.HighQuality;
-                    b.DrawImage(image,0,0,wall.Width,wall.Height);
-                }
+                }else DrawAfternoon(b,wall);
             }
         }
         var state=g.Save();

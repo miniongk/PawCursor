@@ -84,9 +84,13 @@ partial class DesktopCat
     void ConnectUpdates()
     {
         if(test || shuttingDown || library==null || updates!=null)return;
+#if PAW_NATIVE_STUDIO
+        if(!NativeUpdatesAllowed())return;
+#else
         if(!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("PAW_DISABLE_UPDATES")) ||
             !String.IsNullOrEmpty(Environment.GetEnvironmentVariable("PAWCURSOR_PACK_TEST_DIR")) ||
             !String.IsNullOrEmpty(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")))return;
+#endif
         var entry=Assembly.GetEntryAssembly();
         if(entry==null || entry.EntryPoint==null || entry.EntryPoint.DeclaringType!=typeof(DesktopCat))return;
         foreach(string arg in Environment.GetCommandLineArgs())
@@ -110,9 +114,11 @@ partial class DesktopCat
         studio.CheckForUpdates=ShowUpdate;
         studio.UpdateChoice=ChangeUpdates;
 #endif
+#if !PAW_NATIVE_STUDIO
         updateDelay=new System.Windows.Forms.Timer();
         updateDelay.Tick+=DailyCheck;
         ScheduleUpdateCheck();
+#endif
     }
     void StopUpdates()
     {
@@ -179,7 +185,11 @@ partial class DesktopCat
         if(automaticCheck!=null)automaticCheck.Cancel();
         updates.Automatic=automatic;
         updates.Source=source;
+#if PAW_NATIVE_STUDIO
+        NativeSavePreferences(updates);
+#else
         updates.Save();
+#endif
         ScheduleUpdateCheck();
         if(!updates.Saved)UpdateNotice(U("更新偏好暂时无法保存，本次运行仍会生效。",
             "更新偏好暫時無法儲存，本次執行仍會生效。","Update settings apply for this session only. They could not be saved."),true);
@@ -187,6 +197,12 @@ partial class DesktopCat
     void AddUpdateMenu()
     {
         if(updates==null || shuttingDown)return;
+#if PAW_NATIVE_STUDIO
+        NativeUpdateItems(trayMenu,updates,U,ShowUpdate,ChangeUpdates);
+    }
+    static void NativeUpdateItems(ContextMenuStrip trayMenu,UpdatePreferences updates,
+        Func<string,string,string,string> U,Action<bool> ShowUpdate,Action<bool,int> ChangeUpdates){
+#endif
         trayMenu.Items.Add(U("检查主程序更新…","檢查主程式更新…","Check for app updates…"),null,delegate{ShowUpdate(false);});
         trayMenu.Items.Add(U("检查小伙伴更新…","檢查小夥伴更新…","Check for companion updates…"),null,delegate{ShowUpdate(true);});
         var settings=new ToolStripMenuItem(U("更新设置","更新設定","Update settings"));
@@ -266,6 +282,9 @@ partial class DesktopCat
             Text=ProductLabel+"   ·   "+(packs?T("小伙伴更新","小夥伴更新","Companion updates"):T("主程序更新","主程式更新","App updates"));
             Icon=host.smallIcon??host.icon;
             StartPosition=FormStartPosition.CenterScreen;
+#if PAW_NATIVE_STUDIO_CHECKS
+            Opacity=0;ShowInTaskbar=false;
+#endif
             FormBorderStyle=FormBorderStyle.FixedSingle;
             MaximizeBox=false;
             details.Dock=DockStyle.Fill;
@@ -478,6 +497,12 @@ partial class DesktopCat
         async void Run(Step step)
         {
             if(Stopped || running!=null)return;
+#if PAW_NATIVE_STUDIO
+            if(NativeOffline){
+                Present(T("离线模式","離線模式","Offline"),T("未连接更新服务。","未連線至更新服務。","Update checks are disabled."),Step.Check,null);
+                return;
+            }
+#endif
             action.Enabled=false;
             dismiss.Text=T("取消","取消","Cancel");
             progress.Style=step==Step.Download?ProgressBarStyle.Blocks:ProgressBarStyle.Marquee;

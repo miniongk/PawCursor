@@ -47,9 +47,15 @@ partial class DesktopCat
     int hideSequence;
     PawCatalog.Snapshot staged;
 
+#if PAW_NATIVE_STUDIO
+    static PawCatalog.Snapshot NativeReadPackages()
+#else
     static void InitializePackages()
+#endif
     {
-#if PAW_ANIMAL_LAB
+#if PAW_NATIVE_STUDIO
+        string dir=NativeProfile;
+#elif PAW_ANIMAL_LAB
         // A self-contained preview: the normal signature checks and live watcher
         // operate on the unpacked folder, away from the installed collection.
         string dir=AppDomain.CurrentDomain.BaseDirectory;
@@ -61,11 +67,23 @@ partial class DesktopCat
         Directory.CreateDirectory(dir);
 #endif
         library=new CompanionLibrary(Path.Combine(dir,"Companions"));
+#if PAW_NATIVE_STUDIO
+        library.ReadOnlyScan=NativeWorker;
+#endif
 #if PAW_RELEASE_CHANNEL
+#if PAW_NATIVE_STUDIO
+        if(!NativeWorker)
+#endif
         library.InstallStarters();
 #endif
+#if PAW_NATIVE_STUDIO
+        try{return library.Scan();}
+        catch(IOException){}catch(UnauthorizedAccessException){}catch(InvalidDataException){}
+        return null;
+#else
         try{PawCatalog.Publish(library.Scan());}
         catch(IOException){}catch(UnauthorizedAccessException){}catch(InvalidDataException){}
+#endif
     }
     void ConnectPackages()
     {
@@ -149,22 +167,44 @@ partial class DesktopCat
     void PackageError(){PackNotice(new Words(lang).PackBroken,true);}
     void AddContentMenu(Words words)
     {
+#if PAW_NATIVE_STUDIO
+        trayMenu.Items.Add(words.AddPacks,null,delegate{NativeImport(words);}).Enabled=!importing;
+        trayMenu.Items.Add(words.MyPacks,null,delegate{NativePacksFolder();});
+        trayMenu.Items.Add(new ToolStripSeparator());
+        AddUpdateMenu();
+    }
+    void NativeImport(Words words){
+            if(NativeOffline)return;
+#else
         trayMenu.Items.Add(words.AddPacks,null,delegate {
+#endif
             using(var pick=new OpenFileDialog{Title=words.AddPacks,Filter="PawCursor (*.paw)|*.paw",
                 CheckFileExists=true,Multiselect=false,RestoreDirectory=true,
                 InitialDirectory=Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)})
             {
+#if PAW_NATIVE_STUDIO
+                if(NativePick(owner=>pick.ShowDialog(owner)))ImportPackage(pick.FileName);
+#else
                 if(pick.ShowDialog(studio.Visible?studio:null)==DialogResult.OK)ImportPackage(pick.FileName);
+#endif
             }
+#if PAW_NATIVE_STUDIO
+    }
+    void NativePacksFolder(){
+            if(NativeOffline)return;
+#else
         }).Enabled=!importing;
         trayMenu.Items.Add(words.MyPacks,null,delegate {
+#endif
             try{
                 library.Prepare();
                 using(var process=Process.Start(new ProcessStartInfo(library.Folder){UseShellExecute=true})){}
             }catch(Exception){PackageError();}
+#if !PAW_NATIVE_STUDIO
         });
         trayMenu.Items.Add(new ToolStripSeparator());
         AddUpdateMenu();
+#endif
     }
     void ImportPackage(string source)
     {

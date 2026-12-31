@@ -218,6 +218,7 @@ internal sealed partial class Cat
     {
         double x=Math.Sin(p.yaw)<-.34?-point.x:point.x;
         int col=(int)((x+X0)*samples),row=(int)((point.y+Y0)*samples);
+        col-=cropLeft;row-=cropTop;
         return (uint)col<(uint)w&&(uint)row<(uint)h&&parts[col+row*w]!=0;
     }
 }

@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>paw_scene</AssemblyName>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishAot>true</PublishAot>
+    <NativeLib>Shared</NativeLib>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IlcOptimizationPreference>Speed</IlcOptimizationPreference>
+    <EventSourceSupport>false</EventSourceSupport>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <DefineConstants>$(DefineConstants);PAW_ANIMALS;PAW_PACKS;PAW_SPLIT;PAW_RELEASE_CHANNEL;PAW_CARD_LAB;PAW_RUST;PAW_NATIVE_SCENE</DefineConstants>
+    <Src>../../src</Src>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Rapid partner switches can otherwise leave several MiB of short-lived
+         allocations resident. Limit the Gen0 allocation budget (bytes), not
+         total heap size. No explicit collections on the rendering thread. -->
+    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="1048576" />
+    <PackageReference Include="System.Drawing.Common" Version="10.0.5" />
+    <Compile Include="*.cs" />
+    <Compile Include="tests/VoiceProof.cs" Condition="'$(SceneAudioTest)'=='true'" />
+    <Compile Include="$(Src)/DesktopTalk.cs;$(Src)/Accents.cs;$(Src)/Cat.cs;$(Src)/CompanionCoats.cs;$(Src)/Fur.cs;$(Src)/Surface.cs" />
+    <Compile Include="$(Src)/Footwork.cs;$(Src)/Gestures.cs;$(Src)/Kitten.cs;$(Src)/Movement.cs;$(Src)/Posture.cs;$(Src)/Pursuit.cs;$(Src)/PandaMotion.cs" />
+    <Compile Include="$(Src)/Companions.cs;$(Src)/Together.cs;$(Src)/Roster.cs;$(Src)/Locale.cs;$(Src)/Renderer.cs;$(Src)/Effects.cs" />
+    <Compile Include="$(Src)/Pocket/*.cs" Exclude="$(Src)/Pocket/Windows.cs" />
+    <Compile Include="../../tools/animals/*.cs" Exclude="../../tools/animals/Collection.cs;../../tools/animals/Dressing.cs;../../tools/animals/Gallery.cs;../../tools/animals/InteractionLabels.cs" />
+    <Compile Include="$(Src)/CompanionLibrary.cs;$(Src)/StockPatches.cs;$(Src)/PatternPack.cs;$(Src)/PawCatalog.cs;$(Src)/MediaStore.cs;$(Src)/PackRoster.cs;$(Src)/RasterNative.cs" />
+    <Compile Include="$(Src)/CardHome*.cs;$(Src)/CardMyth*.cs;$(Src)/CardFlair*.cs;$(Src)/CardGesture*.cs;$(Src)/CardTide*.cs;$(Src)/CardSkin*.cs;$(Src)/CardStory*.cs;$(Src)/CardWear*.cs;$(Src)/CardTrail*.cs"
+      Exclude="$(Src)/CardTrailLayer.cs;$(Src)/CardTrailPreview.cs;$(Src)/CardWearPreview.cs" />
+    <Compile Include="$(Src)/CardRuntime.cs;$(Src)/CardVoice.cs;$(Src)/CardRewards.cs;$(Src)/CardTags.cs;$(Src)/CardCloset.cs;$(Src)/CardBook.cs;$(Src)/CardPace.cs;$(Src)/CardPackOdds.cs;$(Src)/UpdateFeed.cs;$(Src)/UpdateService.cs;$(Src)/UpdateTrust.cs;$(Src)/CompanionTrust.cs;$(Src)/CompanionPacks.cs;$(Src)/PackDayClock.cs;$(Src)/PackJournal.cs;$(Src)/StudioSession.cs;$(Src)/CardSavedLooks.cs;$(Src)/CardRotation.cs;$(Src)/CardVolumes.cs;$(Src)/CompanionSeed.cs;$(Src)/StudioIndex.cs;$(Src)/CursorToys.cs;$(Src)/StudioWords.cs;$(Src)/StudioLight.cs;$(Src)/CardSouvenirs.cs;$(Src)/CardSounds.cs" />
+    <Compile Include="$(RuntimeRoot)/obj/AnimalBook.g.cs;$(RuntimeRoot)/obj/MediaIndex.g.cs;$(RuntimeRoot)/obj/PackRuntime.g.cs" />
+    <EmbeddedResource Include="$(RuntimeRoot)/Content/animals.pawbase" LogicalName="Recovery.animals.pawbase" />
+    <EmbeddedResource Include="../../assets/cards/*.wav">
+      <LogicalName>Cards.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="../../tools/animals/grove/packs/*.paw">
+      <LogicalName>Starter.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+</Project>

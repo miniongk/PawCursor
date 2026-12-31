@@ -253,16 +253,22 @@ partial class DesktopCat
     }
     void ClearShortcuts()
     {
+#if !PAW_NATIVE_STUDIO
         if(hotkeyRegistered)UnregisterHotKey(Handle,1);
         if(pauseRegistered)UnregisterHotKey(Handle,2);
+#endif
         hotkeyRegistered=pauseRegistered=false;
     }
     void RegisterShortcut()
     {
         if(test || legacy)return;
+#if PAW_NATIVE_STUDIO
+        NativeRefreshStatus(false);
+#else
         if(studioShortcut && !hotkeyRegistered)hotkeyRegistered=RegisterHotKey(Handle,1,0x4001,0x50);
         if(pauseKey!=0 && !pauseRegistered)
             pauseRegistered=RegisterHotKey(Handle,2,pauseKey==1?0x4005u:0x4003u,0x50);
+#endif
     }
     void UpdateTrayHint()
     {

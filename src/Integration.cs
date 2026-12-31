@@ -125,6 +125,9 @@ partial class DesktopCat
     }
     bool HasPredecessor(bool handover)
     {
+#if PAW_NATIVE_STUDIO
+        if(NativeOffline)return false;
+#endif
         return CheckPredecessors(watchedSessions,handover);
     }
     static bool CheckPredecessors(string[] channels,bool handover)
@@ -249,6 +252,10 @@ partial class DesktopCat
     void TogglePause()
     {
         paused=!paused;
+#if PAW_NATIVE_STUDIO
+        NativePublishPause(paused);
+        packTick=0;
+#endif
 #if PAW_CARD_LAB
         if(paused)ParkPacks();
 #endif

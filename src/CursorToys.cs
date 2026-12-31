@@ -5,8 +5,10 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
+#if !PAW_NATIVE_SCENE
 using System.Windows.Forms;
 using Microsoft.Win32;
+#endif
 
 // Pure C# procedural Windows cursor replacement (SetSystemCursor + CreateIconIndirect)
 // with zero Registry modification, multi-guard automatic restoration, custom .cur/.ico/.png
@@ -47,6 +49,7 @@ internal static class CursorToys
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr hObject);
     [DllImport("gdi32.dll")] static extern IntPtr CreateBitmap(int nWidth, int nHeight, uint cPlanes, uint cBitsPerPel, IntPtr lpvBits);
 
+#if !PAW_NATIVE_SCENE
     static readonly object Sync = new object();
     static bool applied;
     static bool hooksRegistered;
@@ -55,6 +58,7 @@ internal static class CursorToys
 
     public static bool IsActive { get { return applied; } }
 
+#endif
     public static int GetCursorSize()
     {
         int sz = GetSystemMetrics(SM_CXCURSOR);
@@ -63,6 +67,7 @@ internal static class CursorToys
         return sz;
     }
 
+#if !PAW_NATIVE_SCENE
     static void EnsureSafetyHooks()
     {
         if (hooksRegistered) return;
@@ -102,38 +107,9 @@ internal static class CursorToys
                 return true;
             }
 
-            int size = GetCursorSize();
-            IntPtr hcur = IntPtr.Zero;
-
-            if (toyId == Custom)
-            {
-                if (string.IsNullOrEmpty(customPath) || !File.Exists(customPath))
-                {
-                    Restore();
-                    return false;
-                }
-                string ext = Path.GetExtension(customPath).ToLowerInvariant();
-                if (ext == ".cur")
-                {
-                    hcur = LoadImage(IntPtr.Zero, customPath, IMAGE_CURSOR, size, size, LR_LOADFROMFILE);
-                }
-                if (hcur == IntPtr.Zero)
-                {
-                    using (var bmp = LoadCustomBitmap(customPath, size))
-                    {
-                        if (bmp == null) return false;
-                        Point hot = DetectHotspot(bmp);
-                        hcur = CreateCursorFromBitmap(bmp, hot.X, hot.Y);
-                    }
-                }
-            }
-            else
-            {
-                int hx, hy;
-                using (var bmp = RenderCursorBitmap(toyId, size, out hx, out hy))
-                    hcur = CreateCursorFromBitmap(bmp, hx, hy);
-            }
-
+            IntPtr hcur = MakeHandle(toyId, customPath);
+            if (hcur == IntPtr.Zero && toyId == Custom &&
+                (string.IsNullOrEmpty(customPath) || !File.Exists(customPath))) Restore();
             if (hcur == IntPtr.Zero) return false;
 
             // SetSystemCursor takes ownership of hcur on success; only destroy on failure.
@@ -147,6 +123,44 @@ internal static class CursorToys
             currentCustomPath = customPath ?? "";
             return true;
         }
+    }
+
+#endif
+    // Ownership is transferred to the desktop host. Rendering this handle
+    // alone does not change the user's system cursor.
+    internal static IntPtr MakeHandle(int toyId, string customPath)
+    {
+        int size = GetCursorSize();
+        IntPtr hcur = IntPtr.Zero;
+
+        if (toyId == Custom)
+        {
+            if (string.IsNullOrEmpty(customPath) || !File.Exists(customPath))
+            {
+                return IntPtr.Zero;
+            }
+            string ext = Path.GetExtension(customPath).ToLowerInvariant();
+            if (ext == ".cur")
+            {
+                hcur = LoadImage(IntPtr.Zero, customPath, IMAGE_CURSOR, size, size, LR_LOADFROMFILE);
+            }
+            if (hcur == IntPtr.Zero)
+            {
+                using (var bmp = LoadCustomBitmap(customPath, size))
+                {
+                    if (bmp == null) return IntPtr.Zero;
+                    Point hot = DetectHotspot(bmp);
+                    hcur = CreateCursorFromBitmap(bmp, hot.X, hot.Y);
+                }
+            }
+        }
+        else
+        {
+            int hx, hy;
+            using (var bmp = RenderCursorBitmap(toyId, size, out hx, out hy))
+                hcur = CreateCursorFromBitmap(bmp, hx, hy);
+        }
+        return hcur;
     }
 
     public static Bitmap LoadCustomBitmap(string path, int size)
@@ -583,7 +597,11 @@ internal static class CursorToys
 
 // Ultra-lightweight click-through layered window rendering a silky crimson laser trail & halo
 // ONLY when CursorToys.Laser + laserTrail are active. Costs 0% CPU when hidden or idle.
+#if PAW_NATIVE_SCENE
+internal sealed class LaserOverlay : IDisposable
+#else
 internal sealed class LaserOverlay : Form
+#endif
 {
     [StructLayout(LayoutKind.Sequential)]
     struct Header
@@ -622,9 +640,14 @@ internal sealed class LaserOverlay : Form
     int bufW, bufH;
     Bitmap bmp;
     Graphics bmpG;
+#if PAW_NATIVE_SCENE
+    internal PawSurface Image;
+#else
     bool affinityApplied, currentHide;
+#endif
     double lastIdlePaint = -1;
 
+#if !PAW_NATIVE_SCENE
     public LaserOverlay()
     {
         FormBorderStyle = FormBorderStyle.None;
@@ -654,6 +677,7 @@ internal sealed class LaserOverlay : Form
         base.WndProc(ref m);
     }
 
+#endif
     void EnsureSurface(int w, int h)
     {
         if (w == bufW && h == bufH && dc != IntPtr.Zero) return;
@@ -696,6 +720,7 @@ internal sealed class LaserOverlay : Form
         bufW = bufH = 0;
     }
 
+#if !PAW_NATIVE_SCENE
     public void HideOverlay()
     {
         ptCount = 0;
@@ -724,6 +749,10 @@ internal sealed class LaserOverlay : Form
         if (!affinityApplied || currentHide != hideFromCapture)
             SetCaptureHide(hideFromCapture);
 
+#else
+    internal void Paint(Point cursorPos, double time, float dpi)
+    {
+#endif
         bool moved = ptCount == 0 ||
             Math.Abs(pts[ptCount - 1].X - cursorPos.X) + Math.Abs(pts[ptCount - 1].Y - cursorPos.Y) >= 2f;
 
@@ -815,6 +844,12 @@ internal sealed class LaserOverlay : Form
             }
         }
 
+#if PAW_NATIVE_SCENE
+        Image = new PawSurface { Pixels = dibPixels, X = ox, Y = oy,
+            W = w, H = h, Stride = w * 4, Alpha = 255 };
+    }
+    public void Dispose(){ ReleaseSurface(); }
+#else
         var origin = new Point(ox, oy);
         var size = new Size(w, h);
         var src = Point.Empty;
@@ -828,4 +863,5 @@ internal sealed class LaserOverlay : Form
         if (disposing) ReleaseSurface();
         base.Dispose(disposing);
     }
+#endif
 }

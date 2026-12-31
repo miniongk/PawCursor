@@ -437,6 +437,11 @@ sealed partial class StudioWindow : Form
 
         hoverTag = ""; hoverIndex = -1;
         stageReset = true;
+#if PAW_NATIVE_STUDIO
+        // Home draws its own actor. Leave the separate settings preview at
+        // reset until that stage is actually opened, just like a tab change.
+        if(!homeShowing || Lounge==null)
+#endif
         StepPreview(.016);
 #if PAWCURSOR_PREVIEW
         if(family==0 && Selection.Id==Cat.RedPanda)

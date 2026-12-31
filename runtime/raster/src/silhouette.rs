@@ -1,7 +1,10 @@
 use std::slice;
 
 /// # Safety
-/// Each of the four disjoint image planes contains width*height elements.
+/// Each disjoint image plane contains width*height elements. When integral
+/// is null (compact desktop path only), pixels must start clear in the
+/// requested rectangle plus its filter radius. It temporarily holds the
+/// prefilter, then the stroke and finally the material light at live IDs.
 /// rim contains radius+1 nonnegative offsets no greater than radius.
 /// The optional keep table contains 256 entries. Coordinates are inclusive.
 #[no_mangle]
@@ -22,6 +25,9 @@ pub unsafe extern "C" fn paw_prepare_v1(
     color: u32,
     keep: *const u8,
 ) {
+    if !(0..=32).contains(&d) || !(0..=64).contains(&radius) || width <= 0 || height <= 0 {
+        return;
+    }
     let margin = (d + 1).max(radius);
     if x0 < margin
         || y0 < margin
@@ -35,8 +41,14 @@ pub unsafe extern "C" fn paw_prepare_v1(
     let (w, h) = (width as usize, height as usize);
     let parts = slice::from_raw_parts_mut(parts, w * h);
     let depth = slice::from_raw_parts_mut(depth, w * h);
-    let pixels = slice::from_raw_parts_mut(pixels, w * h);
-    let sums = slice::from_raw_parts_mut(integral, w * h);
+    // Reborrow the output only after the filter scratch has gone out of
+    // scope. The v1 API still accepts a dedicated plane for older callers.
+    let compact = integral.is_null();
+    let scratch = if compact {
+        pixels.cast::<i32>()
+    } else {
+        integral
+    };
     let keep = if keep.is_null() {
         &[][..]
     } else {
@@ -54,12 +66,28 @@ pub unsafe extern "C" fn paw_prepare_v1(
     // small enough for the exact sums to fit in unsigned byte lanes.
     #[cfg(target_arch = "x86_64")]
     let vectorized = if x1 - x0 + 1 >= 32 && (d == 4 || d == 6) && crate::use_avx2() {
-        let scratch = slice::from_raw_parts_mut(sums.as_mut_ptr().cast::<u8>(), w * h);
-        let bounds = Bounds { w, x0, x1, y0, y1 };
+        let stride = if compact { w * 4 } else { w };
+        let offset = if compact { x0 * 3 } else { 0 };
+        let scratch = slice::from_raw_parts_mut(scratch.cast::<u8>(), stride * h);
+        let bounds = Bounds {
+            w,
+            x0,
+            x1,
+            y0,
+            y1,
+            stride,
+            offset,
+        };
         if d == 4 {
             wide::<4>(parts, depth, keep, scratch, bounds);
         } else {
             wide::<6>(parts, depth, keep, scratch, bounds);
+        }
+        if compact {
+            for y in y0 - d..=y1 + d {
+                let start = y * stride + offset;
+                scratch[start + x0..=start + x1].fill(0);
+            }
         }
         true
     } else {
@@ -68,6 +96,7 @@ pub unsafe extern "C" fn paw_prepare_v1(
     #[cfg(not(target_arch = "x86_64"))]
     let vectorized = false;
     if !vectorized {
+        let sums = slice::from_raw_parts_mut(scratch, w * h);
         // Read the complete unfiltered mask before doing any in-place repairs.
         let left = x0 - d - 1;
         let right = x1 + d;
@@ -102,10 +131,16 @@ pub unsafe extern "C" fn paw_prepare_v1(
                 }
             }
         }
+        if compact {
+            for y in y0 - d - 1..=y1 + d {
+                sums[y * w + left..=y * w + right].fill(0);
+            }
+        }
     }
     if rim.is_null() {
         return;
     }
+    let pixels = slice::from_raw_parts_mut(pixels, w * h);
     let radius = radius as usize;
     let rim = slice::from_raw_parts(rim, radius + 1);
     for y in y0..=y1 {
@@ -162,6 +197,8 @@ struct Bounds {
     x1: usize,
     y0: usize,
     y1: usize,
+    stride: usize,
+    offset: usize,
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -174,7 +211,15 @@ unsafe fn wide<const D: usize>(
     bounds: Bounds,
 ) {
     use std::arch::x86_64::*;
-    let Bounds { w, x0, x1, y0, y1 } = bounds;
+    let Bounds {
+        w,
+        x0,
+        x1,
+        y0,
+        y1,
+        stride,
+        offset,
+    } = bounds;
     let zero = _mm256_setzero_si256();
     let one = _mm256_set1_epi8(1);
     let threshold = (0.472 * ((2 * D + 1) * (2 * D + 1)) as f64) as i8;
@@ -190,7 +235,8 @@ unsafe fn wide<const D: usize>(
                 let ids = _mm256_loadu_si256(parts.as_ptr().add(i - D + dx).cast());
                 horizontal = _mm256_add_epi8(horizontal, _mm256_min_epu8(ids, one));
             }
-            _mm256_storeu_si256(scratch.as_mut_ptr().add(i).cast(), horizontal);
+            let index = y * stride + offset + x.min(x1 - 31);
+            _mm256_storeu_si256(scratch.as_mut_ptr().add(index).cast(), horizontal);
             x += 32;
         }
     }
@@ -203,7 +249,8 @@ unsafe fn wide<const D: usize>(
             let i = y * w + block;
             let mut area = zero;
             for dy in 0..=D * 2 {
-                let row = _mm256_loadu_si256(scratch.as_ptr().add(i - D * w + dy * w).cast());
+                let index = (y - D + dy) * stride + offset + block;
+                let row = _mm256_loadu_si256(scratch.as_ptr().add(index).cast());
                 area = _mm256_add_epi8(area, row);
             }
             let below = _mm256_cmpeq_epi8(_mm256_subs_epu8(area, limit), zero);
@@ -221,9 +268,73 @@ unsafe fn wide<const D: usize>(
     }
 }
 
+/// ABI marker: v1 accepts a null scratch pointer, and SIMD lighting only
+/// stores live lanes. Never request compact rendering from an older DLL.
+#[no_mangle]
+pub extern "C" fn paw_compact_v1() -> u32 {
+    1
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folded_coverage_and_outline_are_identical_to_four_plane_pass() {
+        let (w, h) = (117usize, 84usize);
+        for d in [2, 4, 6] {
+            for width in [5, 31, 32, 33, 59, 65, 81, 85] {
+                let (x0, x1, y0, y1) = (15usize, 14usize + width, 16usize, 68usize);
+                let mut ids = vec![0u8; w * h];
+                for y in y0..=y1 {
+                    for x in x0..=x1 {
+                        if (y * 11 + x * 3) % 17 < 10 {
+                            ids[y * w + x] = 1 + ((x * y) % 29) as u8;
+                        }
+                    }
+                }
+                let mut z: Vec<f32> = (0..w * h).map(|n| (n % 8192) as f32 * 0.03125).collect();
+                let mut shadow_ids = ids.clone();
+                let mut shadow_z = z.clone();
+                let mut expected = vec![0u32; w * h];
+                let mut actual = expected.clone();
+                let mut scratch = vec![0i32; w * h];
+                let rim = [7, 7, 7, 6, 6, 5, 4, 0];
+                for (parts, depth, colors, sums) in [
+                    (&mut ids, &mut z, &mut expected, scratch.as_mut_ptr()),
+                    (
+                        &mut shadow_ids,
+                        &mut shadow_z,
+                        &mut actual,
+                        std::ptr::null_mut(),
+                    ),
+                ] {
+                    unsafe {
+                        paw_prepare_v1(
+                            parts.as_mut_ptr(),
+                            depth.as_mut_ptr(),
+                            colors.as_mut_ptr(),
+                            sums,
+                            w as i32,
+                            h as i32,
+                            x0 as i32,
+                            x1 as i32,
+                            y0 as i32,
+                            y1 as i32,
+                            d,
+                            7,
+                            rim.as_ptr(),
+                            0xff902001,
+                            std::ptr::null(),
+                        );
+                    }
+                }
+                assert_eq!(ids, shadow_ids);
+                assert_eq!(z, shadow_z);
+                assert_eq!(actual, expected);
+            }
+        }
+    }
 
     #[test]
     fn repairs_preserve_order_and_fine_parts_for_partial_vectors() {

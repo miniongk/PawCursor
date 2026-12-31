@@ -1,0 +1,15 @@
+PawCursor Rust 预览版 · Windows x64 · 本地体验
+
+先从系统托盘退出正在运行的 PawCursor。预览版与正式版共用这台电脑上当前用户的设置、收藏和奖励进度，一次只能运行其中一个版本。切换前建议备份 %LOCALAPPDATA%\PawCursorFusion。
+
+便携版请完整解压到空目录，再打开 PawCursor.exe。请保留同目录的 PawStudio.exe、三个 DLL 和 Content 文件夹。更新便携版时请退出程序，把新压缩包完整解压到另一个空目录。
+
+安装版允许选择上级目录，安装向导会在其下创建 PawCursorRustPreview，并添加名为 PawCursor Rust Preview 的桌面和开始菜单快捷方式。请不要与便携版共用同一个程序目录。卸载预览版会保留个人设置和收藏。
+
+单击托盘图标打开 Studio。关闭窗口后，桌面伙伴会继续陪伴。若正式版已有开机启动项，建议保持原样。若你专门为预览版开启了自启，请在移动或卸载前先到 Studio 设置中关闭它。
+
+自动检查仍使用正式版的签名清单。伙伴更新可在确认后单独安装。主程序更新指向正式版 MSI，确认下载后还需手动打开安装向导。它只会安装或升级正式版。更新 Rust 预览版请使用文件名含 RustPreview 的完整安装包或压缩包。
+
+AI 自动说话默认关闭。若已在正式版中启用，预览版会沿用该设置，调用你配置的模型接口，可能产生费用。可在 Studio 中关闭或忘记连接。如果提示保存失败，请解除文件占用并确认设置已保存，再切回旧版本。
+
+本软件采用 PawCursor Noncommercial + NO CLAUDE License 1.0，限非商业使用。完整条款和第三方说明见 LICENSE、NOTICE.txt 和 Rust-THIRD-PARTY.txt。

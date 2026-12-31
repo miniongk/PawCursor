@@ -22,7 +22,11 @@ namespace Pocket
         public readonly double X,Y,Width,Height,PinX,PinY,Factor,HalfEyes;
         public readonly PointF[] Hull;
         public readonly Bitmap Pixels;
+#if PAW_NATIVE_SCENE
+        public bool Coated;
+#else
         public Bitmap Coating;
+#endif
         public Piece(BinaryReader r, int density, byte[] buffer)
         {
             Kind = (Kind)r.ReadInt32();
@@ -36,6 +40,20 @@ namespace Pocket
             Hull=new PointF[points];
             for(int i=0;i<points;i++) Hull[i]=new PointF(r.ReadSingle(),r.ReadSingle());
             Pixels=new Bitmap(w,h,PixelFormat.Format32bppPArgb);
+#if PAW_NATIVE_SCENE
+            try
+            {
+                var data=Pixels.LockBits(new Rectangle(0,0,w,h),ImageLockMode.WriteOnly,PixelFormat.Format32bppPArgb);
+                try
+                {
+                    if(data.Stride!=w*4 || data.Scan0==IntPtr.Zero) throw new InvalidDataException("Image stride");
+                    // Numeric reads do not prefetch. Inflate directly into this locked BGRA plane.
+                    unsafe { r.BaseStream.ReadExactly(new Span<byte>((void*)data.Scan0,checked(w*h*4))); }
+                }
+                finally { Pixels.UnlockBits(data); }
+            }
+            catch { Pixels.Dispose(); throw; }
+#else
             var data=Pixels.LockBits(new Rectangle(0,0,w,h),ImageLockMode.WriteOnly,PixelFormat.Format32bppPArgb);
             try
             {
@@ -49,8 +67,15 @@ namespace Pocket
                 }
             }
             finally { Pixels.UnlockBits(data); }
+#endif
         }
-        public void Dispose() { if(Coating!=null) Coating.Dispose(); Pixels.Dispose(); }
+        public void Dispose()
+        {
+#if !PAW_NATIVE_SCENE
+            if(Coating!=null) Coating.Dispose();
+#endif
+            Pixels.Dispose();
+        }
     }
 
     internal sealed class Figure : IDisposable
@@ -69,8 +94,12 @@ namespace Pocket
                 Scale=r.ReadSingle();Left=r.ReadSingle();Top=r.ReadSingle();Right=r.ReadSingle();Bottom=r.ReadSingle();
                 MidX=(Left+Right)*.5;MidY=(Top+Bottom)*.5;
                 Pieces=new Piece[n];
+#if PAW_NATIVE_SCENE
+                const byte[] buffer=null;
+#else
                 // Reuse a bounded transfer buffer across the deflated layers.
                 byte[] buffer=new byte[16384];
+#endif
                 try { for(int i=0;i<n;i++) Pieces[i]=new Piece(r,density,buffer); }
                 catch { Dispose(); throw; }
             }
@@ -140,6 +169,17 @@ namespace Pocket
             figures[id].LastUse=++serial;
             return figures[id];
         }
+#if PAW_NATIVE_SCENE
+        // Layout has already inflated every active body by the first paint.
+        // Do not retain a verified copy of the other 39 costumes. Cache misses
+        // reopen and revalidate the archive, never an unchecked file slice.
+        internal static void FinishLoading()
+        {
+            if(resource==null)return;
+            resource.Dispose();
+            resource=null;
+        }
+#endif
         internal static Art.Body CachedBody(int id)
         {
             var figure=figures[id];

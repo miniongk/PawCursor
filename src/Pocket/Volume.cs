@@ -81,11 +81,69 @@ namespace Pocket
             readonly float centerX,centerY,ry;
             readonly int fx,fy;
             readonly float[] radius;
+#if PAW_NATIVE_SCENE
+            // The five balls can share an identical sample grid. Each owner
+            // releases one reference when evicted. All rendering and eviction
+            // run on the scene thread, and projections are synchronous.
+            sealed unsafe class Plane<T> : Microsoft.Win32.SafeHandles.SafeHandleZeroOrMinusOneIsInvalid where T:unmanaged
+            {
+                readonly int length;
+                internal int Count => length;
+                int owners=1;
+                internal Plane(int count):base(true){
+                    length=count;
+                    SetHandle((IntPtr)NativeMemory.AllocZeroed((nuint)Math.Max(1,count),(nuint)sizeof(T)));
+                }
+                internal Plane<T> Share(){
+                    if(IsClosed)throw new ObjectDisposedException(nameof(Plane<T>));
+                    owners++;
+                    return this;
+                }
+                internal void Retire(){if(--owners==0)Dispose();}
+                protected override bool ReleaseHandle(){NativeMemory.Free((void*)handle);return true;}
+                public ref T GetPinnableReference(){
+                    if(IsClosed)throw new ObjectDisposedException(nameof(Plane<T>));
+                    return ref *(T*)handle;
+                }
+                public ref T this[int index] {
+                    get {
+                        if((uint)index>=(uint)length)throw new IndexOutOfRangeException();
+                        if(IsClosed)throw new ObjectDisposedException(nameof(Plane<T>));
+                        return ref ((T*)handle)[index];
+                    }
+                }
+            }
+            readonly Plane<Sample> geometry;
+            readonly Plane<Pigment> front;
+            readonly Plane<uint> lit;
+            bool disposed;
+#else
             readonly Sample[] geometry;
             readonly Pigment[] front;
             readonly uint[] lit;
+#endif
             readonly int count;
             readonly Bitmap face,frame;
+#if PAW_NATIVE_SCENE
+            // LockBits fills both descriptors on each use. The pointer is
+            // borrowed strictly between LockBits and UnlockBits.
+            readonly BitmapData artLock=new BitmapData(), frameLock=new BitmapData();
+            // Balls have matching projection charts. Keep each rendered frame,
+            // pose thresholds and UV bounds, but share one stamping canvas.
+            sealed class Sheet { internal int Owners=1,Last=-1; }
+            readonly Sheet sheet;
+            Body MatchingSheet()
+            {
+                const int first=Wardrobe.FirstBall;
+                if(id<first || id>=first+5)return null;
+                for(int slot=first;slot<first+5;slot++){
+                    var b=Wardrobe.CachedBody(slot);
+                    if(b!=null && !b.disposed && b.fw==fw && b.fh==fh &&
+                        b.fx==fx && b.fy==fy && b.density==density)return b;
+                }
+                return null;
+            }
+#endif
             readonly Graphics ink;
             readonly PointF[] tri=new PointF[3];
             readonly Piece[] decals;
@@ -125,6 +183,9 @@ namespace Pocket
             }
             public unsafe Body(Figure model,int costume)
             {
+#if PAW_NATIVE_SCENE
+                try {
+#endif
                 id=costume;
                 int n=0;
                 foreach(var p in model.Pieces)
@@ -161,13 +222,29 @@ namespace Pocket
                 fx=(int)Math.Floor((left-7)*density); fy=(int)Math.Floor((top-8)*density);
                 fw=(int)Math.Ceiling((right+7)*density)-fx; fh=(int)Math.Ceiling((bottom+8)*density)-fy;
                 uv=new Rectangle(0,0,fw,fh);fr=new Rectangle(0,0,w,h);
-                face=new Bitmap(fw,fh,Format); frame=new Bitmap(w,h,Format);
+#if PAW_NATIVE_SCENE
+                // The complete unlit pigment lives in front after construction.
+                // Let Piece own the projection bitmap, including its empty rim.
+                frame=core.Pixels;
+                var owner=MatchingSheet();
+                if(owner!=null){
+                    sheet=owner.sheet;sheet.Owners++;
+                    face=owner.face;ink=owner.ink;
+                }else{
+                    sheet=new Sheet();
+#else
+                frame=new Bitmap(w,h,Format);
+#endif
+                face=new Bitmap(fw,fh,Format);
                 ink=Graphics.FromImage(face);
                 ink.SmoothingMode=SmoothingMode.AntiAlias;
                 ink.PixelOffsetMode=PixelOffsetMode.HighQuality;
                 ink.InterpolationMode=InterpolationMode.Bilinear;
                 ink.TranslateTransform(-fx,-fy);
                 ink.ScaleTransform(density,density);
+#if PAW_NATIVE_SCENE
+                }
+#endif
 
                 uvLeft=new int[fh];uvRight=new int[fh];
                 BitmapData bits=core.Pixels.LockBits(fr,ImageLockMode.ReadOnly,Format);
@@ -186,7 +263,12 @@ namespace Pocket
                         for(int x=0;x<w;x++)
                         {
                             int alpha=(int)(src[y*w+x]>>24);
-                            if(alpha>0) covered++;
+                            if(alpha>0){
+                                covered++;
+#if PAW_NATIVE_SCENE && PAW_RUST
+                                if(x==0 || src[y*w+x-1]<0x01000000)rowCount++;
+#endif
+                            }
                             mass+=alpha;
                         }
                         if(mass==0) continue;
@@ -195,12 +277,31 @@ namespace Pocket
                         largest=Math.Max(largest,half[y]);
                     }
                     count=covered;
+#if PAW_NATIVE_SCENE
+#if PAW_RUST
+                    if(NativeRows!=null)rows=new Plane<ScanRow>(rowCount);
+                    else lit=new Plane<uint>(count);
+                    if(rows==null || !IndexColors(src,out front,out indices))front=new Plane<Pigment>(count);
+#else
+                    front=new Plane<Pigment>(count);
+                    lit=new Plane<uint>(count);
+#endif
+#else
                     front=new Pigment[count];
                     lit=new uint[count];
+#endif
+#if PAW_NATIVE_SCENE && PAW_RUST
+                    var shared=rows==null?MatchingBall(src,count):null;
+#else
                     var shared=MatchingBall(src,count);
+#endif
                     if(shared!=null)
                     {
+#if PAW_NATIVE_SCENE
+                        geometry=shared.geometry.Share();
+#else
                         geometry=shared.geometry;
+#endif
                         radius=shared.radius;
                         ry=shared.ry;
                         for(int i=0;i<count;i++) front[i].Color=src[geometry[i].Offset];
@@ -216,7 +317,17 @@ namespace Pocket
                     float rx=(float)(density*core.Factor*(round ? 59.5 : sprout ? 54 : 49));
                     if(Math.Abs(largest-rx)>2.8) rx=largest;
                     radius=new float[h+1];
+#if PAW_NATIVE_SCENE && PAW_RUST
+                    // Bits 2 and 3 select the sprout shadow or hood shading
+                    // in paw_pocket_bind_rows_v2. Bits 0 and 1 belong to the v2 ABI.
+                    rowFlags=sprout?4:(id<17 || id>=32)?8:0;
+                    int line=0;
+                    if(rows==null)geometry=new Plane<Sample>(count);
+#elif PAW_NATIVE_SCENE
+                    geometry=new Plane<Sample>(count);
+#else
                     geometry=new Sample[count];
+#endif
                     int pnt=0;
                     for(int y=0;y<h;y++)
                     {
@@ -227,6 +338,33 @@ namespace Pocket
                         radius[y]=sprout && band>.14f ? r/band : rx;
                         float slope=0;
                         if(sprout && y>=3 && y<h-3) slope=(half[y+3]-half[y-3])/6;
+#if PAW_NATIVE_SCENE && PAW_RUST
+                        if(rows!=null)
+                        {
+                            float cos=sprout?(float)(1/Math.Sqrt(1+slope*slope)):band;
+                            float shade=sprout?Math.Max(0,1-(dy+1)*5.5f):0;
+                            if(id==5 || id==6 || id==9 || id==13 || id==35)
+                            {
+                                float lip=id==35 ? -.36f : id==13 ? -.42f : id==9 ? -.53f : -.69f;
+                                float f=Math.Min(1,Math.Max(0,1-(dy-lip)*6.2f));
+                                shade=.13f*f*f;
+                            }
+                            for(int col=0;col<w;)
+                            {
+                                if(src[y*w+col]<0x01000000){col++;continue;}
+                                int start=col;
+                                while(col<w && src[y*w+col]>=0x01000000){
+                                    if(indices==null)front[pnt].Color=src[y*w+col];
+                                    pnt++;col++;
+                                }
+                                rows[line++]=new ScanRow{
+                                    Offset=y*w+start,Length=col-start,X=start+.5f,Center=cx,Y=dy,
+                                    Radius=r,Band=band,Cos=cos,Ny=sprout?-slope*cos:dy,Occlusion=shade
+                                };
+                            }
+                            continue;
+                        }
+#endif
                         for(int x=0;x<w;x++)
                         {
                             int at=y*w+x;
@@ -262,13 +400,34 @@ namespace Pocket
                                 Nx=nx,Ny=ny,Nz=nz,Offset=at};
                         }
                     }
+#if PAW_NATIVE_SCENE && PAW_RUST
+                    if(rows!=null && (line!=rowCount || pnt!=count))throw new InvalidDataException("Unexpected surface coverage.");
+#endif
                     radius[h]=radius[h-1];
                 }
                 finally { core.Pixels.UnlockBits(bits); }
+#if PAW_NATIVE_SCENE
+                }catch{Dispose();throw;}
+#endif
             }
             public void Dispose()
             {
+#if PAW_NATIVE_SCENE
+                if(disposed)return;
+                disposed=true;
+                try{
+                    if(sheet==null || --sheet.Owners==0){ink?.Dispose();face?.Dispose();}
+                    else if(sheet.Last==id)sheet.Last=-1;
+                }
+                finally{
+#if PAW_RUST
+                    rows?.Retire();indices?.Retire();
+#endif
+                    geometry?.Retire();front?.Retire();lit?.Retire();
+                }
+#else
                 ink.Dispose();face.Dispose();frame.Dispose();
+#endif
             }
             void Stamp(Piece p,Joint m,double opacity)
             {
@@ -427,6 +586,22 @@ namespace Pocket
                 float row0=centerY-(float)(core.Y*density)-.5f;
                 float cs=(float)Math.Cos(litAngle*Math.PI/180),sn=(float)Math.Sin(litAngle*Math.PI/180);
                 float floor=(float)contact;
+#if PAW_NATIVE_SCENE && PAW_RUST
+                if(rows!=null)
+                {
+                    var args=new VolumeParams {
+                        count=count,w=w,h=h,fw=fw,fh=fh,flags=rowFlags|(reindex?VolumeParams.Reindex:0),
+                        cp=cp,sp=sp,cy=cy,sy=sy,mr=mr,mc=mc,row0=row0,ry=ry,cs=cs,sn=sn,floor=floor
+                    };
+                    fixed(ScanRow* lines=rows)
+                    fixed(byte* map=indices)
+                    fixed(Pigment* inkColors=front)
+                    fixed(float* radii=radius)
+                    fixed(int* min=uvLeft,max=uvRight)
+                        NativeRows(lines,rowCount,inkColors,radii,min,max,dst,tex,&args,map);
+                    return;
+                }
+#endif
                 fixed(Sample* src=geometry)
                 fixed(Pigment* colors=front)
                 fixed(uint* cache=lit)
@@ -490,13 +665,33 @@ namespace Pocket
                 bool relight=!initialized || angle!=litAngle || ground!=contact;
                 if(!relight && same && Math.Abs(f.Yaw-previous.Yaw)<.025 &&
                     Math.Abs(f.Pitch-previous.Pitch)<.025) return frame;
+#if PAW_NATIVE_SCENE
+                // A neighbour may have borrowed the chart since our last
+                // projection. Restore the cached print, not the newer pose:
+                // the thresholds in SameUV deliberately tolerate small changes.
+                if(!same || sheet.Last!=id){
+                    sheet.Last=-1;
+                    PaintUV(same?previousPrint:f);
+                    if(!same)previousPrint=f;
+                    sheet.Last=id;
+                }
+#else
                 if(!same) { PaintUV(f); previousPrint=f; }
+#endif
                 litAngle=angle;contact=ground;
+#if PAW_NATIVE_SCENE
+                BitmapData art=face.LockBits(uv,ImageLockMode.ReadOnly,Format,artLock);
+#else
                 BitmapData art=face.LockBits(uv,ImageLockMode.ReadOnly,Format);
+#endif
                 try
                 {
                     // The transparent margin is immutable. ReadWrite retains those samples.
+#if PAW_NATIVE_SCENE
+                    BitmapData screen=frame.LockBits(fr,ImageLockMode.ReadWrite,Format,frameLock);
+#else
                     BitmapData screen=frame.LockBits(fr,ImageLockMode.ReadWrite,Format);
+#endif
                     try
                     {
                         if(art.Stride!=fw*4 || screen.Stride!=w*4) throw new InvalidDataException("Unexpected texture pitch.");

@@ -216,10 +216,21 @@ internal static class Outfits
     }
     internal static void Load(string folder){
         PathName=Path.Combine(folder,"outfits-v1.txt");
-        Saved=Originals();Fitting=null;
+#if PAW_NATIVE_SCENE
+        // A single synchronous scene owns this table. Reload from actual
+        // file contents while retaining its two fixed-size slot arrays.
+        for(int i=0;i<Saved.Length;i++)Saved[i]=PetLook.Original(i);
+#else
+        Saved=Originals();
+#endif
+        Fitting=null;
 #if PAW_PACKS
         Array.Clear(customStock,0,customStock.Length);
+#if PAW_NATIVE_SCENE
+        Array.Copy(Saved,previousDefaults,Saved.Length);
+#else
         previousDefaults=(PetLook[])Saved.Clone();
+#endif
         LoadPacks(folder);
 #endif
         if(!File.Exists(PathName))return;

@@ -8,11 +8,14 @@ sealed partial class Effects : IDisposable
     readonly Dictionary<string, byte[]> players = new Dictionary<string, byte[]>();
     readonly bool silent;
     readonly object gate = new object();
+    bool disposed;
+#if !PAW_NATIVE_SCENE
     readonly AutoResetEvent wake = new AutoResetEvent(false);
     readonly Thread worker;
-    bool exitWorker, disposed;
+    bool exitWorker;
     int pendingOp; // 0=none, 1=play, 2=stop
     byte[] pendingAudio;
+#endif
     string previous = "", playing = "";
     double lastPat = -1, lastVoice = -1, lastSleep = -10, sleepStart;
     public int Volume
@@ -42,12 +45,15 @@ sealed partial class Effects : IDisposable
     public Effects(bool testing)
     {
         silent = testing;
+#if !PAW_NATIVE_SCENE
         if (!silent)
         {
             worker = new Thread(AudioLoop) { IsBackground = true, Name = "PawCursor.Audio" };
             worker.Start();
         }
+#endif
     }
+#if !PAW_NATIVE_SCENE
     void AudioLoop()
     {
         using(var output=new ClipOutput())
@@ -76,6 +82,7 @@ sealed partial class Effects : IDisposable
             }
         }
     }
+#endif
     public void SetVolume(int level)
     {
         if(level==Volume)return;
@@ -144,6 +151,17 @@ sealed partial class Effects : IDisposable
             return;
         }
         playing = name;
+#if PAW_NATIVE_SCENE
+        // The Rust output queue copies while the source array is pinned.
+        // No managed thread, device or wait handle is needed on this path.
+        PrepareBank();
+        if(PlayMix(clip))return;
+        byte[] pcm;
+        if(!players.TryGetValue(clip,out pcm) && soundProfile<0 &&
+            (Array.IndexOf(Names,clip)>=0 || Array.IndexOf(Extras,clip)>=0))
+            pcm=LoadSource(clip);
+        if(pcm!=null)SceneSound.Submit(pcm);
+#else
         lock (gate)
         {
             pendingOp = 1;
@@ -156,6 +174,7 @@ sealed partial class Effects : IDisposable
 #endif
         }
         wake.Set();
+#endif
     }
     public void Step(string state, double now, bool chirp, int hit, bool voice, string motionCue)
     {
@@ -216,17 +235,24 @@ sealed partial class Effects : IDisposable
         previous = "";
         if (silent || toStop == "")
             return;
+#if PAW_NATIVE_SCENE
+        SceneSound.Submit(null);
+#else
         lock (gate)
         {
             pendingOp = 2;
             pendingAudio=null;
         }
         wake.Set();
+#endif
     }
     public void Dispose()
     {
         if (disposed) return;
         disposed = true;
+#if PAW_NATIVE_SCENE
+        Stop();
+#else
         lock (gate)
         {
             exitWorker = true;
@@ -234,7 +260,8 @@ sealed partial class Effects : IDisposable
         }
         wake.Set();
         if (worker != null)worker.Join();
-        players.Clear();
         wake.Dispose();
+#endif
+        players.Clear();
     }
 }

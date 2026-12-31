@@ -11,6 +11,9 @@ internal sealed partial class Cat
     // for the lifetime of the process, including concurrent model instances.
     internal static IntPtr PocketRasterEntry { get { return RasterNative.Active==null ? IntPtr.Zero : RasterNative.Active.Pocket; } }
 
+#if PAW_NATIVE_SCENE
+    internal static IntPtr PocketRowsEntry { get { return RasterNative.Active?.PocketRows ?? IntPtr.Zero; } }
+#endif
     sealed unsafe class RasterNative
     {
         [StructLayout(LayoutKind.Sequential)]
@@ -36,6 +39,17 @@ internal sealed partial class Cat
         internal delegate void Shadow(int* dst, int side, float cx, float cy, float rx, float ry, int alpha);
 
         internal IntPtr Pocket;
+#if PAW_NATIVE_SCENE
+        internal IntPtr PocketRows;
+        internal bool Compact;
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        internal delegate void Cropped(byte* ids,float* z,int w,int h,int samples,
+            Shape* shapes,int count,int left,int top);
+        internal Cropped Crop;
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        internal delegate int PlaneCommit(IntPtr baseAddress,int capacity,int from,int needed);
+        internal PlaneCommit Commit;
+#endif
         internal readonly Shadow Stamp;
         internal readonly Light Illuminate;
         internal readonly Spans Draw;
@@ -105,6 +119,14 @@ internal sealed partial class Cat
                     light==IntPtr.Zero || shadow==IntPtr.Zero)return null;
                 RasterNative api=new RasterNative(spans,prepare,resolve,light,shadow);
                 api.Pocket=GetProcAddress(dll,"paw_pocket_v2");
+#if PAW_NATIVE_SCENE
+                api.PocketRows=GetProcAddress(dll,"paw_pocket_bind_rows_v2");
+                api.Compact=GetProcAddress(dll,"paw_compact_v1")!=IntPtr.Zero;
+                IntPtr crop=GetProcAddress(dll,"paw_crop_spans_v1");
+                if(crop!=IntPtr.Zero)api.Crop=Marshal.GetDelegateForFunctionPointer<Cropped>(crop);
+                IntPtr commit=GetProcAddress(dll,"paw_plane_commit_v1");
+                if(commit!=IntPtr.Zero)api.Commit=Marshal.GetDelegateForFunctionPointer<PlaneCommit>(commit);
+#endif
                 dll=IntPtr.Zero;
                 return api;
             }
@@ -163,7 +185,13 @@ internal sealed partial class Cat
         {
             // Distribute the expensive facial details across all workers.
             for(int y=owner.yMin+index*Band; y<=owner.yMax; y+=(Helpers+1)*Band)
-                owner.PaintRows(y,Math.Min(owner.yMax,y+Band-1),gap,gapW,k,nz,plane);
+                owner.PaintRows(y,Math.Min(owner.yMax,y+Band-1),gap,
+#if PAW_NATIVE_SCENE
+                    gap*owner.w,
+#else
+                    gapW,
+#endif
+                    k,nz,plane);
         }
 
         void Run(int index)
@@ -209,7 +237,16 @@ internal sealed partial class Cat
     {
         if(commands==null)commands=new RasterNative.Shape[256];
         queued=0;
-        try { Build(); FlushShapes(); }
+#if PAW_NATIVE_SCENE
+        batchComplete=true;
+#endif
+        try {
+            Build();
+#if PAW_NATIVE_SCENE
+            if(queued==0)scenePlanes.Ensure(w*h,false);
+#endif
+            FlushShapes();
+        }
         finally { queued=-1; }
     }
 
@@ -219,7 +256,27 @@ internal sealed partial class Cat
         fixed(byte* ids=parts)
         fixed(float* z=depth)
         fixed(RasterNative.Shape* batch=commands)
+        {
+#if PAW_NATIVE_SCENE
+            if(batchComplete && RasterNative.Active.Crop!=null){
+                // Keep the world-space commands intact. Compact storage to
+                // the occupied rectangle plus guard rows for taps and SIMD.
+                int guard=radius+12;
+                cropLeft=Math.Max(0,xMin-guard);
+                cropTop=Math.Max(0,yMin-guard);
+                w=Math.Min(w,xMax+1+guard)-cropLeft;
+                h=Math.Min(h,yMax+1+guard)-cropTop;
+                xMin-=cropLeft;xMax-=cropLeft;
+                yMin-=cropTop;yMax-=cropTop;
+                scenePlanes.Ensure(w*h,true);
+                RasterNative.Active.Crop(ids,z,w,h,samples,batch,queued,cropLeft,cropTop);
+                queued=0;
+                return;
+            }
+            scenePlanes.Ensure(w*h,false);
+#endif
             RasterNative.Active.Draw(ids,z,w,h,samples,batch,queued);
+        }
         queued=0;
     }
 
@@ -244,8 +301,36 @@ internal sealed partial class Cat
         static extern IntPtr VirtualAlloc(IntPtr address,UIntPtr size,uint kind,uint protection);
         [DllImport("kernel32.dll")]
         static extern bool VirtualFree(IntPtr address,UIntPtr size,uint kind);
-        internal LightPlane(int count):base(true){
-            SetHandle(VirtualAlloc(IntPtr.Zero,(UIntPtr)checked((uint)count*4),0x3000,4));
+#if PAW_NATIVE_SCENE
+        readonly int capacity;
+        int current,peak,frames;
+        internal void Ensure(int needed,bool sample){
+            if(capacity==0)return;
+            if(needed<1||needed>capacity)throw new ArgumentOutOfRangeException(nameof(needed));
+            int next=needed;
+            if(sample){
+                peak=Math.Max(peak,needed);
+                // Drop only sustained excess capacity. A bouncing paw must
+                // not cycle pages in and out of the allocator at 60 Hz.
+                if(++frames>=180){
+                    next=peak;peak=frames=0;
+                }else if(needed<=current)return;
+            }else if(needed<=current)return;
+            if(next<=current && current-next<16384)return;
+            int result=RasterNative.Active.Commit(handle,capacity,current,next);
+            if(result<needed || result>capacity)throw new OutOfMemoryException();
+            current=result;
+        }
+#endif
+        internal LightPlane(int count,int maximum=0):base(true){
+            uint flags=0x3000;
+#if PAW_NATIVE_SCENE
+            if(maximum>0 && RasterNative.Active!=null && RasterNative.Active.Crop!=null && RasterNative.Active.Commit!=null){
+                capacity=maximum;
+                flags=0x2000;
+            }
+#endif
+            SetHandle(VirtualAlloc(IntPtr.Zero,(UIntPtr)checked((uint)count*4),flags,4));
             if(IsInvalid)throw new OutOfMemoryException();
         }
         protected override bool ReleaseHandle(){return VirtualFree(handle,UIntPtr.Zero,0x8000);}

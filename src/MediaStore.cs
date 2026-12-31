@@ -1,4 +1,4 @@
-﻿#if PAW_SPLIT
+#if PAW_SPLIT
 using System;
 using System.IO;
 using System.Security.Cryptography;
@@ -45,7 +45,11 @@ internal static partial class MediaStore
 
     // A validation pass uses one small buffer. Decoders get a private snapshot
     // of the exact bytes that passed the hash check, never an open pack handle.
+#if PAW_NATIVE_SCENE
+    static byte[] Read(string name, bool verifyOnly, string pinnedDigest=null, SceneSnapshot snapshot=null)
+#else
     static byte[] Read(string name, bool verifyOnly, string pinnedDigest=null)
+#endif
     {
         Entry e;
         if(name==null || !Files.TryGetValue(name,out e))
@@ -68,6 +72,12 @@ internal static partial class MediaStore
                 if(source.Length!=e.PackSize)
                     throw Failure(resource,"Wrong pack length, expected "+e.PackSize+" bytes.");
                 source.Position=e.Offset;
+#if PAW_NATIVE_SCENE
+                if(snapshot!=null){
+                    snapshot.Fill(source,e,hash,resource);
+                    return null;
+                }
+#endif
                 var buffer=new byte[verifyOnly ? Math.Min(e.Size,65536) : e.Size];
                 int done=0;
                 while(done<e.Size)
@@ -107,15 +117,66 @@ internal static partial class MediaStore
         catch(InvalidDataException) { return false; }
     }
 
+#if PAW_NATIVE_SCENE
+    // The figure decoder retains a seekable stream until its last figure
+    // leaves the desktop. Keep the exact verified bytes in one owned block,
+    // so releasing the decoder returns its storage immediately.
+    sealed class SceneSnapshot : UnmanagedMemoryStream
+    {
+        sealed unsafe class Block : System.Runtime.InteropServices.SafeBuffer
+        {
+            internal Block(int size):base(true){
+                SetHandle((IntPtr)System.Runtime.InteropServices.NativeMemory.Alloc((nuint)size));
+                Initialize((ulong)size);
+            }
+            protected override bool ReleaseHandle(){
+                System.Runtime.InteropServices.NativeMemory.Free((void*)handle);
+                return true;
+            }
+        }
+        Block data;
+        internal unsafe void Fill(FileStream source,Entry entry,SHA256 hash,string resource)
+        {
+            data=new Block(entry.Size);
+            byte* ptr=null;
+            data.AcquirePointer(ref ptr);
+            try{
+                var bytes=new Span<byte>(ptr,entry.Size);
+                source.ReadExactly(bytes);
+                Span<byte> digest=stackalloc byte[32];
+                if(!hash.TryComputeHash(bytes,digest,out int n)||n!=32||Convert.ToHexString(digest)!=entry.Digest)
+                    throw Failure(resource,"SHA-256 mismatch. Restore the matching Content folder.");
+            }finally{data.ReleasePointer();}
+            Initialize(data,0,entry.Size,FileAccess.Read);
+        }
+        protected override void Dispose(bool disposing)
+        {
+            try{base.Dispose(disposing);}
+            finally{if(disposing)data?.Dispose();}
+        }
+    }
+#endif
+
     internal static Stream Open(string name)
     {
+#if PAW_NATIVE_SCENE
+        var snapshot=new SceneSnapshot();
+        try{Read(name,false,snapshot:snapshot);return snapshot;}
+        catch{snapshot.Dispose();throw;}
+#else
         return new MemoryStream(Read(name,false),false);
+#endif
     }
 
     // Keep the mixer running when an individual recording is unavailable.
     // A fresh 10 ms silent mono clip is safe for the existing volume scaler.
     internal static byte[] Sound(string name)
     {
+#if PAW_NATIVE_SCENE
+        // The native host retries failed sources. Propagate a read error
+        // instead of caching a silent substitute for the lifetime of the bank.
+        return Read(name,false);
+#else
         try { return Read(name,false); }
         catch(InvalidDataException)
         {
@@ -130,6 +191,7 @@ internal static partial class MediaStore
             }
             return pcm;
         }
+#endif
     }
 }
 #endif

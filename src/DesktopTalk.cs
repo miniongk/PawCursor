@@ -4,6 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Threading;
 using Pocket;
+#if !PAW_NATIVE_SCENE
 using Status=CompanionTalk.Status;
 using TalkKind=CompanionTalk.RequestKind;
 
@@ -24,7 +25,11 @@ partial class DesktopCat
         studio.VisibleChanged+=delegate{ParkTalk(!studio.Visible);};
         if(test)return;
         talkFile=Path.Combine(Path.GetDirectoryName(config),"talk-v1.dat");
+#if PAW_NATIVE_STUDIO
+        try{talk=NativeLoadTalk(talkFile);}
+#else
         try{talk=CompanionTalk.Load(talkFile);}
+#endif
         catch(Exception){talkStatus=Status.Storage;}
     }
 
@@ -58,6 +63,9 @@ partial class DesktopCat
         }catch(Exception){
             // Failed saves must never activate a new connection. Prefer removing
             // old consent to silently restarting automatic calls on next launch.
+#if PAW_NATIVE_STUDIO
+            if(talk.Enabled)NativeRevokeTalk();
+#endif
             if(talk.Enabled)try{File.Delete(talkFile);}catch(IOException){}catch(UnauthorizedAccessException){}
             talk.Enabled=false;
             talkStatus=Status.Storage;
@@ -77,6 +85,9 @@ partial class DesktopCat
             if(talkRequest==null||!talkRequest.Manual)return;
             ParkTalk(true);
         }else if(key=="talkForget"){
+#if PAW_NATIVE_STUDIO
+            NativeRevokeTalk();
+#endif
             ParkTalk(true);
             talk=new CompanionTalk.Config();
             talkStatus=Status.None;
@@ -91,7 +102,13 @@ partial class DesktopCat
                 next.Hold=CompanionTalk.Durations[index];
             else return;
             if(next.Enabled&&!TalkAvailable()){talkStatus=Status.Unavailable;SyncStudio();return;}
+#if PAW_NATIVE_STUDIO
+            if(key=="talkOn"&&!next.Enabled)NativeRevokeTalk();
+#endif
             SaveTalk(next,Status.None);
+#if PAW_NATIVE_STUDIO
+            if(key=="talkOn"&&next.Enabled&&talk.Enabled&&talkStatus==Status.None)NativeConfirmTalk();
+#endif
         }
         SyncStudio();
     }
@@ -110,10 +127,20 @@ partial class DesktopCat
         SyncStudio();
     }
     void SendTalk(CompanionTalk.Request job){
+#if PAW_NATIVE_STUDIO
+        if(NativeOffline){talkStatus=Status.Unavailable;SyncStudio();return;}
+#endif
         if(talkRequest!=null)return;
         talkRequest=job;
         ThreadPool.QueueUserWorkItem(delegate{
+#if PAW_NATIVE_STUDIO
+            // The executor may have waited in the queue while consent was
+            // revoked. Explicit previews and connection tests remain manual.
+            var reply=!job.Manual&&!NativeStillEnabled(job.Settings)
+                ?new CompanionTalk.Reply{Result=Status.Unavailable}:job.Send();
+#else
             var reply=job.Send();
+#endif
             try{BeginInvoke((Action)delegate{FinishTalk(job,reply);});}
             catch(InvalidOperationException){} // The owner has already exited.
         });
@@ -121,6 +148,9 @@ partial class DesktopCat
     void FinishTalk(CompanionTalk.Request job,CompanionTalk.Reply reply){
         if(talkRequest!=job||shuttingDown||IsDisposed||Disposing)return;
         talkRequest=null;
+#if PAW_NATIVE_STUDIO
+        if(NativeWorker){NativeFinishTalk(job,reply);return;}
+#endif
         if(job.Manual){
             if(!studio.Visible||packSleep||packLocked){talkStatus=Status.None;return;}
             talkStatus=reply.Result;
@@ -156,6 +186,18 @@ partial class DesktopCat
             studio.Visible||PanelOpen||fullscreen||gameHidden||menuOpen||systemMenu||
             giving!=null||packDrop!=null;
     }
+#else
+partial class DesktopCat
+{
+    int talkSpeaker;
+    internal bool TalkAnchor(int speaker,out Point p) {
+        p=Point.Empty;
+        if(DesktopRole.Kind!=Partner.Cat && companions.Actors.Count==0)return false;
+        talkSpeaker=speaker;
+        p=TalkHead();
+        return true;
+    }
+#endif
     Point TalkHead(){
         Partner role=DesktopRole;
         if(role.Kind==Partner.Cat)
@@ -172,6 +214,7 @@ partial class DesktopCat
         double rise=(actor.EyeHeight+18)*companions.Unit+actor.Read().Height;
         return new Point((int)Math.Round(at.X),(int)Math.Round(at.Y-rise));
     }
+#if !PAW_NATIVE_SCENE
     void StopUnavailableTalk(){
         var off=talk.Copy();off.Enabled=false;
         SaveTalk(off,Status.Unavailable);
@@ -225,5 +268,6 @@ partial class DesktopCat
             SendTalk(new CompanionTalk.Request(talk,TalkKind.Automatic,DesktopRole,talkSpeaker,lang));
         }
     }
+#endif
 }
 #endif

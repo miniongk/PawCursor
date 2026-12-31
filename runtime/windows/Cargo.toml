@@ -1,0 +1,18 @@
+[package]
+name = "pawcursor-windows"
+edition = "2021"
+version = "0.1.0"
+description = "PawCursor native Windows desktop host"
+publish = false
+license-file = "../../LICENSE"
+
+[[bin]]
+name = "PawCursor"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = "s"
+panic = "abort"
+lto = true
+codegen-units = 1
+strip = "symbols"

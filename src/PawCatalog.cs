@@ -33,7 +33,11 @@ internal sealed partial class CompanionPack
             for(int at=0;at<count;){
                 int n=s.Read(block,0,Math.Min(count-at,block.Length));
                 if(n==0)return false;
+#if PAW_NATIVE_SCENE
+                if(!block.AsSpan(0,n).SequenceEqual(wire.AsSpan(start+at,n)))return false;
+#else
                 for(int i=0;i<n;i++)if(block[i]!=wire[start+at+i])return false;
+#endif
                 at+=n;
             }
         }
@@ -102,7 +106,7 @@ internal sealed partial class CompanionPack
                 if(module==IntPtr.Zero)throw new DllNotFoundException("paw_packs.dll");
                 IntPtr symbol=GetProcAddress(module,"paw_decode_v1");
                 if(symbol==IntPtr.Zero)throw new EntryPointNotFoundException("paw_decode_v1");
-                return (Read)Marshal.GetDelegateForFunctionPointer(symbol,typeof(Read));
+                return Marshal.GetDelegateForFunctionPointer<Read>(symbol);
             }
 #endif
         }
@@ -126,11 +130,20 @@ internal sealed partial class CompanionPack
     {
         return Parse(wire,wire==null?0:wire.Length);
     }
+#if PAW_NATIVE_SCENE
+    internal static unsafe CompanionPack Parse(byte[] wire,int size,NativePackReader reader=null)
+#else
     internal static unsafe CompanionPack Parse(byte[] wire,int size)
+#endif
     {
         Require(wire!=null&&size>400&&size<=MaxFile&&size<=wire.Length,"Invalid pack");
         var pack=new CompanionPack();
         int body=size-384;
+#if PAW_NATIVE_SCENE
+        using var local=reader==null?new NativePackReader():null;
+        reader??=local;
+        pack.Digest=reader.Verify(wire.AsSpan(0,body),wire.AsSpan(body,384));
+#else
         var signature=new byte[384];
         Buffer.BlockCopy(wire,body,signature,0,384);
 #if PAW_PORTABLE
@@ -155,6 +168,7 @@ internal sealed partial class CompanionPack
 #endif
             pack.Digest=Hex(hash);
         }
+#endif
         string format=Encoding.ASCII.GetString(wire,0,8);
         if(format=="PAWFUR01")
         {
@@ -166,7 +180,11 @@ internal sealed partial class CompanionPack
             pack.ReadLook(wire,body);
             return pack;
         }
+#if PAW_NATIVE_SCENE
+        byte[] normalized=reader.Normalized;
+#else
         byte[] normalized=new byte[2048];
+#endif
         int length;
         fixed(byte* src=wire)
         fixed(byte* dst=normalized)

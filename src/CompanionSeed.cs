@@ -61,6 +61,10 @@ internal static class CompanionSeed
     internal static Creature[] Read()
     {
         string file=Path.Combine(MediaStore.Root,"animals.pawbase");
+#if PAW_NATIVE_SCENE
+        using(var stream=SceneSeed.Open(file))
+        {
+#else
         using(var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read))
         using(var sha=SHA256.Create())
         {
@@ -68,6 +72,7 @@ internal static class CompanionSeed
                 BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","")!=AnimalBook.BaseHash)
                 throw new InvalidDataException("Content/animals.pawbase · 数据不完整，请重新解压原始安装包。");
             stream.Position=0;
+#endif
             using(var r=new BinaryReader(stream,Utf8))
             {
                 if(Utf8.GetString(r.ReadBytes(8))!="PAWBASE1"||r.ReadInt32()!=AnimalBook.Builtins)

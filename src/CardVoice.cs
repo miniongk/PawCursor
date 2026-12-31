@@ -326,6 +326,9 @@ sealed partial class Effects
         }else if(sound.Clip=="dog"||sound.Clip=="cat"||sound.Clip=="chirp"){
             Mix("reply",L(voice,speed,level),L(brush,step,.22,.038));
         }else Mix("reply",L(voice,speed,level));
+#if PAW_NATIVE_SCENE
+        MaterializeReply();
+#endif
         var reply=players["@reply"];
         BalanceCardReply(reply,Volume);
         Mix("rise",L(brush,step,.43),L(reply,1.052,.64,.062));

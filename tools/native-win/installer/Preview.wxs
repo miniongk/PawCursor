@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="PawCursor Rust Preview" Language="2052" Codepage="936"
+           Manufacturer="miniongk" Version="@version@" UpgradeCode="{100AD579-CA58-49A9-A188-802F7BDA0418}">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited"
+             Platform="x64" SummaryCodepage="936"/>
+    <MajorUpgrade DowngradeErrorMessage="已安装更新的 PawCursor Rust 预览版。"
+                  AllowSameVersionUpgrades="yes" Schedule="afterInstallInitialize"/>
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high"/>
+    <Condition Message="PawCursor Rust 预览版需要 64 位 Windows。">Installed OR VersionNT64</Condition>
+    <SetProperty Id="ROOTDRIVE" Value="[WindowsVolume]" Before="CostInitialize" Sequence="both">NOT ROOTDRIVE AND WindowsVolume</SetProperty>
+    <!-- The editable path is the parent directory. Private leaf names prevent
+         an ordinary folder selection from replacing a stable installation. -->
+    <Property Id="WIXUI_INSTALLDIR" Value="APPDIR"/>
+    <Property Id="APPDIR" Secure="yes"/>
+    <Property Id="PREVIOUS_PREVIEW_ROOT" Secure="yes">
+      <RegistrySearch Id="PreviousPreviewRoot" Root="HKCU" Key="Software\miniongk\PawCursorRustPreview\Setup"
+                      Name="ParentDir" Type="raw" Win64="yes"/>
+    </Property>
+    <SetProperty Id="APPDIR" Value="[PREVIOUS_PREVIEW_ROOT]" After="AppSearch" Sequence="both">NOT APPDIR AND PREVIOUS_PREVIEW_ROOT</SetProperty>
+    <!-- Read-only guard for an existing custom stable installation whose
+         folder happens to have the same name. No stable component is owned. -->
+    <Property Id="STABLE_LOCATION" Secure="yes">
+      <RegistrySearch Id="StableLocationGuard" Root="HKCU" Key="Software\miniongk\PawCursor\Setup"
+                      Name="InstallDir" Type="raw" Win64="yes"/>
+    </Property>
+    <CustomAction Id="BlockStableFolder" Error="此目录已由正式版使用。请选择其他上级目录。"/>
+    <InstallExecuteSequence>
+      <Custom Action="BlockStableFolder" Before="InstallValidate">NOT Installed AND STABLE_LOCATION AND (PreviewApp ~= STABLE_LOCATION)</Custom>
+    </InstallExecuteSequence>
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[PreviewApp]" After="CostFinalize" Sequence="execute"/>
+    <Property Id="ARPPRODUCTICON" Value="Preview.ico"/>
+    <Icon Id="Preview.ico" SourceFile="@icon@"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="DesktopFolder"/>
+      <Directory Id="ProgramMenuFolder"/>
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="APPDIR" Name=".">
+          <Directory Id="PreviewApp" Name="PawCursorRustPreview">
+            <Directory Id="PreviewContent" Name="Content"/>
+          </Directory>
+        </Directory>
+      </Directory>
+    </Directory>
+    <DirectoryRef Id="PreviewApp">
+      <Component Id="PreviewFiles" Guid="{696FD2DC-0237-47A2-81DF-B3B1D243DC43}" Win64="yes">
+        @program@
+        <RegistryValue Root="HKCU" Key="Software\miniongk\PawCursorRustPreview\Setup" Name="Files" Type="integer" Value="1" KeyPath="yes"/>
+        <RemoveFolder Id="RemovePreview" Directory="PreviewApp" On="uninstall"/>
+      </Component>
+      <Component Id="PreviewLinks" Guid="{47C87767-0727-4B49-879E-20060FF4AF93}" Win64="yes">
+        <RegistryValue Root="HKCU" Key="Software\miniongk\PawCursorRustPreview\Setup" Name="ParentDir" Type="string" Value="[APPDIR]" KeyPath="yes"/>
+        <RegistryValue Root="HKCU" Key="Software\miniongk\PawCursorRustPreview\Setup" Name="InstallDir" Type="string" Value="[PreviewApp]"/>
+        <Shortcut Id="DesktopPreview" Directory="DesktopFolder" Name="PawCursor Rust Preview"
+                  WorkingDirectory="PreviewApp" Target="[PreviewApp]PawCursor.exe" Arguments="--studio" Icon="Preview.ico"/>
+        <Shortcut Id="StartPreview" Directory="ProgramMenuFolder" Name="PawCursor Rust Preview"
+                  WorkingDirectory="PreviewApp" Target="[PreviewApp]PawCursor.exe" Arguments="--studio" Icon="Preview.ico"/>
+      </Component>
+    </DirectoryRef>
+    <DirectoryRef Id="PreviewContent">
+      <Component Id="PreviewAssets" Guid="{60F0C06B-37D5-4B9D-AE4B-62E46B88115A}" Win64="yes">
+        @assets@
+        <RegistryValue Root="HKCU" Key="Software\miniongk\PawCursorRustPreview\Setup" Name="Assets" Type="integer" Value="1" KeyPath="yes"/>
+        <RemoveFolder Id="RemovePreviewContent" Directory="PreviewContent" On="uninstall"/>
+      </Component>
+    </DirectoryRef>
+    <Feature Id="Preview" Title="PawCursor Rust Preview" Level="1">
+      <ComponentRef Id="PreviewFiles"/>
+      <ComponentRef Id="PreviewAssets"/>
+      <ComponentRef Id="PreviewLinks"/>
+    </Feature>
+    <WixVariable Id="WixUILicenseRtf" Value="preview.rtf"/>
+    <UIRef Id="WixUI_InstallDir"/>
+  </Product>
+</Wix>

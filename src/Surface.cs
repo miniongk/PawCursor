@@ -7,10 +7,34 @@ using System.Threading.Tasks;
 internal sealed partial class Cat
 {
     const int Width=210,Height=198,X0=105,Y0=139;
-    readonly int w,h,samples,radius,softD;
+    readonly int samples,radius,softD;
+#if PAW_NATIVE_SCENE && PAW_RUST
+    int w,h,cropLeft,cropTop;
+    bool batchComplete;
+#else
+    readonly int w,h;
+    const int cropLeft=0,cropTop=0;
+#endif
+#if PAW_NATIVE_SCENE && PAW_RUST && !PAW_PORTABLE
+    // The desktop scene holds these planes across frames. Keep the original
+    // sample grid and data types, but return their pages on density changes.
+    readonly LightPlane scenePlanes;
+    readonly int planeLength;
+    unsafe int* PlaneStart {
+        get {
+            if(scenePlanes.IsClosed)throw new ObjectDisposedException(nameof(Cat));
+            return (int*)scenePlanes.DangerousGetHandle();
+        }
+    }
+    unsafe System.Span<float> depth => new System.Span<float>(PlaneStart,planeLength);
+    unsafe System.Span<int> pixels => new System.Span<int>(PlaneStart+planeLength,planeLength);
+    unsafe System.Span<byte> parts => new System.Span<byte>(PlaneStart+planeLength*2,planeLength);
+    readonly int[] rim,integral;
+#else
     readonly float[] depth;
     readonly byte[] parts;
     readonly int[] pixels,rim,integral;
+#endif
     Bitmap surface;
     int xMin,xMax,yMin,yMax;
     int dirtyX0,dirtyX1,dirtyY0,dirtyY1;
@@ -18,7 +42,11 @@ internal sealed partial class Cat
     public Cat(int density)
     {
         samples=density;w=Width*samples;h=Height*samples;
+#if PAW_NATIVE_SCENE && PAW_RUST && !PAW_PORTABLE
+        planeLength=checked((w*h+8191)&~8191);
+#else
         depth=new float[w*h];parts=new byte[w*h];pixels=new int[w*h];
+#endif
 #if PAW_RUST && !PAW_PORTABLE
         if(RasterNative.Active==null)
 #endif
@@ -27,6 +55,9 @@ internal sealed partial class Cat
         softD=(int)Math.Round(2.05*samples);
         rim=new int[radius+1];
         for(int i=0;i<=radius;i++)rim[i]=(int)Math.Round(Math.Sqrt(radius*radius-i*i));
+#if PAW_NATIVE_SCENE && PAW_RUST && !PAW_PORTABLE
+        scenePlanes=new LightPlane(checked(planeLength*2+planeLength/4),planeLength);
+#endif
         dirtyX0=0;dirtyX1=-1;dirtyY0=0;dirtyY1=-1;
     }
     public void Dispose()
@@ -34,7 +65,12 @@ internal sealed partial class Cat
 #if PAW_RUST
         if (workers!=null) { workers.Dispose(); workers=null; }
 #endif
+#if PAW_NATIVE_SCENE && PAW_RUST && !PAW_PORTABLE
+        try { ReleasePicture(); }
+        finally { scenePlanes.Dispose(); }
+#else
         ReleasePicture();
+#endif
     }
     internal void ReleasePicture()
     {
@@ -73,6 +109,11 @@ internal sealed partial class Cat
             }
             if(byteSpan<0)return;
         }
+#if PAW_NATIVE_SCENE && PAW_RUST
+        // Clear the previous dirty area at its own stride before collecting
+        // a new frame's geometry in the full, unshifted coordinate system.
+        w=Width*samples;h=Height*samples;cropLeft=cropTop=0;
+#endif
         xMin=w;yMin=h;xMax=yMax=0;
     }
     void Round(V center,double size,int part)
@@ -122,13 +163,22 @@ internal sealed partial class Cat
 #if PAW_RUST
         if (queued >= 0)
         {
-            if (queued == commands.Length) FlushShapes();
+            if (queued == commands.Length) {
+#if PAW_NATIVE_SCENE
+                batchComplete=false;
+#endif
+                FlushShapes();
+            }
             commands[queued++] = new RasterNative.Shape {
                 x0=x0, x1=x1, y0=y0, y1=y1, part=part, cx=cx, cy=cy, cz=(float)center.z,
                 xx=xx, yy=yy, xy=xy, zx=zx, zy=zy, zz=zz
             };
             return;
         }
+#endif
+#if PAW_NATIVE_SCENE && PAW_RUST && !PAW_PORTABLE
+        // The unbatched software path may access any sample on the model.
+        scenePlanes.Ensure(w*h,false);
 #endif
         float k = 1f / samples;
         float rZ = (float)Math.Sqrt(zz);
@@ -398,6 +448,16 @@ internal sealed partial class Cat
             fixed(int* sums=integral)
                 ShadeNative(direct,sums);
 #else
+#if PAW_NATIVE_SCENE
+            if(direct && RasterNative.Active.Compact){
+                // Before coloring a sample its slot can carry coverage, then
+                // light. The outline resides only at empty IDs after shading.
+                // Rust guarantees that SIMD never writes those empty lanes.
+                PrepareNative(null);
+                fixed(int* image=pixels)ShadeBands(true,(IntPtr)image);
+                return;
+            }
+#endif
             using(var lease=new LightPlane.Lease(lighting??(lighting=new LightPlane(w*h))))
                 ShadeNative(direct,lease.Pointer);
 #endif
@@ -453,6 +513,9 @@ internal sealed partial class Cat
     // into DesktopCat's premultiplied ARGB DIBSection with ZERO GDI+ calls on normal frames!
     public unsafe void DrawDirect(IntPtr dibPixels, int side, Graphics g, float drawX, float drawY, float unit, int id, Posture pose, double clock)
     {
+#if PAW_NATIVE_SCENE && PAW_RUST && !PAW_PORTABLE
+        using var framePlanes=new LightPlane.Lease(scenePlanes);
+#endif
         p = pose;
         coat = id; beat = clock;
         Clear();
@@ -479,10 +542,10 @@ internal sealed partial class Cat
             int syMax = Math.Min(h - 2, yMax + radius + 2);
 
             float scaleToScreen = unit / samples;
-            int dx0 = Math.Max(0, (int)Math.Floor(drawX + (sxMin - X0 * samples) * scaleToScreen));
-            int dy0 = Math.Max(0, (int)Math.Floor(drawY + (syMin - Y0 * samples) * scaleToScreen));
-            int dx1 = Math.Min(side - 1, (int)Math.Ceiling(drawX + (sxMax - X0 * samples) * scaleToScreen));
-            int dy1 = Math.Min(side - 1, (int)Math.Ceiling(drawY + (syMax - Y0 * samples) * scaleToScreen));
+            int dx0 = Math.Max(0, (int)Math.Floor(drawX + (sxMin + cropLeft - X0 * samples) * scaleToScreen));
+            int dy0 = Math.Max(0, (int)Math.Floor(drawY + (syMin + cropTop - Y0 * samples) * scaleToScreen));
+            int dx1 = Math.Min(side - 1, (int)Math.Ceiling(drawX + (sxMax + cropLeft - X0 * samples) * scaleToScreen));
+            int dy1 = Math.Min(side - 1, (int)Math.Ceiling(drawY + (syMax + cropTop - Y0 * samples) * scaleToScreen));
 
             if (dx0 <= dx1 && dy0 <= dy1)
             {
@@ -504,6 +567,12 @@ internal sealed partial class Cat
                         Footprint* rows=stackalloc Footprint[nrows];
                         for(int j=0;j<nrows;j++)
                             rows[j]=new Footprint(baseSy+j*invScale,width);
+#if PAW_NATIVE_SCENE
+                        // Offset after computing the original weights, so
+                        // fractional coordinates round identically.
+                        for(int j=0;j<count;j++)columns[j].first-=cropLeft;
+                        for(int j=0;j<nrows;j++)rows[j].first-=cropTop;
+#endif
                         RasterNative.Active.Composite(pSrc,w,h,(int*)dibPixels+dy0*side+dx0,
                             side,columns,count,rows,nrows);
                     }
@@ -711,12 +780,12 @@ internal sealed partial class Cat
 #endif
             for (int row = yStart; row <= yEnd; row++)
             {
-                double qy = (row + .5) * k - Y0;
+                double qy = (row + cropTop + .5) * k - Y0;
                 int rowOff = row * w;
                 byte* bp = pParts + rowOff + xMin;
                 float* dp = pDepth + rowOff + xMin;
                 int* ip = pPix + rowOff + xMin;
-                double qx = (xMin + .5) * k - X0;
+                double qx = (xMin + cropLeft + .5) * k - X0;
                 for (int x = xMin; x <= xMax; x++, qx += k, bp++, dp++, ip++)
                 {
                     byte id = *bp;

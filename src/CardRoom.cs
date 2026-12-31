@@ -662,6 +662,9 @@ internal sealed partial class CardRoom : Form
             base.OnPaint(e);
             if(disposeAfterFrame)return;
             if(StudioPage)PaintHome(e.Graphics,ScaleUi);else PaintRoom(e.Graphics,ScaleUi);
+#if PAW_NATIVE_STUDIO
+            if(parentStudio!=null)DesktopCat.NativeEndJit();
+#endif
         }finally{
             renderingRoom=false;
             if(disposeAfterFrame)Dispose();

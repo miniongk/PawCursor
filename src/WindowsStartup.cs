@@ -59,7 +59,11 @@ internal sealed class WindowsStartup
         string path="";
         try{path=Environment.GetFolderPath(Environment.SpecialFolder.Startup,Environment.SpecialFolderOption.DoNotVerify);}
         catch(Exception){}
+#if PAW_NATIVE_STUDIO
+        return new WindowsStartup(path,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"PawCursor.exe"),profile,title,
+#else
         return new WindowsStartup(path,System.Windows.Forms.Application.ExecutablePath,profile,title,
+#endif
             DisabledHint,delegate(string address)
             {
                 using(Process process=Process.Start(new ProcessStartInfo(address){UseShellExecute=true})){}

@@ -100,7 +100,11 @@ unsafe fn wide(
                 ),
                 lum,
             );
-            _mm256_storeu_ps(out.offset(i), _mm256_mul_ps(light, inv));
+            // With a compact scene the light plane doubles as the final
+            // color plane. Leave outline and transparent samples untouched.
+            let ids8 = _mm_loadl_epi64(ids.offset(i).cast::<__m128i>());
+            let live = _mm256_cmpgt_epi32(_mm256_cvtepu8_epi32(ids8), _mm256_setzero_si256());
+            _mm256_maskstore_ps(out.offset(i), live, _mm256_mul_ps(light, inv));
         }
         for xx in x..width {
             let i = row + xx as isize;
@@ -136,7 +140,9 @@ mod tests {
             for i in 0..w * h {
                 if i < w || i >= w * (h - 1) || i % w == 0 || i % w == w - 1 {
                     assert!(out[i].is_nan());
-                } else if ids[i] != 0 {
+                } else if ids[i] == 0 {
+                    assert!(out[i].is_nan(), "overwrote an outline sample at {i}");
+                } else {
                     let want = single(
                         ids.as_ptr().add(i),
                         z.as_ptr().add(i),

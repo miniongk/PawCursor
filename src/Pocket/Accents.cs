@@ -8,11 +8,24 @@ namespace Pocket
     internal static partial class Art
     {
         static Bitmap shadow;
+#if PAW_NATIVE_SCENE
+        // The scene thread draws landing dust and sleep marks sequentially.
+        // Keep only one stroke and dot for all actors, including the five balls.
+        static Pen stroke;
+        static SolidBrush dot;
+        static GraphicsPath sparkPath,heartPath;
+#endif
         static readonly Color Rose=PenKit.C(0xef5f79), Amber=PenKit.C(0xf5af30);
         static readonly Color Sky=PenKit.C(0x5996df), Plum=PenKit.C(0x63518a);
         static void ReleaseShadow()
         {
             if(shadow!=null) { shadow.Dispose(); shadow=null; }
+#if PAW_NATIVE_SCENE
+            stroke?.Dispose();stroke=null;
+            dot?.Dispose();dot=null;
+            sparkPath?.Dispose();sparkPath=null;
+            heartPath?.Dispose();heartPath=null;
+#endif
         }
         static void Shadow(Graphics g,double w,Frame f,double sx)
         {
@@ -33,14 +46,70 @@ namespace Pocket
         }
         static void Stroke(Graphics g,Color c,double w,double x1,double y1,double x2,double y2)
         {
+#if PAW_NATIVE_SCENE
+            if(stroke==null)stroke=new Pen(c,(float)w) { StartCap=LineCap.Round, EndCap=LineCap.Round };
+            else { stroke.Color=c;stroke.Width=(float)w; }
+            g.DrawLine(stroke,(float)x1,(float)y1,(float)x2,(float)y2);
+#else
             using(var p=new Pen(c,(float)w) { StartCap=LineCap.Round, EndCap=LineCap.Round })
                 g.DrawLine(p,(float)x1,(float)y1,(float)x2,(float)y2);
+#endif
         }
         static void Dot(Graphics g,Color c,double x,double y,double r)
         {
             if(r<=.05 || c.A==0) return;
+#if PAW_NATIVE_SCENE
+            if(dot==null)dot=new SolidBrush(c);else dot.Color=c;
+            g.FillEllipse(dot,(float)(x-r),(float)(y-r),(float)(2*r),(float)(2*r));
+#else
             using(var b=new SolidBrush(c)) g.FillEllipse(b,(float)(x-r),(float)(y-r),(float)(2*r),(float)(2*r));
+#endif
         }
+#if PAW_NATIVE_SCENE
+        // Both silhouettes are immutable. Only their placement, scale and
+        // pigment change while the particles live. Restore just the transform
+        // since neither call alters clipping or any other Graphics state.
+        static void StampAccent(Graphics g,GraphicsPath path,Color c,double x,double y,double scale,double angle)
+        {
+            var saved=g.TransformElements;
+            try
+            {
+                g.TranslateTransform((float)x,(float)y);
+                g.RotateTransform((float)angle);
+                g.ScaleTransform((float)scale,(float)scale);
+                if(dot==null)dot=new SolidBrush(c);else dot.Color=c;
+                g.FillPath(dot,path);
+                if(ReferenceEquals(path,heartPath))Dot(g,PenKit.Fade(Color.White,c.A/500.0),-6,-5.5,1.78);
+            }
+            finally{g.TransformElements=saved;}
+        }
+        static void Spark(Graphics g,Color c,double x,double y,double r,double angle)
+        {
+            if(r<.15 || c.A==0)return;
+            if(sparkPath==null)
+            {
+                var p=new GraphicsPath();
+                p.AddBezier(0,-12,2,-3,2,-2,9,0);
+                p.AddBezier(9,0,2,2,2,3,0,12);
+                p.AddBezier(0,12,-2,3,-2,2,-9,0);
+                p.AddBezier(-9,0,-2,-2,-2,-3,0,-12);
+                sparkPath=p;
+            }
+            StampAccent(g,sparkPath,c,x,y,r*.08333,angle);
+        }
+        static void Heart(Graphics g,Color c,double x,double y,double r,double angle)
+        {
+            if(r<.1 || c.A==0)return;
+            if(heartPath==null)
+            {
+                var p=new GraphicsPath();
+                p.AddBezier(0,12,-23,-3,-7,-17,0,-7);
+                p.AddBezier(0,-7,7,-17,23,-3,0,12);
+                heartPath=p;
+            }
+            StampAccent(g,heartPath,c,x,y,r/12,angle);
+        }
+#else
         static void Spark(Graphics g,Color c,double x,double y,double r,double angle)
         {
             if(r<.15 || c.A==0) return;
@@ -75,6 +144,7 @@ namespace Pocket
             Dot(g,PenKit.Fade(Color.White,c.A/500.0),-6,-5.5,1.78);
             g.Restore(saved);
         }
+#endif
         static void Impact(Graphics g,Frame f,double width)
         {
             if(f.Dust<0 || f.Dust>1 || f.DustStrength<.05) return;

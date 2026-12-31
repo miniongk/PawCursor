@@ -19,7 +19,9 @@ internal sealed partial class Cat
             V q=i==0?cubFleckA:cubFleckB;
             q+=Axes.Camera.up*(5+13*u)+V.X*((i==0?1:-1)*(2.7+2.95*Math.Sin(u*6.6)));
             int x=(int)((q.x+X0)*samples),y=(int)((q.y+Y0)*samples);
-            if(x<0||y<0||x>=w||y>=h||parts[y*w+x]!=0)continue;
+            if(x<0||y<0||x>=Width*samples||y>=Height*samples)continue;
+            x-=cropLeft;y-=cropTop;
+            if((uint)x<(uint)w&&(uint)y<(uint)h&&parts[y*w+x]!=0)continue;
             float cx=(float)q.x,cy=(float)q.y;
             float r=(float)(1.32+1.88*fade);
             int rgb=myth==CardMyths.Fox?0xef749e:myth==CardMyths.Qilin?0x19b78c:

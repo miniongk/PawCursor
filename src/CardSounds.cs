@@ -111,8 +111,12 @@ sealed partial class Effects
     internal void PlayCard(byte[] pcm){
         if(disposed||silent)return;
         playing="card";
+#if PAW_NATIVE_SCENE
+        SceneSound.Submit(pcm);
+#else
         lock(gate){pendingOp=1;pendingAudio=pcm;}
         wake.Set();
+#endif
     }
 }
 #endif

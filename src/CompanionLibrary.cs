@@ -10,6 +10,12 @@ using System.Text;
 internal sealed class CompanionLibrary
 {
     internal readonly string Folder;
+#if PAW_NATIVE_SCENE
+    internal bool ReadBlocked {get;private set;}
+#endif
+#if PAW_NATIVE_STUDIO
+    internal bool ReadOnlyScan;
+#endif
     readonly string verified;
     readonly object gate=new object();
     internal CompanionLibrary(string folder)
@@ -42,12 +48,19 @@ internal sealed class CompanionLibrary
                 if(names.Length==0)return;
                 Array.Sort(names,StringComparer.Ordinal);
                 var rows=new List<CompanionPack>(Scan().Extras);
+#if PAW_NATIVE_SCENE
+                using var stage=new NativePackReader();
+#endif
                 foreach(string name in names)
                 {
                     string key=Path.GetFileNameWithoutExtension(name.Substring("Starter.".Length));
                     string dest=Path.Combine(Folder,key+".paw");
                     if(File.Exists(dest)||File.Exists(Path.Combine(verified,key+".verified")))continue;
                     if(rows.Count>=PawCatalog.MaxExternal)break;
+#if PAW_NATIVE_SCENE
+                    using(var stream=assembly.GetManifestResourceStream(name))stage.ReadStarter(stream);
+                    var item=stage.Parse();
+#else
                     byte[] bytes;
                     using(var stream=assembly.GetManifestResourceStream(name))
                     using(var reader=new BinaryReader(stream))
@@ -56,11 +69,19 @@ internal sealed class CompanionLibrary
                         bytes=reader.ReadBytes((int)stream.Length);
                     }
                     var item=CompanionPack.Parse(bytes);
+#endif
                     Require(item.Target<0&&item.Key==key&&item.Model.Guest!=GroveKind.None,"Invalid starter pack.");
                     CheckGroup(item,rows);
+#if PAW_NATIVE_SCENE
+                    Write(dest,stage.Data,stage.Size,true);
+                    // The next pass must re-read the file. It may reuse this
+                    // authenticated object only for the exact same wire image.
+                    accepted[stage.Fingerprint]=item;
+#else
                     string tmp=Path.Combine(Folder,Guid.NewGuid().ToString("N")+".pending");
                     try{Write(tmp,bytes);File.Move(tmp,dest);}
                     finally{RemoveScratch(tmp);}
+#endif
                     rows.Add(item);
                 }
                 Write(receipt,new byte[]{1});
@@ -76,17 +97,25 @@ internal sealed class CompanionLibrary
     }
 #endif
     static void Write(string path,byte[] data){ Write(path,data,data.Length); }
-    static void Write(string path,byte[] data,int size)
+    static void Write(string path,byte[] data,int size,bool createOnly=false)
     {
         string temp=Path.Combine(Path.GetDirectoryName(path),Guid.NewGuid().ToString("N")+".partial");
         try
         {
+#if PAW_NATIVE_SCENE
+            // Keep the original atomic rename and write each payload through
+            // the system cache in one call. A new starter cannot replace a
+            // concurrent manual install.
+            using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None,1,FileOptions.WriteThrough))
+                output.Write(data,0,size);
+#else
             using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
             {
                 output.Write(data,0,size);
                 output.Flush(true);
             }
-            if(File.Exists(path))File.Replace(temp,path,null);
+#endif
+            if(!createOnly&&File.Exists(path))File.Replace(temp,path,null);
             else File.Move(temp,path);
         }
         finally{if(File.Exists(temp))File.Delete(temp);}
@@ -261,6 +290,10 @@ internal sealed class CompanionLibrary
     // the complete wire image, including the signature, never filename or mtime.
     // An edited .verified or .paw must pass all the original checks again.
     Dictionary<string,CompanionPack> accepted=new Dictionary<string,CompanionPack>();
+#if PAW_NATIVE_SCENE
+    sealed class ScanBuffer : NativePackReader
+    {
+#else
     sealed class ScanBuffer : IDisposable
     {
         readonly SHA256 sha=SHA256.Create();
@@ -268,9 +301,13 @@ internal sealed class CompanionLibrary
         internal int Size;
         internal string Fingerprint;
         public void Dispose(){sha.Dispose();}
+#endif
         internal CompanionPack Load(string path,string key,Dictionary<string,CompanionPack> known,
             CompanionPack verifiedCopy,string verifiedHash){
             Require((File.GetAttributes(path)&FileAttributes.ReparsePoint)==0,"Linked file");
+#if PAW_NATIVE_SCENE
+            ReadFile(path,known.Count!=0);
+#else
             using(var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,1)){
                 long length=input.Length;
                 Require(length>400&&length<=Data.Length,"Pack length");
@@ -281,24 +318,46 @@ internal sealed class CompanionLibrary
                 }
             }
             Fingerprint=BitConverter.ToString(sha.ComputeHash(Data,0,Size));
+#endif
             CompanionPack item;
             if(verifiedCopy!=null&&Fingerprint==verifiedHash)item=verifiedCopy;
+#if PAW_NATIVE_SCENE
+            else if(!known.TryGetValue(Fingerprint,out item))item=Parse();
+#else
             else if(!known.TryGetValue(Fingerprint,out item))item=CompanionPack.Parse(Data,Size);
+#endif
             Require(item.Key==key,"Companion filename and identity do not match.");
             return item;
         }
     }
     // Called off the UI thread after a burst of filesystem changes. Revisions
     // with the same key do not affect any other role or user settings.
-    internal PawCatalog.Snapshot Scan()
+    internal PawCatalog.Snapshot Scan(){return Scan(false);}
+    // A resident scene displaying a built-in model only needs signed
+    // overrides. Studio and all key resolution still use the complete scan.
+    internal PawCatalog.Snapshot Scan(bool stockOnly)
     {
         lock(gate)
         using(var buffer=new ScanBuffer())
         {
             var reuse=new Dictionary<string,CompanionPack>();
+#if PAW_NATIVE_SCENE
+            ReadBlocked=false;
+#endif
+#if PAW_NATIVE_STUDIO
+            if(ReadOnlyScan)
+            {
+                // A status worker cannot repair or create a profile. Enforce
+                // the same directory and signature rules as the UI scanner.
+                Require((File.GetAttributes(Folder)&FileAttributes.ReparsePoint)==0,"Invalid companion directory.");
+                if(Directory.Exists(verified))
+                    Require((File.GetAttributes(verified)&FileAttributes.ReparsePoint)==0,"Invalid verified directory.");
+            }
+            else
+#endif
             Prepare();
             var paths=new List<string>();
-            foreach(string f in Directory.EnumerateFiles(Folder,"*.paw",SearchOption.TopDirectoryOnly))
+            foreach(string f in Directory.EnumerateFiles(Folder,stockOnly?CompanionPack.StockPrefix+"*.paw":"*.paw",SearchOption.TopDirectoryOnly))
             {
                 if(paths.Count==512)throw new InvalidDataException("Too many files in the companion directory.");
                 if(String.Equals(Path.GetExtension(f),".paw",StringComparison.OrdinalIgnoreCase))paths.Add(f);
@@ -323,13 +382,24 @@ internal sealed class CompanionLibrary
                         old=buffer.Load(cache,key,accepted,null,null);
                         oldHash=buffer.Fingerprint;
                     }
-                }catch(Exception e){if(!Expected(e))throw;}
+                }catch(Exception e){
+#if PAW_NATIVE_SCENE
+                    // Never replace a verified revision we could not read.
+                    if(e is IOException or UnauthorizedAccessException)throw;
+#endif
+                    if(!Expected(e))throw;
+                }
                 try
                 {
                     var item=buffer.Load(file,key,accepted,old,oldHash);
                     CheckRevision(old,item);
                     CheckGroup(item,rows);
-                    if(old==null||item.Digest!=old.Digest)Write(cache,buffer.Data,buffer.Size);
+                    if(old==null||item.Digest!=old.Digest){
+#if PAW_NATIVE_STUDIO
+                        if(!ReadOnlyScan)
+#endif
+                        Write(cache,buffer.Data,buffer.Size);
+                    }
                     reuse[buffer.Fingerprint]=item;
                     rows.Add(item);
                     if(item.Target<0)externalCount++;
@@ -337,6 +407,12 @@ internal sealed class CompanionLibrary
                 catch(Exception e)
                 {
                     if(!Expected(e))throw;
+#if PAW_NATIVE_SCENE
+                    if(e is IOException or UnauthorizedAccessException){
+                        if(old==null)throw;
+                        ReadBlocked=true;
+                    }
+#endif
                     faults++;
                     error=key+" · "+e.Message;
                     if(old!=null)

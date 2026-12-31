@@ -80,6 +80,181 @@ fn index_print(tex: &[u32], width: usize, left: &mut [i32], right: &mut [i32]) {
     }
 }
 
+// The v2 mesh has 32 bytes per covered pixel. The native Windows scene
+// can instead supply exact latitudes and dense pigments. The radius, slope
+// and mask are computed once from the original artwork, without quantization.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ScanRow {
+    offset: i32,
+    len: i32,
+    x: f32,
+    center: f32,
+    y: f32,
+    radius: f32,
+    band: f32,
+    cos: f32,
+    ny: f32,
+    occlusion: f32,
+}
+const SPROUT: i32 = 4;
+const HOOD: i32 = 8;
+
+unsafe fn prepare_print<'a>(
+    p: &'a Params,
+    ring: *const f32,
+    left: *mut i32,
+    right: *mut i32,
+    tex: *const u32,
+) -> Print<'a> {
+    let tex = slice::from_raw_parts(tex, (p.fw * p.fh) as usize);
+    let left = slice::from_raw_parts_mut(left, (p.fh - 1) as usize);
+    let right = slice::from_raw_parts_mut(right, left.len());
+    if p.flags & REINDEX != 0 {
+        index_print(tex, p.fw as usize, left, right);
+    }
+    Print {
+        p,
+        ring: slice::from_raw_parts(ring, p.h as usize + 1),
+        top: right.iter().position(|&x| x >= 0).unwrap_or(right.len()) as f32,
+        bottom: right.iter().rposition(|&x| x >= 0).map_or(0, |x| x + 1) as f32,
+        left,
+        right,
+        tex,
+    }
+}
+
+#[inline]
+fn row_sample(r: &ScanRow, j: usize, flags: i32) -> Sample {
+    let t = ((r.x + j as f32 - r.center) / r.radius).clamp(-1., 1.);
+    let z = (1. - t * t).max(0.).sqrt();
+    let x = t * r.band;
+    let nz = z * r.cos;
+    let shade = if flags & SPROUT != 0 {
+        let c = x / 0.46;
+        0.104 * ((1. - c * c).max(0.) * r.occlusion)
+    } else if flags & HOOD != 0 {
+        (1. - nz) * 0.068 + r.occlusion
+    } else {
+        0.
+    };
+    Sample {
+        x,
+        y: r.y,
+        z: z * r.band,
+        nz,
+        nx: t * r.cos,
+        ny: r.ny,
+        shade,
+        offset: r.offset + j as i32,
+    }
+}
+
+const BAND_HEIGHT: usize = 24;
+
+#[derive(Clone, Copy)]
+struct Ink<'a> {
+    colors: &'a [u32],
+    indices: Option<&'a [u8]>,
+}
+impl Ink<'_> {
+    #[inline(always)]
+    fn row(self, r: &ScanRow, pos: usize, width: i32) -> Self {
+        let end = pos + r.len as usize;
+        match self.indices {
+            Some(ids) => {
+                let base = (r.offset / width) as usize / BAND_HEIGHT * 256;
+                Self {
+                    colors: &self.colors[base..base + 256],
+                    indices: Some(&ids[pos..end]),
+                }
+            }
+            None => Self {
+                colors: &self.colors[pos..end],
+                indices: None,
+            },
+        }
+    }
+}
+fn scalar_row(r: &ScanRow, from: usize, ink: Ink<'_>, dst: &mut [u32], art: &Print<'_>) {
+    for (j, out) in dst.iter_mut().enumerate().skip(from) {
+        let s = row_sample(r, j, art.p.flags);
+        let code = ink.indices.map_or(j, |ids| ids[j] as usize);
+        *out = art.project(&s, shade(&s, ink.colors[code], art.p));
+    }
+}
+
+/// Choose a projection once, before the host allocates the model. Without
+/// AVX2, keep the faster v2 cached mesh. The host and raster library can
+/// have different compile-time SIMD baselines (notably under NativeAOT).
+#[no_mangle]
+pub extern "C" fn paw_pocket_bind_rows_v2() -> *const () {
+    #[cfg(target_arch = "x86_64")]
+    let fast = crate::use_avx2();
+    #[cfg(not(target_arch = "x86_64"))]
+    let fast = false;
+    if fast {
+        project_rows as *const ()
+    } else {
+        std::ptr::null()
+    }
+}
+
+/// Compute the visible hemisphere directly in registers. Consecutive pixels
+/// share a scanline and can be written without a scatter or a lighting cache.
+///
+/// # Safety
+/// The caller supplies n rows and either count packed pigments or (for
+/// non-null indices) count bytes plus ceil(h/24) full 256-entry palettes.
+/// All edge colours retain their exact premultiplied RGBA values. Offsets
+/// address the writable w*h image. The radii, bounds and texture use the same
+/// layout and aliasing contract as paw_pocket_v2.
+unsafe extern "C" fn project_rows(
+    rows: *const ScanRow,
+    n: i32,
+    colors: *const u32,
+    ring: *const f32,
+    left: *mut i32,
+    right: *mut i32,
+    dst: *mut u32,
+    tex: *const u32,
+    params: *const Params,
+    indices: *const u8,
+) {
+    let p = &*params;
+    let art = prepare_print(p, ring, left, right, tex);
+    let rows = slice::from_raw_parts(rows, n as usize);
+    let target = slice::from_raw_parts_mut(dst, (p.w * p.h) as usize);
+    let pigments = if indices.is_null() {
+        Ink {
+            colors: slice::from_raw_parts(colors, p.count as usize),
+            indices: None,
+        }
+    } else {
+        Ink {
+            colors: slice::from_raw_parts(colors, (p.h as usize).div_ceil(BAND_HEIGHT) * 256),
+            indices: Some(slice::from_raw_parts(indices, p.count as usize)),
+        }
+    };
+    #[cfg(target_arch = "x86_64")]
+    if crate::use_avx2() {
+        return wide::render_rows(rows, pigments, target, &art);
+    }
+    let mut pos = 0;
+    for r in rows {
+        let begin = r.offset as usize;
+        let len = r.len as usize;
+        scalar_row(
+            r,
+            0,
+            pigments.row(r, pos, p.w),
+            &mut target[begin..begin + len],
+            &art,
+        );
+        pos += len;
+    }
+}
+
 /// # Safety
 /// The caller pins count geometry samples, count base colours and count
 /// writable lighting values. Geometry may be shared, but all buffers in this
@@ -102,23 +277,7 @@ pub unsafe extern "C" fn paw_pocket_v2(
     let colors = slice::from_raw_parts(colors, samples.len());
     let cache = slice::from_raw_parts_mut(cache, samples.len());
     let target = slice::from_raw_parts_mut(dst, (p.w * p.h) as usize);
-    let tex = slice::from_raw_parts(tex, (p.fw * p.fh) as usize);
-    let left = slice::from_raw_parts_mut(left, (p.fh - 1) as usize);
-    let right = slice::from_raw_parts_mut(right, left.len());
-    if p.flags & REINDEX != 0 {
-        index_print(tex, p.fw as usize, left, right);
-    }
-    let top = right.iter().position(|&x| x >= 0).unwrap_or(right.len()) as f32;
-    let bottom = right.iter().rposition(|&x| x >= 0).map_or(0, |x| x + 1) as f32;
-    let art = Print {
-        p,
-        ring: slice::from_raw_parts(ring, p.h as usize + 1),
-        left,
-        right,
-        tex,
-        top,
-        bottom,
-    };
+    let art = prepare_print(p, ring, left, right, tex);
     #[cfg(target_arch = "x86_64")]
     if crate::use_avx2() {
         if p.flags & RELIGHT != 0 {
@@ -411,6 +570,69 @@ mod wide {
     }
 
     #[target_feature(enable = "avx2")]
+    pub(super) unsafe fn render_rows(
+        rows: &[ScanRow],
+        colors: Ink<'_>,
+        dst: &mut [u32],
+        art: &Print<'_>,
+    ) {
+        let v = |x| _mm256_set1_ps(x);
+        let mul = |a, b| _mm256_mul_ps(a, b);
+        let sub = |a, b| _mm256_sub_ps(a, b);
+        let add = |a, b| _mm256_add_ps(a, b);
+        let lanes = _mm256_setr_ps(0., 1., 2., 3., 4., 5., 6., 7.);
+        let mut pos = 0;
+        let p = art.p;
+        for r in rows {
+            let begin = r.offset as usize;
+            let len = r.len as usize;
+            let rgba = colors.row(r, pos, p.w);
+            let out = &mut dst[begin..begin + len];
+            pos += len;
+            let mut i = 0;
+            let mut column = add(v(r.x), lanes);
+            while i + 8 <= len {
+                let ratio = _mm256_div_ps(sub(column, v(r.center)), v(r.radius));
+                let t = _mm256_max_ps(v(-1.), _mm256_min_ps(v(1.), ratio));
+                let z = _mm256_sqrt_ps(_mm256_max_ps(v(0.), sub(v(1.), mul(t, t))));
+                let x = mul(t, v(r.band));
+                let nz = mul(z, v(r.cos));
+                let mask = if p.flags & SPROUT != 0 {
+                    let cone = _mm256_div_ps(x, v(0.46));
+                    let fade = _mm256_max_ps(v(0.), sub(v(1.), mul(cone, cone)));
+                    mul(v(0.104), mul(fade, v(r.occlusion)))
+                } else if p.flags & HOOD != 0 {
+                    add(mul(sub(v(1.), nz), v(0.068)), v(r.occlusion))
+                } else {
+                    v(0.)
+                };
+                let pigment = match rgba.indices {
+                    Some(ids) => {
+                        let bytes = _mm_loadl_epi64(ids.as_ptr().add(i).cast());
+                        _mm256_i32gather_epi32::<4>(
+                            rgba.colors.as_ptr().cast(),
+                            _mm256_cvtepu8_epi32(bytes),
+                        )
+                    }
+                    None => _mm256_loadu_si256(rgba.colors.as_ptr().add(i).cast()),
+                };
+                let light = illuminate(p, nz, mul(t, v(r.cos)), v(r.ny), mask, pigment);
+                let pixels = project(art, [x, v(r.y), mul(z, v(r.band)), nz], light);
+                _mm256_storeu_si256(out.as_mut_ptr().add(i).cast(), pixels);
+                i += 8;
+                column = add(column, v(8.));
+                // A short tail can reuse the last eight lanes. The source
+                // is immutable, so overlapping stores repeat identical pixels.
+                if i < len && len - i < 8 {
+                    i = len - 8;
+                    column = add(v(r.x + i as f32), lanes);
+                }
+            }
+            scalar_row(r, i, rgba, out, art);
+        }
+    }
+
+    #[target_feature(enable = "avx2")]
     pub(super) unsafe fn render<const RELIGHT: bool>(
         samples: &[Sample],
         colors: &[u32],
@@ -453,6 +675,158 @@ mod wide {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scanlines_match_original_mesh_at_mask_edges_and_short_runs() {
+        assert_eq!(std::mem::size_of::<ScanRow>(), 40);
+        #[cfg(target_arch = "x86_64")]
+        assert_eq!(!paw_pocket_bind_rows_v2().is_null(), crate::use_avx2());
+        const W: usize = 37;
+        const H: usize = 26;
+        const F: usize = 19;
+        let ring = [13.; H + 1];
+        let print: Vec<_> = (0..F * F)
+            .map(|i| if i % 5 == 0 { 0xaa714005u32 } else { 0 })
+            .collect();
+        let mut left = [0; F - 1];
+        let mut right = [0; F - 1];
+        let mut rows = Vec::new();
+        for (line, len) in [1, 8, 9, 14, 17, 24, 25, 31, 36].into_iter().enumerate() {
+            let y = (line as f32 - 4.) / 4.25;
+            let band = (1. - y * y).sqrt();
+            rows.push(ScanRow {
+                offset: (line * W + 1) as i32,
+                len,
+                x: 1.5,
+                center: 17.8,
+                y,
+                radius: 15. * band,
+                band,
+                cos: band,
+                ny: y,
+                occlusion: 0.075,
+            });
+        }
+        // A second run after a fully transparent gap.
+        rows.insert(
+            1,
+            ScanRow {
+                offset: 17,
+                x: 17.5,
+                len: 20,
+                ..rows[0]
+            },
+        );
+        // The next palette starts on absolute row 24 even across a transparent gap.
+        rows.push(ScanRow {
+            offset: (24 * W + 1) as i32,
+            ..rows[8]
+        });
+        for shape in [0, SPROUT, HOOD] {
+            let mut mesh = Vec::new();
+            for r in &rows {
+                for j in 0..r.len {
+                    let t = ((r.x + j as f32 - r.center) / r.radius).clamp(-1., 1.);
+                    let z = ((1. - t * t).max(0.) as f64).sqrt() as f32;
+                    let nz = z * r.cos;
+                    let cone = t * r.band / 0.46;
+                    let shade = match shape {
+                        SPROUT => 0.104 * ((1. - cone * cone).max(0.) * r.occlusion),
+                        HOOD => (1. - nz) * 0.068 + r.occlusion,
+                        _ => 0.,
+                    };
+                    mesh.push(Sample {
+                        x: t * r.band,
+                        y: r.y,
+                        z: z * r.band,
+                        nx: t * r.cos,
+                        ny: r.ny,
+                        nz,
+                        shade,
+                        offset: r.offset + j,
+                    });
+                }
+            }
+            let colors: Vec<u32> = (0..mesh.len())
+                .map(|i| {
+                    if i % 7 == 0 {
+                        0x80224465
+                    } else {
+                        0xff846600 + i as u32
+                    }
+                })
+                .collect();
+            let mut expected = [0x12345678; W * H];
+            let mut actual = expected;
+            let mut cache = vec![0; mesh.len()];
+            let mut p = Params {
+                count: mesh.len() as i32,
+                w: W as i32,
+                h: H as i32,
+                fw: F as i32,
+                fh: F as i32,
+                flags: RELIGHT | REINDEX,
+                cp: 0.99,
+                sp: -0.12,
+                cy: 0.9,
+                sy: 0.32,
+                mr: 9.,
+                mc: 9.,
+                row0: 4.,
+                ry: 4.25,
+                cs: 0.96,
+                sn: 0.28,
+                floor: 0.89,
+            };
+            unsafe {
+                paw_pocket_v2(
+                    mesh.as_ptr(),
+                    colors.as_ptr(),
+                    cache.as_mut_ptr(),
+                    ring.as_ptr(),
+                    left.as_mut_ptr(),
+                    right.as_mut_ptr(),
+                    expected.as_mut_ptr(),
+                    print.as_ptr(),
+                    &p,
+                );
+                p.flags = shape | REINDEX;
+                project_rows(
+                    rows.as_ptr(),
+                    rows.len() as i32,
+                    colors.as_ptr(),
+                    ring.as_ptr(),
+                    left.as_mut_ptr(),
+                    right.as_mut_ptr(),
+                    actual.as_mut_ptr(),
+                    print.as_ptr(),
+                    &p,
+                    std::ptr::null(),
+                );
+                assert_eq!(actual, expected);
+                let mut swatch = [0u32; 512];
+                let ids: Vec<u8> = (0..mesh.len()).map(|j| 255 - (j as u8)).collect();
+                for (j, &v) in ids.iter().enumerate() {
+                    swatch[(mesh[j].offset as usize / W / BAND_HEIGHT) * 256 + v as usize] =
+                        colors[j];
+                }
+                actual.fill(0x12345678);
+                project_rows(
+                    rows.as_ptr(),
+                    rows.len() as i32,
+                    swatch.as_ptr(),
+                    ring.as_ptr(),
+                    left.as_mut_ptr(),
+                    right.as_mut_ptr(),
+                    actual.as_mut_ptr(),
+                    print.as_ptr(),
+                    &p,
+                    ids.as_ptr(),
+                );
+            }
+            assert_eq!(actual, expected);
+        }
+    }
 
     #[test]
     fn wire_layout_and_filter_rounding() {

@@ -104,10 +104,11 @@ internal sealed partial class Cat
         double k=unit/samples;
         int rim=BodyOutline?radius:0;
         x-=X0*unit;y-=Y0*unit;
-        while(l<r && x+k*(l-rim)<1 && EmptyStrip(t*w+l,w,b-t+1))l++;
-        while(r>l && x+k*(r+rim+1)>area.Width-1 && EmptyStrip(t*w+r,w,b-t+1))r--;
-        while(t<b && y+k*(t-rim)<1 && EmptyStrip(t*w+l,1,r-l+1))t++;
-        while(b>t && y+k*(b+rim+1)>area.Height-1 && EmptyStrip(b*w+l,1,r-l+1))b--;
+        while(l<r && x+k*(l+cropLeft-rim)<1 && EmptyStrip(t*w+l,w,b-t+1))l++;
+        while(r>l && x+k*(r+cropLeft+rim+1)>area.Width-1 && EmptyStrip(t*w+r,w,b-t+1))r--;
+        while(t<b && y+k*(t+cropTop-rim)<1 && EmptyStrip(t*w+l,1,r-l+1))t++;
+        while(b>t && y+k*(b+cropTop+rim+1)>area.Height-1 && EmptyStrip(b*w+l,1,r-l+1))b--;
+        l+=cropLeft;r+=cropLeft;t+=cropTop;b+=cropTop;
         return Rectangle.FromLTRB((int)Math.Floor(x+k*(l-rim))-1,(int)Math.Floor(y+k*(t-rim))-1,
             (int)Math.Ceiling(x+k*(r+rim+1))+1,(int)Math.Ceiling(y+k*(b+rim+1))+1);
     }

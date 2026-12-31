@@ -268,7 +268,17 @@ namespace Pocket
             double k=p.Factor;
             double r=Math.Min(spread*.62,5.85*k);
             double arc=(-.62+1.14*Ease(.42,.80,f.Drowse))*r*opacity;
+#if PAW_NATIVE_SCENE
+            // Lids and the landing strokes both use a round cap and are
+            // painted sequentially. ReleaseShadow owns the shared pen.
+            Color color=PenKit.Fade(Ink,opacity);
+            float thickness=(float)Math.Max(1.15,2.9*k);
+            if(stroke==null)stroke=new Pen(color,thickness) { StartCap=LineCap.Round,EndCap=LineCap.Round };
+            else { stroke.Color=color;stroke.Width=thickness; }
+            var pen=stroke;
+#else
             using(var pen=new Pen(PenKit.Fade(Ink,opacity),(float)(Math.Max(1.15,2.9*k))) { StartCap=LineCap.Round,EndCap=LineCap.Round })
+#endif
             for(int i=-1;i<=1;i+=2)
             {
                 double cx=p.PinX+i*spread,cy=p.PinY;
@@ -283,7 +293,12 @@ namespace Pocket
         public static void Draw(Graphics g,int id,Frame f,double x,double y,double unit,bool ground=true)
         {
             Figure model=Wardrobe.Get(id);
+#if PAW_NATIVE_SCENE
+            var outer=g.TransformElements;
+            try {
+#else
             var outer=g.Save();
+#endif
             g.TranslateTransform((float)x,(float)y);
             g.ScaleTransform((float)unit,(float)unit);
             if(corners==null) corners=new PointF[3];
@@ -333,7 +348,14 @@ namespace Pocket
             WornArt(g,id,model,f,topY);
 #endif
             Accent(g,f,width,height,topY,id);
+#if PAW_NATIVE_SCENE
+            }finally{
+                Wardrobe.FinishLoading();
+                g.TransformElements=outer;
+            }
+#else
             g.Restore(outer);
+#endif
         }
         public static void Release() { Wardrobe.Release(); ReleaseShadow(); }
     }

@@ -37,6 +37,10 @@ namespace Pocket
                 var next=Appearance(id);
                 if(next.Equals(outfit))return;
                 if(next[0]!=outfit[0]){
+#if PAW_NATIVE_SCENE
+                    // The compact chart stores colours, not per-pixel indices.
+                    int count=front.Count;
+#endif
                     if(baseline==null){
                         baseline=new uint[count];
                         for(int i=0;i<count;i++)baseline[i]=front[i].Color;

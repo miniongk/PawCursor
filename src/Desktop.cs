@@ -229,8 +229,18 @@ partial class DesktopCat : Form
     internal const string Edition="PawCursor   2.6.3";
     const string Profile="PawCursorFusion", Channel=@"Local\PawCursor.Fusion.", ProductLabel="PawCursor";
 #endif
+#if PAW_NATIVE_STUDIO
+    internal static WindowsStartup StartupSettings(){
+        string host=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"PawCursor.exe");
+        return NativeOffline
+            ?new WindowsStartup("",host,Profile,ProductLabel,delegate{return false;},delegate{})
+            :WindowsStartup.ForUser(Profile,ProductLabel);
+    }
+    readonly string config=Path.Combine(NativeProfile,"settings.txt");
+#else
     internal static WindowsStartup StartupSettings(){return WindowsStartup.ForUser(Profile,ProductLabel);}
     readonly string config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Profile, "settings.txt");
+#endif
     static string ReadPreference(string local)
     {
 #if PAWCURSOR_PREVIEW && !PAW_CARD_LAB
@@ -274,14 +284,23 @@ partial class DesktopCat : Form
     }
     StudioWindow.State BuildStudioState(float monitorDpi)
     {
+#if PAW_NATIVE_STUDIO
+        if(!NativeWorker)NativeRefreshStatus(false);
+#endif
         return new StudioWindow.State
         {
             Book = roster, Legacy = legacy, HasKey = hotkeyRegistered, Saved = saved,
             PauseKey=pauseKey, HasPause=pauseRegistered, StudioKey=studioShortcut, MiddleKey=middleShortcut,
             Reduce=reducedMotion, Limit=frameLimit, Fullscreen=hideFullscreen,
-            FindSpace=findSpace, Distance=guide.Distance, PointerPolicy=guide.Policy, KeepClear=guide.KeepClear, SampleCount=probe.Gate.Count,
+            FindSpace=findSpace, Distance=guide.Distance, PointerPolicy=guide.Policy, KeepClear=guide.KeepClear,
+#if PAW_NATIVE_STUDIO
+            SampleCount=NativeState.Count, SampleMs=NativeState.Micros/1000.0,
+            Cooling=NativeState.Cooling, SampleFailed=NativeState.Failed,
+#else
+            SampleCount=probe.Gate.Count,
             SampleMs=probe.Gate.LastMs, Cooling=probe.Gate.Cooling(clock.Elapsed.TotalSeconds),
             SampleFailed=probe.Gate.Failed,
+#endif
             ArtReady = artReady, PrivacyReady = privacyReady,
             Coat = coat,
             Size = selected,
@@ -315,6 +334,10 @@ partial class DesktopCat : Form
     }
     void ApplyCursorToy()
     {
+#if PAW_NATIVE_STUDIO
+        // The resident core owns the system cursor for its whole lifetime.
+        return;
+#else
         if (test) return;
         if (paused || fullscreen || legacy || studio.Visible || roster.Active!=Partner.Cat || cursorToy == CursorToys.Default)
         {
@@ -332,6 +355,7 @@ partial class DesktopCat : Form
         {
             laserOverlay.HideOverlay();
         }
+#endif
     }
     void PickCustomCursor()
     {
@@ -391,6 +415,9 @@ partial class DesktopCat : Form
         PrepareHomePage();
 #endif
         studio.OpenNear(pt, work, BuildStudioState(monDpi));
+#if PAW_NATIVE_STUDIO
+        if(legacy&&studio.Lounge!=null&&!studio.PendingAtLaunch)studio.HomeOption("settings");
+#endif
     }
     internal static void ToggleExistingStudio(StudioWindow editor)
     {
@@ -437,6 +464,9 @@ partial class DesktopCat : Form
     }
     void SaveOptions()
     {
+#if PAW_NATIVE_STUDIO
+        if(NativeWorker)return;
+#endif
         if (test)
             return;
         try
@@ -452,6 +482,9 @@ partial class DesktopCat : Form
             Roster.AtomicWrite(config, body);
             Roster.AtomicWrite(PartnerFile, roster.Serialize());
             saved=true;
+#if PAW_NATIVE_STUDIO
+            NativeNotify("Settings");
+#endif
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
@@ -462,7 +495,10 @@ partial class DesktopCat : Form
         lang = Locale.Detect();
         string source = ReadPreference(config);
         firstRun = !test && !File.Exists(source);
-#if !PAW_CARD_LAB || PAW_RELEASE_CHANNEL
+#if PAW_NATIVE_STUDIO
+        // firstRun describes the destination, not the legacy source.
+        if(firstRun)source=NativeOptionsSource(source);
+#elif !PAW_CARD_LAB || PAW_RELEASE_CHANNEL
         if (!File.Exists(source))
         {
             string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PawCursor");
@@ -483,7 +519,11 @@ partial class DesktopCat : Form
                 string[] lines = File.ReadAllLines(source);
                 if (lines.Length > 0)
                 {
+#if PAW_NATIVE_STUDIO
+                    string[] fields=NativeOptionFields(lines[0],source,config);
+#else
                     string[] fields=lines[0].Split(',');
+#endif
                     int[] values=new int[fields.Length];
                     for(int field=0;field<fields.Length;field++)
                     {
@@ -542,7 +582,11 @@ partial class DesktopCat : Form
                     if (Path.GetFileName(source) == "settings.txt" && lines.Length >= 2)
                     {
                         string p = lines[1].Trim();
+#if PAW_NATIVE_STUDIO
+                        if (NativeCursorExists(p,source!=config)) customCursorPath = p;
+#else
                         if (File.Exists(p)) customCursorPath = p;
+#endif
                         else if (cursorToy == CursorToys.Custom) cursorToy = CursorToys.Default;
                     }
                     else if (cursorToy == CursorToys.Custom)
@@ -574,6 +618,12 @@ partial class DesktopCat : Form
     DesktopCat(EventWaitHandle stop, EventWaitHandle reopen, bool testing)
     {
         test = testing;
+#if PAW_NATIVE_STUDIO
+        // Only the empty WinForms controls can be built concurrently with
+        // verification. The model catalogue is published on this thread
+        // before outfits, settings or any dependent data are loaded.
+        NativePublishPackages();
+#endif
 #if PAW_ANIMALS
         if(!test)Outfits.Load(Path.GetDirectoryName(config));
 #if PAW_CARD_LAB
@@ -657,12 +707,19 @@ partial class DesktopCat : Form
         if(test && int.TryParse(Environment.GetEnvironmentVariable("PAWCURSOR_ACTIVE_FPS"), out testHz) &&
             testHz>=FrameLimit.Min && testHz<=FrameLimit.Max)
             frameLimit=new FrameLimit(testHz,true);
+#if PAW_NATIVE_STUDIO
+        timer.Interval=120;
+        timer.Tick+=NativeTick;
+        Shown+=NativeStart;
+        if(!NativeWorker)ConnectPackages();
+#else
         tray.Visible = !test;
         timer.Interval = 10;
         timer.Tick += ScheduleFrame;
         Shown += Start;
 #if PAW_PACKS
         if(!test)ConnectPackages();
+#endif
 #endif
         FormClosed += delegate
         {
@@ -671,7 +728,9 @@ partial class DesktopCat : Form
             ParkTalk(true);
             EndCompanionPacks();
 #endif
+#if !PAW_NATIVE_STUDIO
             CursorToys.Restore();
+#endif
             laserOverlay.HideOverlay();
             EndRenderer();
         };
@@ -739,6 +798,7 @@ partial class DesktopCat : Form
     {
         if (disposing)
         {
+#if !PAW_NATIVE_STUDIO
             CursorToys.Restore();
             if (pauseRegistered && IsHandleCreated)UnregisterHotKey(Handle,2);
             if (hotkeyRegistered && IsHandleCreated)
@@ -746,6 +806,7 @@ partial class DesktopCat : Form
                 UnregisterHotKey(Handle, 1);
                 hotkeyRegistered = false;
             }
+#endif
             shuttingDown=true;
 #if PAW_CARD_LAB
             ParkTalk(true);
@@ -1233,6 +1294,9 @@ partial class DesktopCat : Form
     [STAThread]
     static int Main(string[] args)
     {
+#if PAW_NATIVE_STUDIO
+        return NativeMain(args);
+#else
         bool test = args.Length == 1 && args[0] == "--test";
         bool login;
         if(!WindowsStartup.Parse(args,Profile,out login))return 0;
@@ -1289,5 +1353,6 @@ partial class DesktopCat : Form
         {
             CursorToys.Restore();
         }
+#endif
     }
 }
