@@ -98,8 +98,9 @@ partial class DesktopCat
     // Deliberately leave Tick detached. Exercise real raw-event accumulation
     // without reading the system cursor or displaying a window.
     sealed class FrameWakeProbe {}
-    DesktopCat(FrameWakeProbe probe)
+    DesktopCat(FrameWakeProbe probe,LaunchSignals signals=null)
     {
+        if(signals!=null){quit=signals.Quit;openRequested=signals.Open;desktopRequested=signals.Desktop;}
         config="";
         icon=(System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone();
         effects=new Effects(true);
@@ -107,6 +108,46 @@ partial class DesktopCat
     }
     internal static void CheckFrameWake()
     {
+        using(var signals=new LaunchSignals(null)){
+            Verify.Check(signals.Claim(),"isolated command owner");
+            using(var receiver=new DesktopCat(new FrameWakeProbe(),signals)){
+                var handle=receiver.Handle;
+                receiver.WatchCommands();
+                receiver.paused=true;
+                Verify.Check(receiver.ParkInterval()==500,"paused heartbeat");
+                signals.Desktop.Set();signals.Open.Set();
+                Verify.Check(System.Threading.SpinWait.SpinUntil(()=>receiver.desktopWake.Take(),2000) &&
+                    System.Threading.SpinWait.SpinUntil(()=>receiver.openWake.Take(),2000),
+                    "commands while parked");
+                Verify.Check(!receiver.openWake.Take() && !receiver.desktopWake.Take(),"command replayed");
+                signals.Quit.Set();
+                Verify.Check(System.Threading.SpinWait.SpinUntil(()=>receiver.quitWake.Take(),2000),"quit while parked");
+                Application.DoEvents();
+                Verify.Check(receiver.CanParkPointer,"pause kept raw packets");
+                receiver.middleShortcut=true;
+                Verify.Check(!receiver.CanParkPointer,"pause disabled Alt+middle");
+                receiver.paused=receiver.middleShortcut=false;
+                receiver.gameHidden=true;
+                Verify.Check(!receiver.CanParkPointer,"game edge tracking disabled");
+                receiver.gameHidden=false;
+                receiver.menuOpen=true;
+                Verify.Check(receiver.ParkInterval()==64,"menu wait");
+                receiver.menuOpen=false;
+#if PAW_CARD_LAB
+                receiver.packLocked=true;
+                Verify.Check(receiver.SuspendedFrame&&receiver.ParkInterval()==1000,"session locked");
+                receiver.packLocked=false;receiver.packSleep=true;
+                Verify.Check(receiver.SuspendedFrame&&receiver.ParkInterval()==1000,"power suspend");
+                receiver.packSleep=false;
+#endif
+                receiver.rawListening=true;
+                receiver.lastHiddenMove=10;
+                Verify.Check(receiver.HiddenInterval(10)==36 &&
+                    receiver.HiddenInterval(10+Stopwatch.Frequency)==112,"hidden polling did not settle");
+                receiver.rawListening=false;
+                Verify.Check(receiver.HiddenInterval(10+Stopwatch.Frequency)==36,"no raw input fallback");
+            }
+        }
         using(var host=new DesktopCat(new FrameWakeProbe()))
         {
             var handle=host.Handle;

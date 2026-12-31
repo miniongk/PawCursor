@@ -75,14 +75,15 @@ internal sealed class CompanionLibrary
         }
     }
 #endif
-    static void Write(string path,byte[] data)
+    static void Write(string path,byte[] data){ Write(path,data,data.Length); }
+    static void Write(string path,byte[] data,int size)
     {
         string temp=Path.Combine(Path.GetDirectoryName(path),Guid.NewGuid().ToString("N")+".partial");
         try
         {
             using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
             {
-                output.Write(data,0,data.Length);
+                output.Write(data,0,size);
                 output.Flush(true);
             }
             if(File.Exists(path))File.Replace(temp,path,null);
@@ -118,7 +119,8 @@ internal sealed class CompanionLibrary
     static void CheckGroup(CompanionPack model,ICollection<CompanionPack> rows)
     {
         if(model.Family=="")return;
-        string hash=VoiceHash(model.Call);
+        string hash=model.VoiceDigest;
+        Require(hash!=null,"A new species needs its own voice.");
 #if PAW_SPLIT
         Require(!MediaStore.KnownVoice(hash.Replace("-","")),"A new species needs a distinct call.");
 #endif
@@ -128,8 +130,8 @@ internal sealed class CompanionLibrary
             if(row.Family==model.Family)
                 Require(row.Chinese==model.Chinese && row.English==model.English && row.Model.Kind==model.Model.Kind,
                     "Conflicting companion family.");
-            else if(row.Call!=null){
-                Require(VoiceHash(row.Call)!=hash,"A new species needs its own voice.");
+            else if(row.VoiceDigest!=null){
+                Require(row.VoiceDigest!=hash,"A new species needs its own voice.");
             }
         }
     }
@@ -255,12 +257,45 @@ internal sealed class CompanionLibrary
         if(file==null)return;
         try{File.Delete(file);}catch(IOException){}catch(UnauthorizedAccessException){}
     }
+    // Only the latest accepted items can be reused. Key by the digest of
+    // the complete wire image, including the signature, never filename or mtime.
+    // An edited .verified or .paw must pass all the original checks again.
+    Dictionary<string,CompanionPack> accepted=new Dictionary<string,CompanionPack>();
+    sealed class ScanBuffer : IDisposable
+    {
+        readonly SHA256 sha=SHA256.Create();
+        internal readonly byte[] Data=new byte[CompanionPack.MaxFile];
+        internal int Size;
+        internal string Fingerprint;
+        public void Dispose(){sha.Dispose();}
+        internal CompanionPack Load(string path,string key,Dictionary<string,CompanionPack> known,
+            CompanionPack verifiedCopy,string verifiedHash){
+            Require((File.GetAttributes(path)&FileAttributes.ReparsePoint)==0,"Linked file");
+            using(var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,1)){
+                long length=input.Length;
+                Require(length>400&&length<=Data.Length,"Pack length");
+                Size=(int)length;
+                for(int at=0;at<Size;){
+                    int n=input.Read(Data,at,Size-at);
+                    Require(n>0,"Incomplete pack");at+=n;
+                }
+            }
+            Fingerprint=BitConverter.ToString(sha.ComputeHash(Data,0,Size));
+            CompanionPack item;
+            if(verifiedCopy!=null&&Fingerprint==verifiedHash)item=verifiedCopy;
+            else if(!known.TryGetValue(Fingerprint,out item))item=CompanionPack.Parse(Data,Size);
+            Require(item.Key==key,"Companion filename and identity do not match.");
+            return item;
+        }
+    }
     // Called off the UI thread after a burst of filesystem changes. Revisions
     // with the same key do not affect any other role or user settings.
     internal PawCatalog.Snapshot Scan()
     {
         lock(gate)
+        using(var buffer=new ScanBuffer())
         {
+            var reuse=new Dictionary<string,CompanionPack>();
             Prepare();
             var paths=new List<string>();
             foreach(string f in Directory.EnumerateFiles(Folder,"*.paw",SearchOption.TopDirectoryOnly))
@@ -282,15 +317,20 @@ internal sealed class CompanionLibrary
                 }
                 string cache=Path.Combine(verified,key+".verified");
                 CompanionPack old=null;
-                try{old=At(cache,key);}catch(Exception e){if(!Expected(e))throw;}
+                string oldHash=null;
+                try{
+                    if(File.Exists(cache)){
+                        old=buffer.Load(cache,key,accepted,null,null);
+                        oldHash=buffer.Fingerprint;
+                    }
+                }catch(Exception e){if(!Expected(e))throw;}
                 try
                 {
-                    byte[] data=CompanionPack.ReadFile(file);
-                    var item=CompanionPack.Parse(data);
-                    Require(item.Key==key,"Companion filename and identity do not match.");
+                    var item=buffer.Load(file,key,accepted,old,oldHash);
                     CheckRevision(old,item);
                     CheckGroup(item,rows);
-                    if(old==null||item.Digest!=old.Digest)Write(cache,data);
+                    if(old==null||item.Digest!=old.Digest)Write(cache,buffer.Data,buffer.Size);
+                    reuse[buffer.Fingerprint]=item;
                     rows.Add(item);
                     if(item.Target<0)externalCount++;
                 }
@@ -301,12 +341,14 @@ internal sealed class CompanionLibrary
                     error=key+" · "+e.Message;
                     if(old!=null)
                     {
-                        try{CheckGroup(old,rows);rows.Add(old);if(old.Target<0)externalCount++;}
+                        try{CheckGroup(old,rows);reuse[oldHash]=old;rows.Add(old);if(old.Target<0)externalCount++;}
                         catch(InvalidDataException){/* Isolate a broken family, keep the rest. */}
                     }
                 }
             }
-            return new PawCatalog.Snapshot(rows,faults,error);
+            var next=new PawCatalog.Snapshot(rows,faults,error);
+            accepted=reuse;
+            return next;
         }
     }
 }

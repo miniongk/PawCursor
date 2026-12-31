@@ -18,7 +18,11 @@ internal sealed partial class Cat
     public Cat(int density)
     {
         samples=density;w=Width*samples;h=Height*samples;
-        depth=new float[w*h];parts=new byte[w*h];pixels=new int[w*h];integral=new int[w*h];
+        depth=new float[w*h];parts=new byte[w*h];pixels=new int[w*h];
+#if PAW_RUST && !PAW_PORTABLE
+        if(RasterNative.Active==null)
+#endif
+            integral=new int[w*h];
         radius=(int)Math.Round(3.15*samples);
         softD=(int)Math.Round(2.05*samples);
         rim=new int[radius+1];
@@ -34,6 +38,9 @@ internal sealed partial class Cat
     }
     internal void ReleasePicture()
     {
+#if PAW_RUST && !PAW_PORTABLE
+        if(lighting!=null){lighting.Dispose();lighting=null;}
+#endif
         if(surface!=null){surface.Dispose();surface=null;}
         if(shadowBrush!=null){shadowBrush.Dispose();shadowBrush=null;}
     }
@@ -381,6 +388,67 @@ internal sealed partial class Cat
         }
     }
 
+    // One scratch lease spans the native filter and every shading band.
+    // Both dispatchers join all workers before returning to the caller.
+    unsafe void ShadeSurface(bool direct)
+    {
+#if PAW_RUST
+        if(RasterNative.Active!=null){
+#if PAW_PORTABLE
+            fixed(int* sums=integral)
+                ShadeNative(direct,sums);
+#else
+            using(var lease=new LightPlane.Lease(lighting??(lighting=new LightPlane(w*h))))
+                ShadeNative(direct,lease.Pointer);
+#endif
+            return;
+        }
+#endif
+        Soften();
+        Outline(border);
+        ShadeBands(direct,IntPtr.Zero);
+    }
+#if PAW_RUST
+    unsafe void ShadeNative(bool direct,int* sums)
+    {
+        PrepareNative(sums);
+        ShadeBands(direct,(IntPtr)sums);
+    }
+#endif
+    void ShadeBands(bool direct,IntPtr sums)
+    {
+        int pad=radius+softD+2;
+        dirtyX0=xMin-pad;dirtyX1=xMax+pad;
+        dirtyY0=yMin-pad;dirtyY1=yMax+pad;
+        float k=1f/samples, nz=2f*k;
+        int gap=Math.Max(1,(int)Math.Round(.6*samples)),gapW=gap*w;
+        int spanY=yMax-yMin+1;
+        if(spanY*(xMax-xMin+1)<(direct?9000:24000)||Environment.ProcessorCount<4){
+            PaintRows(yMin,yMax,gap,gapW,k,nz,sums);
+            return;
+        }
+#if PAW_RUST
+        if(direct&&RasterNative.Active!=null){
+            if(workers==null)workers=new RasterWorkers(this,gap,gapW,k,nz);
+            workers.Paint(sums);
+            return;
+        }
+#endif
+        PaintParallelRows(Math.Max(1,Math.Min(4,spanY/(direct?12:16))),spanY,gap,gapW,k,nz,sums);
+    }
+
+    // Keep the delegate out of the steady-state native frame.
+    void PaintParallelRows(int chunks,int spanY,int gap,int gapW,float k,float nz,IntPtr sums)
+    {
+        int step = (spanY + chunks - 1) / chunks;
+        Parallel.For(0, chunks, c =>
+        {
+            int ys = yMin + c * step;
+            int ye = Math.Min(yMax, ys + step - 1);
+            if (ys <= ye) PaintRows(ys, ye, gap, gapW, k, nz,sums);
+        });
+    }
+
     // Direct zero-copy desktop path: renders soft shadow + supersampled 3D surface directly
     // into DesktopCat's premultiplied ARGB DIBSection with ZERO GDI+ calls on normal frames!
     public unsafe void DrawDirect(IntPtr dibPixels, int side, Graphics g, float drawX, float drawY, float unit, int id, Posture pose, double clock)
@@ -402,50 +470,7 @@ internal sealed partial class Cat
 
         if (xMin <= xMax && yMin <= yMax)
         {
-#if PAW_RUST
-            if (RasterNative.Active != null) PrepareNative();
-            else
-#endif
-            {
-                Soften();
-                Outline(border);
-            }
-            int pad = radius + softD + 2;
-            dirtyX0 = xMin - pad; dirtyX1 = xMax + pad;
-            dirtyY0 = yMin - pad; dirtyY1 = yMax + pad;
-
-            float k = 1f / samples;
-            int gap = Math.Max(1, (int)Math.Round(.6 * samples));
-            int gapW = gap * w;
-            float nz = 2f * k;
-            int spanY = yMax - yMin + 1;
-            int area = spanY * (xMax - xMin + 1);
-            if (area >= 9000 && Environment.ProcessorCount >= 4)
-            {
-#if PAW_RUST
-                if (RasterNative.Active != null)
-                {
-                    // These constants depend only on this model's fixed density.
-                    if (workers==null) workers=new RasterWorkers(this,gap,gapW,k,nz);
-                    workers.Paint();
-                }
-                else
-#endif
-                {
-                    int chunks = Math.Max(1, Math.Min(4, spanY / 12));
-                    int step = (spanY + chunks - 1) / chunks;
-                    Parallel.For(0, chunks, c =>
-                    {
-                        int ys = yMin + c * step;
-                        int ye = Math.Min(yMax, ys + step - 1);
-                        if (ys <= ye) PaintRows(ys, ye, gap, gapW, k, nz);
-                    });
-                }
-            }
-            else
-            {
-                PaintRows(yMin, yMax, gap, gapW, k, nz);
-            }
+            ShadeSurface(true);
 
             // Resolve coverage in premultiplied alpha before compositing the shadow.
             int sxMin = Math.Max(0, xMin - radius - 2);
@@ -656,19 +681,24 @@ internal sealed partial class Cat
         return Ease.Ramp(dz, 4.2, 7.2) * .88;
     }
 
-    unsafe void PaintRows(int yStart, int yEnd, int gap, int gapW, float k, float nz)
+    unsafe void PaintRows(int yStart, int yEnd, int gap, int gapW, float k, float nz, IntPtr sums)
     {
+#if PAW_ANIMALS
+        // Dispatch the two most common materials once per band for stock
+        // coats. Custom markings and alternate rigs keep the full shader.
+        bool stock=originalSkin && look.Variety==0 && !IsWild && (animal==null || !inkPercher);
+#if PAW_CARD_LAB
+        stock=stock && myth==0 && home==0 && tide==0 && cardDye==null;
+#endif
+#endif
         fixed (byte* pParts = parts)
         fixed (float* pDepth = depth)
         fixed (int* pPix = pixels)
-#if PAW_RUST
-        fixed (int* scratch = integral)
-#endif
         {
 #if PAW_RUST
             // The coverage sums are dead now. Reuse this worker's rows for
             // the normal/light pass without allocating another image plane.
-            float* light=RasterNative.Active==null?null:(float*)scratch;
+            float* light=(float*)sums;
 #if PAW_CARD_LAB
             if(OnPlinth)light=null;
 #endif
@@ -712,7 +742,17 @@ internal sealed partial class Cat
                         float inv = 1f / (float)Math.Sqrt(dzx * dzx + dzy * dzy + nz * nz);
                         shade = (.24f * dzx + .62f * dzy + .74f * nz) * inv - .58;
                     }
-                    int color = Pigment(qx, qy, zc, id, shade);
+#if PAW_ANIMALS
+                    if(stock && id==Trunk)
+                    {
+                        int coatColor=animal==null?TrunkCoat(qx,qy,zc):TorsoInk(new V(qx,qy,zc));
+                        *ip=Velvet(coatColor,shade);
+                        continue;
+                    }
+                    int color=stock && id==Skull?HeadInk(qx,qy,zc,shade):Pigment(qx,qy,zc,id,shade);
+#else
+                    int color=Pigment(qx,qy,zc,id,shade);
+#endif
                     if (id != Trunk && id != Ear)
                     {
                         byte n1 = bp[gap], n2 = bp[-gap], n3 = bp[gapW], n4 = bp[-gapW];
@@ -735,40 +775,7 @@ internal sealed partial class Cat
     unsafe void Paint(Graphics g)
     {
         if (xMin > xMax || yMin > yMax) return;
-#if PAW_RUST
-        if(RasterNative.Active!=null)PrepareNative();
-        else
-#endif
-        {
-            Soften();
-            Outline(border);
-        }
-        int pad = radius + softD + 2;
-        dirtyX0 = xMin - pad; dirtyX1 = xMax + pad;
-        dirtyY0 = yMin - pad; dirtyY1 = yMax + pad;
-
-        float k = 1f / samples;
-        int gap = Math.Max(1, (int)Math.Round(.6 * samples));
-        int gapW = gap * w;
-        float nz = 2f * k;
-
-        int spanY = yMax - yMin + 1;
-        int area = spanY * (xMax - xMin + 1);
-        if (area >= 24000 && Environment.ProcessorCount >= 4)
-        {
-            int chunks = Math.Min(4, spanY / 16);
-            int step = (spanY + chunks - 1) / chunks;
-            Parallel.For(0, chunks, c =>
-            {
-                int ys = yMin + c * step;
-                int ye = Math.Min(yMax, ys + step - 1);
-                if (ys <= ye) PaintRows(ys, ye, gap, gapW, k, nz);
-            });
-        }
-        else
-        {
-            PaintRows(yMin, yMax, gap, gapW, k, nz);
-        }
+        ShadeSurface(false);
 
         // Snap tight dirty-rect to exact model-unit multiples of samples for bit-accurate DrawImage mapping!
         int left = Math.Max(0, (xMin - radius - 2) / samples);

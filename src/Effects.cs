@@ -89,38 +89,46 @@ sealed partial class Effects : IDisposable
             Volume = level;
             if (level == 0)
                 return;
-            var bank = new List<string>(Names);
-            bank.AddRange(Extras);
-            foreach (string name in bank)
-            {
-                int synth = Array.IndexOf(Extras, name);
-                byte[] pcm;
-#if PAW_SPLIT
-                pcm = synth >= 0 ? Pocket.Foley.Synthesize(synth) : MediaStore.Sound(name + ".wav");
-#else
-                using (Stream source = synth >= 0 ? (Stream)new MemoryStream(Pocket.Foley.Synthesize(synth), false)
-                                                   : typeof(Effects).Assembly.GetManifestResourceStream(name + ".wav"))
-                {
-                    if (source == null)
-                        throw new InvalidDataException(name);
-                    using (var input = new BinaryReader(source))
-                        pcm = input.ReadBytes((int)source.Length);
-                }
+#if !PAW_ANIMALS || !PAW_SPLIT
+            foreach(var key in Names)LoadSource(key);
+            foreach(var key in Extras)LoadSource(key);
 #endif
-                int rate=pcm.Length>=48?BitConverter.ToInt32(pcm,24):0;
-                if (pcm.Length < 48 || (rate!=22050 && rate!=24000) || BitConverter.ToInt16(pcm,22)!=1 ||
-                    BitConverter.ToInt16(pcm,20)!=1 || BitConverter.ToInt32(pcm,40)!=pcm.Length-44 ||
-                    BitConverter.ToUInt32(pcm, 36) != 0x61746164 || BitConverter.ToInt16(pcm, 34) != 16)
-                    throw new InvalidDataException("Expected PCM16 WAV: " + name);
-                for (int i = 44; i < pcm.Length - 1; i += 2)
-                {
-                    int sample = BitConverter.ToInt16(pcm, i) * level / 100;
-                    pcm[i] = (byte)sample;
-                    pcm[i + 1] = (byte)(sample >> 8);
-                }
-                players.Add(name,pcm);
-            }
         }
+    }
+    // Called while preparing the selected sound bank. A different species
+    // must not keep unrelated cat recordings or doll samples alive.
+    byte[] LoadSource(string name)
+    {
+        byte[] existing;
+        if(players.TryGetValue(name,out existing))return existing;
+        int level=Volume;
+        int synth = Array.IndexOf(Extras, name);
+        byte[] pcm;
+#if PAW_SPLIT
+        pcm = synth >= 0 ? Pocket.Foley.Synthesize(synth) : MediaStore.Sound(name + ".wav");
+#else
+        using (Stream source = synth >= 0 ? (Stream)new MemoryStream(Pocket.Foley.Synthesize(synth), false)
+                                           : typeof(Effects).Assembly.GetManifestResourceStream(name + ".wav"))
+        {
+            if (source == null)
+                throw new InvalidDataException(name);
+            using (var input = new BinaryReader(source))
+                pcm = input.ReadBytes((int)source.Length);
+        }
+#endif
+        int rate=pcm.Length>=48?BitConverter.ToInt32(pcm,24):0;
+        if (pcm.Length < 48 || (rate!=22050 && rate!=24000) || BitConverter.ToInt16(pcm,22)!=1 ||
+            BitConverter.ToInt16(pcm,20)!=1 || BitConverter.ToInt32(pcm,40)!=pcm.Length-44 ||
+            BitConverter.ToUInt32(pcm, 36) != 0x61746164 || BitConverter.ToInt16(pcm, 34) != 16)
+            throw new InvalidDataException("Expected PCM16 WAV: " + name);
+        for (int i = 44; i < pcm.Length - 1; i += 2)
+        {
+            int sample = BitConverter.ToInt16(pcm, i) * level / 100;
+            pcm[i] = (byte)sample;
+            pcm[i + 1] = (byte)(sample >> 8);
+        }
+        players.Add(name,pcm);
+        return pcm;
     }
     void Play(string name)
     {
@@ -140,7 +148,9 @@ sealed partial class Effects : IDisposable
         {
             pendingOp = 1;
 #if PAW_ANIMALS
-            players.TryGetValue(clip,out pendingAudio);
+            if(!players.TryGetValue(clip,out pendingAudio) && soundProfile<0 &&
+               (Array.IndexOf(Names,clip)>=0 || Array.IndexOf(Extras,clip)>=0))
+                pendingAudio=LoadSource(clip);
 #else
             players.TryGetValue(name,out pendingAudio);
 #endif

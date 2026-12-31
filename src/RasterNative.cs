@@ -135,6 +135,7 @@ internal sealed partial class Cat
         readonly int gap,gapW;
         readonly float k,nz;
         int started,pending;
+        IntPtr plane;
         volatile bool closing;
         Exception error;
 
@@ -162,7 +163,7 @@ internal sealed partial class Cat
         {
             // Distribute the expensive facial details across all workers.
             for(int y=owner.yMin+index*Band; y<=owner.yMax; y+=(Helpers+1)*Band)
-                owner.PaintRows(y,Math.Min(owner.yMax,y+Band-1),gap,gapW,k,nz);
+                owner.PaintRows(y,Math.Min(owner.yMax,y+Band-1),gap,gapW,k,nz,plane);
         }
 
         void Run(int index)
@@ -177,13 +178,14 @@ internal sealed partial class Cat
             }
         }
 
-        internal void Paint()
+        internal void Paint(IntPtr sums)
         {
+            plane=sums;
             error=null;
             pending=Helpers;
             foreach(AutoResetEvent signal in wake)signal.Set();
             try { Draw(0); }
-            finally { finished.WaitOne(); }
+            finally { finished.WaitOne(); plane=IntPtr.Zero; }
             if(error!=null)throw new AggregateException(error);
         }
 
@@ -232,7 +234,38 @@ internal sealed partial class Cat
     }
 #endif
 
-    unsafe void PrepareNative()
+#if !PAW_PORTABLE
+    // This is a scratch plane, never a cache. A postcard uses 5.7 MiB at
+    // density six. Return its pages on closing the preview even if the UI
+    // retains the renderer for reuse. VirtualAlloc only touches used rows.
+    sealed class LightPlane : Microsoft.Win32.SafeHandles.SafeHandleZeroOrMinusOneIsInvalid
+    {
+        [DllImport("kernel32.dll",SetLastError=true)]
+        static extern IntPtr VirtualAlloc(IntPtr address,UIntPtr size,uint kind,uint protection);
+        [DllImport("kernel32.dll")]
+        static extern bool VirtualFree(IntPtr address,UIntPtr size,uint kind);
+        internal LightPlane(int count):base(true){
+            SetHandle(VirtualAlloc(IntPtr.Zero,(UIntPtr)checked((uint)count*4),0x3000,4));
+            if(IsInvalid)throw new OutOfMemoryException();
+        }
+        protected override bool ReleaseHandle(){return VirtualFree(handle,UIntPtr.Zero,0x8000);}
+        // Parallel shading can outlast a re-entrant window close.
+        internal struct Lease : IDisposable {
+            readonly LightPlane plane;
+            internal Lease(LightPlane current){
+                plane=current;
+                if(current!=null){
+                    bool held=false;
+                    current.DangerousAddRef(ref held);
+                }
+            }
+            internal unsafe int* Pointer {get{return plane==null?null:(int*)plane.DangerousGetHandle();}}
+            public void Dispose(){if(plane!=null)plane.DangerousRelease();}
+        }
+    }
+    LightPlane lighting;
+#endif
+    unsafe void PrepareNative(int* sums)
     {
         byte[] keep=null;
 #if PAW_ANIMALS
@@ -240,9 +273,11 @@ internal sealed partial class Cat
 #endif
         fixed(byte* ids=parts, preserve=keep)
         fixed(float* z=depth)
-        fixed(int* colors=pixels, sums=integral, offsets=rim)
+        fixed(int* colors=pixels, offsets=rim)
+        {
             RasterNative.Active.Filter(ids,z,colors,sums,w,h,xMin,xMax,yMin,yMax,
                 softD,radius,RenderOutline?offsets:null,border,preserve);
+        }
     }
 }
 #endif

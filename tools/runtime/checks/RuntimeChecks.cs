@@ -54,6 +54,21 @@ static class RuntimeChecks
         string live=Path.Combine(lib.Folder,Key+".paw");
         Need(File.Exists(live)&&lib.Scan().Faults==0,"Canonical filename");
         Need(lib.Import(v1).Digest==pack.Digest&&lib.Scan().Extras.Length==1,"duplicate import");
+        var cached=lib.Scan().Find(Key);
+        Need(Object.ReferenceEquals(cached,lib.Scan().Find(Key)),"reuse unchanged model metadata");
+        var copyForMixer=cached.MixerCopy();
+        copyForMixer[45]^=1;
+        Need(CompanionLibrary.VoiceHash(cached.Call)==cached.VoiceDigest,"mixing does not mutate library voice");
+        DateTime stamp=File.GetLastWriteTimeUtc(live);
+        var modified=(byte[])bytes.Clone();
+        modified[modified.Length-1]^=1;
+        File.WriteAllBytes(live,modified);
+        File.SetLastWriteTimeUtc(live,stamp);
+        var fallback=lib.Scan();
+        Need(fallback.Faults==1&&fallback.Find(Key).Digest==pack.Digest,
+             "same length and mtime, changed signature must still be rejected");
+        File.WriteAllBytes(live,bytes);
+        Need(lib.Scan().Faults==0,"recover unchanged live file");
         if(File.Exists(Case("invalid"))){
             foreach(string c in new[]{"invalid","wrong","broken","conflict"}){
                 string item=Case(c);
@@ -96,6 +111,18 @@ static class RuntimeChecks
             Application.SetCompatibleTextRenderingDefault(false);
             MediaStore.VerifyAll();
             CheckDisk();
+#if PAW_RELEASE_CHANNEL
+            var stock=new CompanionLibrary(Path.Combine(folder,"bundled"));
+            stock.InstallStarters();
+            var bundled=stock.Scan();
+            Need(bundled.Extras.Length==36&&bundled.Faults==0,"read all signed starters");
+            foreach(var item in bundled.Extras){
+                byte[] sample=item.MixerCopy();
+                Need(sample!=null&&CompanionLibrary.VoiceHash(sample)==item.VoiceDigest,"exact original call "+item.Key);
+                sample[44]^=1;
+                Need(CompanionLibrary.VoiceHash(item.MixerCopy())==item.VoiceDigest,"isolated gain "+item.Key);
+            }
+#endif
             DesktopCat.CheckLivePacks(folder);
             Console.WriteLine("PASS {0} assertions",count);return 0;
         }

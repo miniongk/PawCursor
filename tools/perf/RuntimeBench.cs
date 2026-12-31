@@ -187,10 +187,48 @@ static class RuntimeBench
             }
         }
     }
+#if PAW_RUST
+    // Isolate the hot caller from the WinForms message pump and one-off
+    // model construction, without changing the normal benchmark CSV.
+    static void SteadyAllocations()
+    {
+        if(Cat.PocketRasterEntry==IntPtr.Zero)throw new InvalidOperationException("Native raster required");
+        var counter=typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread",Type.EmptyTypes);
+        if(counter==null)throw new NotSupportedException("Thread allocation counter unavailable");
+        var allocated=(Func<long>)Delegate.CreateDelegate(typeof(Func<long>),counter);
+        const int frames=240;
+        foreach(int id in new[]{0,GetId("hamster-winter")})
+        {
+            var role=Partner.New(0,id);
+            role.Spot=Partner.Classic;
+            var guide=Pocket.DesktopGuide.ForDesktop();
+            var actor=Actor();
+            float unit=role.ClassicScale*1.5f;
+            using(var stage=new Stage(unit))
+            {
+                long start=allocated();
+                for(int n=0;n<frames+60;n++)
+                {
+                    if(n==60)start=allocated();
+                    var sample=Input(id,n,unit);
+                    sample.press=sample.scroll=0;
+                    guide.Cat(actor,role,new RectangleF(0,0,1920,1080),1.5f,sample);
+                    stage.Draw(id,actor.pose,sample.time,actor.x,actor.y);
+                }
+                long bytes=allocated()-start;
+                Console.WriteLine("id={0} frames={1} caller_bytes={2}",id,frames,bytes);
+                if(bytes!=0)throw new InvalidOperationException("Steady movement allocated on the drawing thread");
+            }
+        }
+    }
+#endif
     [STAThread] public static int Main(string[] args)
     {
         CultureInfo.CurrentCulture=En;
         AppDomain.MonitoringIsEnabled=true;
+#if PAW_RUST
+        if(args.Length==1&&args[0]=="--steady"){SteadyAllocations();return 0;}
+#endif
         if(args.Length==2&&args[0]=="--host")DesktopCat.CompareHost(int.Parse(args[1],En));
         else if(args.Length==2&&args[0]=="--extended")Extended(args[1]);
         else if(args.Length==2&&args[0]=="--proof")Proof(args[1]);

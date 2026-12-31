@@ -286,7 +286,10 @@ partial class DesktopCat
         }
         if(option=="pauseKey")pauseKey=id;
         if(option=="studioKey")studioShortcut=!studioShortcut;
-        if(option=="middleKey")middleShortcut=!middleShortcut;
+        if(option=="middleKey"){
+            middleShortcut=!middleShortcut;
+            if(started && !test)ParkPointer(CanParkPointer);
+        }
         if(option=="reduce")reducedMotion=!reducedMotion;
         if(option=="frameRate")
         {

@@ -80,14 +80,52 @@ partial class DesktopCat
     int autoHz=60;
     long motionUntil;
     bool wakePending;
-    bool SuspendedFrame {get{return paused || fullscreen || gameHidden || menuOpen || legacy || PanelOpen;}}
+    bool SessionAtRest {get{
+#if PAW_CARD_LAB
+        return packSleep||packLocked;
+#else
+        return false;
+#endif
+    }}
+    bool SuspendedFrame {get{return paused || fullscreen || gameHidden || menuOpen || legacy || SessionAtRest || PanelOpen;}}
+    bool asleep;
+    long lastHiddenMove;
+
+    // The hidden companion has no pixels to advance. Poll slowly only after
+    // motion stops. Raw input wakes it immediately on the next movement. If
+    // raw input is unavailable, keep the original polling latency.
+    int HiddenInterval(long now)
+    {
+        return rawListening && now-lastHiddenMove>Stopwatch.Frequency/3?112:36;
+    }
+    int ParkInterval()
+    {
+        if(SessionAtRest)return 1000;
+        if(menuOpen)return 64;
+        if(legacy)return 180;
+        if(paused)return 500;
+        if(PanelOpen){
+#if PAW_CARD_LAB
+            // Align with the real reward deadline, independent of the
+            // Studio's animation timer. Keep pending sync requests responsive.
+            if(companionPacks!=null)
+                return (int)Math.Max(16,Math.Min(500,packTick-clock.ElapsedMilliseconds));
+#endif
+            return 250;
+        }
+        if(fullscreen)return (int)Math.Max(16,Math.Min(240,Math.Ceiling((checkScreenAt-clock.Elapsed.TotalSeconds)*1000)));
+        return timer.Interval; // hidden game pointer has its own restore cadence
+    }
     void WakeForInput(bool action)
     {
         // Keep clicks and wheel deltas in the existing input accumulator.
         // Coalesce motion reports, which can arrive thousands of times/s.
         if(test || shuttingDown || !started || (!action && roster.Current.Fixed))return;
         if(SuspendedFrame)return;
-        if(!action && guide.Alpha==0)return;
+        if(guide.Alpha==0){
+            lastHiddenMove=clock.ElapsedTicks;
+            if(!action && timer.Interval<=36)return;
+        }
         if(!reducedMotion && !useFormsTimer)
             motionUntil=clock.ElapsedTicks+Stopwatch.Frequency/12;
         if(timer.Interval<=12 || !timer.Enabled || wakePending)return;
@@ -124,8 +162,20 @@ partial class DesktopCat
         if (SuspendedFrame)
         {
             motionUntil=nextPaint=0;
+            if(!test){
+                ParkPointer(CanParkPointer);
+                timer.Interval=ParkInterval();
+            }
             timer.Start();
             return;
+        }
+        if(!test && guide.Alpha==0
+#if PAW_CARD_LAB
+            && giving==null && packDrop==null
+#endif
+        ){
+            timer.Interval=HiddenInterval(now);
+            motionUntil=0;
         }
         if ((!automatic && !frameLimit.Enabled) || reducedMotion || useFormsTimer || !ActiveCadence(now))
         {

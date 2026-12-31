@@ -40,6 +40,9 @@ internal sealed partial class CardRoom
     internal void JoinHome(StudioWindow host,Partner role,bool ready,Func<StudioSession,string> apply){
         Text="PawCursor Studio";AccessibleName=Text;
         parentStudio=host;applyFit=apply;figuresReady=ready;
+#if PAW_ANIMALS && !PAW_PORTABLE
+        if(host!=null)roomArt=host.TakeWarmArtwork();
+#endif
         session=new StudioSession(book,closet,role);
         strip=new StudioIndex(session);
         packet=book.SuggestTheme(DailyMode&&session.Prefs.Held>=0?session.Prefs.Held:0);
@@ -55,7 +58,6 @@ internal sealed partial class CardRoom
             if(EditKey(e.KeyData))e.SuppressKeyPress=true;
         };
         Controls.Add(homeEdit);
-        ReadStudioArt();
         if(session.Prefs.Unread)Notify("预览偏好正被占用，暂时无法读取寄存标记");
     }
     internal void HostOptions(bool paused,bool muted,bool quiet,bool figures){
@@ -89,8 +91,8 @@ internal sealed partial class CardRoom
     void DisposeHome(){
         CancelFanWrite();
         if(session==null)return;
-        session=null;applyFit=null;parentStudio=null;
         ReleaseStudioArt();
+        session=null;applyFit=null;parentStudio=null;
     }
     void HomeTick(){
         float dt=(float)(oldFrame<0?.016:Math.Min(.085,Math.Max(0,now-oldFrame)));oldFrame=now;

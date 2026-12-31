@@ -59,37 +59,64 @@ sealed partial class Effects
     }
     static Layer L(byte[] pcm,double speed,double gain){return new Layer(pcm,speed,gain,0);}
     static Layer L(byte[] pcm,double speed,double gain,double wait){return new Layer(pcm,speed,gain,wait);}
+    byte[] SourceClip(string name){
+#if PAW_SPLIT && !PAW_PORTABLE
+        return LoadSource(name);
+#else
+        return players[name];
+#endif
+    }
+    // Bound transient mixing storage even for long recordings. Replaying
+    // phases in the original order preserves the exact normalized samples.
+    [ThreadStatic] static double[] mixScratch;
     static byte[] RenderLayers(params Layer[] clips){
         int count=0;
         foreach(var clip in clips){
             int n=(int)Math.Ceiling(((clip.Data.Length-44)/2-1)/clip.Rate);
             count=Math.Max(count,(int)(clip.Delay*Hz)+n+1);
         }
-        double[] work=new double[count];
-        foreach(var clip in clips){
-            int head=(int)(clip.Delay*Hz);
-            double phase=0;
-            int end=(clip.Data.Length-44)/2-1;
-            byte[] w=clip.Data;
-            for(int i=head;i<count&&phase<end;i++,phase+=clip.Rate){
-                int idx=(int)phase,offset=44+2*idx;
-                int a=(short)(w[offset]|w[offset+1]<<8),b=(short)(w[offset+2]|w[offset+3]<<8);
-                work[i]+=(a+(b-a)*(phase-idx))*clip.Gain;
-            }
-        }
+        const int block=2048;
+        double[] work=mixScratch??(mixScratch=new double[block]);
+        double[] phases=new double[clips.Length];
         byte[] pcm=new byte[44+count*2];
         Array.Copy(clips[0].Data,pcm,44);
         Buffer.BlockCopy(BitConverter.GetBytes(pcm.Length-8),0,pcm,4,4);
         Buffer.BlockCopy(BitConverter.GetBytes(Hz),0,pcm,24,4);
         Buffer.BlockCopy(BitConverter.GetBytes(Hz*2),0,pcm,28,4);
         Buffer.BlockCopy(BitConverter.GetBytes(count*2),0,pcm,40,4);
-        double top=1;
-        for(int i=0;i<count;i++)top=Math.Max(top,Math.Abs(work[i]));
-        double norm=Math.Min(1,28200/top);
-        for(int j=0,i=44;j<count;j++,i+=2){
-            double ramp=Math.Min(1,Math.Min(j,count-1-j)/54.0);
-            int v=(int)(work[j]*norm*ramp);
-            pcm[i]=(byte)v;pcm[i+1]=(byte)(v>>8);
+        double top=1,norm=1;
+        for(int pass=0;pass<2;pass++){
+            if(pass!=0){
+                norm=Math.Min(1,28200/top);
+                Array.Clear(phases,0,phases.Length);
+            }
+            for(int start=0;start<count;start+=block){
+                int size=Math.Min(block,count-start);
+                Array.Clear(work,0,size);
+                for(int k=0;k<clips.Length;k++){
+                    var clip=clips[k];
+                    int head=Math.Max(0,(int)(clip.Delay*Hz)-start);
+                    double phase=phases[k];
+                    byte[] w=clip.Data;
+                    int end=(w.Length-44)/2-1;
+                    for(int i=head;i<size&&phase<end;i++,phase+=clip.Rate){
+                        int idx=(int)phase,offset=44+2*idx;
+                        int a=(short)(w[offset]|w[offset+1]<<8),b=(short)(w[offset+2]|w[offset+3]<<8);
+                        work[i]+=(a+(b-a)*(phase-idx))*clip.Gain;
+                    }
+                    phases[k]=phase;
+                }
+                if(pass==0){
+                    for(int i=0;i<size;i++)top=Math.Max(top,Math.Abs(work[i]));
+                }else{
+                    for(int i=0;i<size;i++){
+                        int j=start+i;
+                        double ramp=Math.Min(1,Math.Min(j,count-1-j)/54.0);
+                        int v=(int)(work[i]*norm*ramp);
+                        pcm[44+j*2]=(byte)v;pcm[45+j*2]=(byte)(v>>8);
+                    }
+                }
+            }
         }
         return pcm;
     }
@@ -113,9 +140,13 @@ sealed partial class Effects
         performing="";pendingStep=false;stepAt=movedAt=-100;AuditedClip=null;
         familyVoice=family==0?Voice(id):family==1?"bubu":family==2?"balls":"pair";
         lock(gate){
+#if PAW_SPLIT && !PAW_PORTABLE
+            players.Clear();
+#else
             var evict=new List<string>();
             foreach(string key in players.Keys)if(key[0]=='@')evict.Add(key);
             foreach(string key in evict)players.Remove(key);
+#endif
 #if PAW_CARD_LAB
             if(family==Partner.Cat&&cardPersona>0)CardBank(cardPersona);
             else
@@ -152,8 +183,8 @@ sealed partial class Effects
         var texture=SurfaceSound.Of(source);
         byte[] call;
 #if PAW_PACKS
-        if(pack!=null&&pack.Call!=null){
-            call=(byte[])pack.Call.Clone();
+        if(pack!=null&&pack.VoiceDigest!=null){
+            call=pack.MixerCopy();
             for(int j=44;j<call.Length;j+=2){
                 int sample=BitConverter.ToInt16(call,j)*Volume/100;
                 call[j]=(byte)sample;call[j+1]=(byte)(sample>>8);
@@ -162,14 +193,14 @@ sealed partial class Effects
                 texture.Air,texture.Interval*pack.Scale);
         }else
 #endif
-        call=cat?players[Cat.UsesChirp(id)?"chirp":"meow"]:Resource(source,Volume);
+        call=cat?SourceClip(Cat.UsesChirp(id)?"chirp":"meow"):Resource(source,Volume);
         double gap=texture.Interval;
         byte[] brief=milk?Resource("hmm",Volume):call;
         byte[] laugh=milk?Resource("laugh",Volume):call;
-        byte[] impact=cat?players["tap"]:texture.Make(0,Volume);
-        byte[] landing=cat?players["drop"]:texture.Make(1,Volume);
-        byte[] brush=cat?players["rub"]:texture.Make(2,Volume);
-        byte[] movement=cat?players["tumble"]:texture.Make(3,Volume);
+        byte[] impact=cat?SourceClip("tap"):texture.Make(0,Volume);
+        byte[] landing=cat?SourceClip("drop"):texture.Make(1,Volume);
+        byte[] brush=cat?SourceClip("rub"):texture.Make(2,Volume);
+        byte[] movement=cat?SourceClip("tumble"):texture.Make(3,Volume);
         bool swims=spec!=null&&Grove.Swimmer(spec.Guest);
         bool glides=wings||name=="snake"||swims;
         byte[] motion=swims?movement:glides?call:movement;
@@ -228,12 +259,12 @@ sealed partial class Effects
         if(name=="ferret"||name=="weasel")
             Mix("rub",L(brush,1.28*m,.58),L(impact,1.17*m,.5,.155),L(brief,1.09*note,gain*.52,.25));
         if(cat){
-            Mix("dizzy",L(players["fall"],shape*.965,.755),L(landing,m,.684,.426));
-            Mix("rub",L(players["purr"],shape,.881));
-            Mix("happy",L(players["purr"],shape*1.066,.84),L(call,shape*1.06,.595,.12));
-            Mix("love",L(players["purr"],shape*.967,.772));
-            Mix("nap",L(players["sleep"],shape,.918));
-            Mix("rise",L(players["chirp"],note,.773));
+            Mix("dizzy",L(SourceClip("fall"),shape*.965,.755),L(landing,m,.684,.426));
+            Mix("rub",L(SourceClip("purr"),shape,.881));
+            Mix("happy",L(SourceClip("purr"),shape*1.066,.84),L(call,shape*1.06,.595,.12));
+            Mix("love",L(SourceClip("purr"),shape*.967,.772));
+            Mix("nap",L(SourceClip("sleep"),shape,.918));
+            Mix("rise",L(SourceClip("chirp"),note,.773));
         }
         if(milk){
             Mix("rub",L(brush,.889,.72),L(brief,note*.957,.736,.24),L(brush,.941,.603,.74));
@@ -299,10 +330,10 @@ sealed partial class Effects
         double k=(balls?1.083:pair?.982:.937)*(1+.021*((id*11)%13-6));
         var texture=SurfaceSound.Of(familyVoice);
         byte[] impact=texture.Make(0,Volume),light=texture.Make(2,Volume);
-        byte[] pop=RenderLayers(L(players["pop"],k,.75),L(impact,k,.52)),
+        byte[] pop=RenderLayers(L(SourceClip("pop"),k,.75),L(impact,k,.52)),
             soft=texture.Make(3,Volume),land=texture.Make(1,Volume),
-            sweet=RenderLayers(L(players["love"],k,.83),L(light,k,.63,.07)),
-            chime=RenderLayers(L(players["cheer"],k,.77),L(impact,k,.83,.075));
+            sweet=RenderLayers(L(SourceClip("love"),k,.83),L(light,k,.63,.07)),
+            chime=RenderLayers(L(SourceClip("cheer"),k,.77),L(impact,k,.83,.075));
         Mix("pop",L(pop,k,.99),L(land,k*.856,.48,.041));
         Mix("love",L(sweet,k,.88),L(pop,k*1.35,.62,.127));
         Mix("over",L(soft,k,.95),L(land,k*.95,.76,.217),L(pop,k,.51,.314));
@@ -319,12 +350,12 @@ sealed partial class Effects
             Mix("pop",L(pop,k,.95),L(pop,k*.84,.69,.088),L(pop,k*1.13,.604,.182));
         }
         if(pair){
-            Mix("pop",L(pop,k,.91),L(players["pat"],1.07,.62,.141));
-            Mix("cheer",L(chime,k,.814),L(players["chirp"],1.112,.633,.141));
-            Mix("love",L(sweet,k,.9),L(players["purr"],1.053,.62,.147));
-            Mix("nap",L(soft,.62,.59),L(players["sleep"],1.086,.53,.32));
-            Mix("chase",L(pop,k,.95),L(players["tap"],1.12,.74,.084),L(land,.95,.7,.214),L(players["tap"],.95,.61,.386));
-            Mix("settle",L(land,.72,.77),L(players["purr"],1.104,.54,.18));
+            Mix("pop",L(pop,k,.91),L(SourceClip("pat"),1.07,.62,.141));
+            Mix("cheer",L(chime,k,.814),L(SourceClip("chirp"),1.112,.633,.141));
+            Mix("love",L(sweet,k,.9),L(SourceClip("purr"),1.053,.62,.147));
+            Mix("nap",L(soft,.62,.59),L(SourceClip("sleep"),1.086,.53,.32));
+            Mix("chase",L(pop,k,.95),L(SourceClip("tap"),1.12,.74,.084),L(land,.95,.7,.214),L(SourceClip("tap"),.95,.61,.386));
+            Mix("settle",L(land,.72,.77),L(SourceClip("purr"),1.104,.54,.18));
         }
     }
     string ResolveClip(string name){

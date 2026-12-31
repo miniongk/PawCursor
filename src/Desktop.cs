@@ -85,7 +85,15 @@ partial class DesktopCat : Form
         // Re-read work area and scale on the next draw after a display,
         // taskbar or DPI change, without reallocating from inside WndProc.
 #if PAW_CARD_LAB
-        if(m.Msg==0x2b1||m.Msg==0x218)PackWindowMessage(m.Msg,m.WParam.ToInt32());
+        if(m.Msg==0x2b1||m.Msg==0x218){
+            bool resting=SessionAtRest;
+            PackWindowMessage(m.Msg,m.WParam.ToInt32());
+            if(resting!=SessionAtRest && started && !shuttingDown){
+                // Avoid rendering or changing windows inside a power message.
+                timer.Interval=10;
+                nextPaint=motionUntil=0;
+            }
+        }
 #endif
         if(m.Msg==0x007e || m.Msg==0x001a || m.Msg==0x02e0)displayChanged=true;
         if (m.Msg == FrameReadyMessage)
@@ -135,14 +143,43 @@ partial class DesktopCat : Form
     }
     [DllImport("user32.dll")] static extern bool RegisterRawInputDevices(Device[] dev, uint n, uint size);
     [DllImport("user32.dll")] static extern uint GetRawInputData(IntPtr h, uint command, byte[] data, ref uint size, uint header);
+    bool rawParked;
+    long retryPointerAt;
+    bool ListenForPointer(bool listen)
+    {
+        var device=new Device{page=1,usage=2,flags=listen?0x100u:1u,target=listen?Handle:IntPtr.Zero};
+        return RegisterRawInputDevices(new[]{device},1,(uint)Marshal.SizeOf(typeof(Device)));
+    }
+    bool CanParkPointer {
+        get{return SessionAtRest || legacy || !middleShortcut&&(paused || fullscreen || PanelOpen);}
+    }
+    void ParkPointer(bool park)
+    {
+        if(park){
+            // RIDEV_REMOVE needs a null target. A hidden in-game pointer
+            // still needs raw edge tracking and is deliberately excluded.
+            if(rawListening && ListenForPointer(false)){
+                rawParked=true;rawListening=false;
+            }
+        }else if(rawParked && clock.ElapsedMilliseconds>=retryPointerAt){
+            // Poll buttons during a transient registration failure and retry
+            // gently so wheel events can return without restarting the app.
+            rawListening=ListenForPointer(true);
+            rawParked=!rawListening;
+            retryPointerAt=rawListening?0:clock.ElapsedMilliseconds+2000;
+        }
+    }
     void ReadWheel(IntPtr h)
     {
+        // WM_INPUT can arrive at 8000 Hz. Leave cleanup to DefWindowProc,
+        // without copying each packet while the desktop is suspended.
+        if(test || shuttingDown || SessionAtRest || legacy || menuOpen)return;
+        if(!middleShortcut && (paused || fullscreen || studio.Visible))return;
         uint offset = (uint)(8 + 2 * IntPtr.Size), len = 64;
         uint read = GetRawInputData(h, 0x10000003, rawBuf, ref len, offset);
         if (read == UInt32.MaxValue || read < offset + 8 || len > 64 || rawBuf[0] != 0)
             return;
         int pos = (int)offset + 4;
-        if(test || shuttingDown) return;
         int flags = BitConverter.ToUInt16(rawBuf, pos);
         int pressed = (flags & 1) | ((flags & 4) >> 1) | ((flags & 16) >> 2);
         if (middleShortcut && (pressed & 4) != 0 && Down(0x12))
@@ -645,7 +682,8 @@ partial class DesktopCat : Form
         {
             if (!test)
             {
-                rawListening = RegisterRawInputDevices(new[] { new Device { page = 1, usage = 2, flags = 0x100, target = Handle } }, 1, (uint)Marshal.SizeOf(typeof(Device)));
+                WatchCommands();
+                rawListening=ListenForPointer(true);
                 CheckLegacy(true);
                 if (!legacy) RegisterShortcut();
                 UpdateTrayHint();
@@ -716,6 +754,7 @@ partial class DesktopCat : Form
 #if PAW_PACKS
             StopPackages();
 #endif
+            StopCommands();
             probe.Stop();
             ReleasePacer();
             timer.Dispose();
@@ -870,13 +909,69 @@ partial class DesktopCat : Form
         }
         priorVol = vol;
     }
+    // Event-driven single-instance commands. Keep coalescing on the UI
+    // thread even when the companion is paused, sleeping or Studio is open.
+    // An active frame never has to poll three kernel handles.
+    sealed class CommandWake : IDisposable
+    {
+        readonly DesktopCat owner;
+        readonly RegisteredWaitHandle registration;
+        int pending;
+        internal CommandWake(DesktopCat owner,EventWaitHandle signal)
+        {
+            this.owner=owner;
+            registration=ThreadPool.RegisterWaitForSingleObject(signal,Receive,null,Timeout.Infinite,false);
+        }
+        void Receive(object unused,bool timeout)
+        {
+            if(Interlocked.Exchange(ref pending,1)!=0)return;
+            try{owner.BeginInvoke((Action)owner.DispatchCommands);}
+            catch(InvalidOperationException){} // HWND retired; next Tick drains pending commands.
+        }
+        internal bool Take(){return Volatile.Read(ref pending)!=0 && Interlocked.Exchange(ref pending,0)!=0;}
+        public void Dispose(){registration.Unregister(null);}
+    }
+    CommandWake quitWake,desktopWake,openWake;
+    void WatchCommands()
+    {
+        if(quit!=null)quitWake=new CommandWake(this,quit);
+        if(desktopRequested!=null)desktopWake=new CommandWake(this,desktopRequested);
+        if(openRequested!=null)openWake=new CommandWake(this,openRequested);
+    }
+    void StopCommands()
+    {
+        if(quitWake!=null){quitWake.Dispose();quitWake=null;}
+        if(desktopWake!=null){desktopWake.Dispose();desktopWake=null;}
+        if(openWake!=null){openWake.Dispose();openWake=null;}
+    }
+    void DispatchCommands()
+    {
+        if(!shuttingDown && !IsDisposed && !drawing)CheckCommands();
+    }
+    bool CheckCommands()
+    {
+        if(quitWake!=null?quitWake.Take():quit!=null && quit.WaitOne(0)){Close();return false;}
+        if(test||!started)return true;
+        if((desktopWake!=null?desktopWake.Take():desktopRequested!=null && desktopRequested.WaitOne(0)) && studio.Visible && !legacy)
+        {
+#if PAW_CARD_LAB
+            if(cards==null&&!studio.PendingAtLaunch)
+#endif
+            studio.HidePanel();
+        }
+        if(openWake!=null?openWake.Take():openRequested!=null && openRequested.WaitOne(0))
+        {
+#if PAW_CARD_LAB
+            BeginInvoke((Action)ReopenCardLab);
+#else
+            if(studio.Visible)studio.Activate();else ToggleStudio();
+#endif
+        }
+        return true;
+    }
     void Tick(bool paint)
     {
-        if (quit.WaitOne(0))
-        {
-            Close();
-            return;
-        }
+        if(!CheckCommands())return;
         if (!started)
         {
             if (clock.Elapsed.TotalSeconds > 25)
@@ -885,20 +980,22 @@ partial class DesktopCat : Form
         }
         if (!test)
         {
-            if (desktopRequested.WaitOne(0) && studio.Visible && !legacy)
+            if(SessionAtRest)
             {
-#if PAW_CARD_LAB
-                if(cards==null&&!studio.PendingAtLaunch)
-#endif
-                studio.HidePanel();
+                if(!asleep){
+                    asleep=true;
+                    rawPress=wheel=priorVol=0;
+                    Withdraw(false);
+                }
+                return;
             }
-            if (openRequested.WaitOne(0))
+            if(asleep)
             {
-#if PAW_CARD_LAB
-                BeginInvoke((Action)ReopenCardLab);
-#else
-                if(studio.Visible)studio.Activate();else ToggleStudio();
-#endif
+                asleep=false;
+                last=clock.Elapsed.TotalSeconds;
+                priorButtons=MouseButtonsDown();
+                dragging=false;
+                checkScreenAt=inspectAt=0;
             }
             if (clock.Elapsed.TotalSeconds>=legacyPoll) CheckLegacy(false);
 #if PAW_CARD_LAB
@@ -912,6 +1009,7 @@ partial class DesktopCat : Form
                 return;
             }
             if (SuspendForFullscreen())return;
+            if(rawParked)ParkPointer(false);
         }
         if (drawing) return;
         drawing = true;

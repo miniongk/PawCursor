@@ -93,6 +93,23 @@ sealed partial class StudioWindow : Form
     readonly Timer stageTimer = new Timer();
 #if PAW_ANIMALS
     readonly Timer galleryIdle=new Timer {Interval=1200};
+#if PAW_CARD_LAB
+    CardRoom.RoomArt warmArtwork;
+    internal CardRoom.RoomArt TakeWarmArtwork(){
+        var art=warmArtwork;warmArtwork=null;return art;
+    }
+    internal bool KeepWarmArtwork(CardRoom.RoomArt art){
+        if(Disposing||IsDisposed||Visible||Lounge!=null||warmArtwork!=null)return false;
+        warmArtwork=art;
+        // A draw can finish after HidePanel has already started or even
+        // drained the idle timer. Always guarantee a release callback.
+        galleryIdle.Start();
+        return true;
+    }
+    void DropWarmArtwork(){
+        if(warmArtwork!=null){warmArtwork.Dispose();warmArtwork=null;}
+    }
+#endif
 #endif
     readonly Stopwatch watch = Stopwatch.StartNew();
     readonly Companions cast = new Companions();
@@ -281,6 +298,9 @@ sealed partial class StudioWindow : Form
         galleryIdle.Stop();
         if(!Visible && !Disposing && !IsDisposed)
         {
+#if PAW_CARD_LAB
+            DropWarmArtwork();
+#endif
             ClearCatalogArt();
             Shelf.Release();
             ReleaseRenderer(ref previewCat,stageScratch,false);
@@ -351,6 +371,9 @@ sealed partial class StudioWindow : Form
             stageTimer.Stop();
 #if PAW_CARD_LAB
             DropHome();
+#if PAW_ANIMALS
+            DropWarmArtwork();
+#endif
 #endif
             RetireStudio(true);
 #if PAW_ANIMALS

@@ -13,6 +13,8 @@ sealed partial class Effects
     internal void CheckBanks(int volume)
     {
         SetVolume(volume);
+        foreach(var key in Names)LoadSource(key);
+        foreach(var key in Extras)LoadSource(key);
         foreach(var clip in players.OrderBy(p=>p.Key))
             MediaChecks.Hash(volume+"-base-"+clip.Key,clip.Value);
         foreach(var role in FusionChecks.Gallery().Concat(new[]{Partner.New(Partner.Pair,0)}))

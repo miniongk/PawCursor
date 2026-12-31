@@ -266,8 +266,8 @@ sealed partial class Effects
         switch(key){
             // Retain the original family calls for domestic cats and dogs.
             case "dog":return Resource("dog",Volume);
-            case "cat":return players["meow"];
-            case "chirp":return players["chirp"];
+            case "cat":return SourceClip("meow");
+            case "chirp":return SourceClip("chirp");
             case "brush":return brush;
             case "ruffle":return RenderLayers(L(brush,1.19,.69),L(movement,1.07,.86,.084),L(brush,.92,.47,.245));
             case "rustle":return RenderLayers(L(movement,.85,.69),L(brush,.71,.89,.134));

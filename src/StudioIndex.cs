@@ -23,7 +23,7 @@ internal sealed class StudioIndex
     };
     readonly StudioSession session;
     readonly CardBook book;
-    readonly Dictionary<string,CardSeries.Entry> catalogue=new Dictionary<string,CardSeries.Entry>();
+    Dictionary<string,CardSeries.Entry> catalogue;
     readonly Dictionary<string,string> terms=new Dictionary<string,string>();
     readonly Dictionary<string,PetCard> samples=new Dictionary<string,PetCard>();
     readonly Dictionary<string,PetCard> recent=new Dictionary<string,PetCard>();
@@ -31,7 +31,6 @@ internal sealed class StudioIndex
     internal int SeenCount;
     internal StudioIndex(StudioSession s){
         session=s;book=s.Album;
-        foreach(var e in book.Entries)catalogue[e.Plate]=e;
     }
     string Terms(CardSeries.Entry e){
         if(e==null)return "";
@@ -212,6 +211,12 @@ internal sealed class StudioIndex
     string[] tokens;
     bool Matches(PetCard c,string name,int sec){
         if(tokens.Length==0)return true;
+        // The normal home page and unfiltered views never need a search
+        // index. Allocate once on the first query, sized for this catalogue.
+        if(catalogue==null){
+            catalogue=new Dictionary<string,CardSeries.Entry>(book.Entries.Count);
+            foreach(var entry in book.Entries)catalogue[entry.Plate]=entry;
+        }
         CardSeries.Entry e;catalogue.TryGetValue(c.Plate,out e);
         var text=name+" "+c.Title+" "+c.Nick+" "+Terms(e);
         if(c.Kind==RewardKind.Pet&&c.Id==0)text+=" 小黑";

@@ -85,6 +85,7 @@ try{
         }
         if(Test-Path -LiteralPath "$PSScriptRoot/checks/RuntimeChecks.cs"){$cases['RuntimeChecks']=@('tools\runtime\checks\*.cs')}
         if($album){
+            $cases['StudioMemory']=@('tools/perf/StudioMemory.cs','tools/runtime/checks-cards/CardStudioChecks.cs')
             # Each card check is a separate STA entry point. The harnesses
             # use isolation directories and are never included in the app.
             foreach($test in (Get-ChildItem -LiteralPath "$PSScriptRoot/checks-cards" -File -Filter 'Card*.cs' | Sort-Object Name)){

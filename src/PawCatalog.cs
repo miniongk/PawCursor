@@ -14,7 +14,64 @@ internal sealed partial class CompanionPack
     internal Creature Model;
     internal int Revision,Template,Seed;
     internal float Scale;
-    internal byte[] Call;
+    // The catalogue outlives each selected animal. Keep just a resource
+    // reference for stock audio when it matches the authenticated bytes.
+    // Updated and third-party voices retain their independent snapshot.
+    byte[] call;
+    internal string VoiceDigest { get; private set; }
+#if PAW_RELEASE_CHANNEL && !PAW_PORTABLE
+    string embedded;
+    int voiceOffset,voiceSize;
+    [ThreadStatic] static byte[] compareVoice;
+    bool UseEmbeddedCall(byte[] wire,int start,int count){
+        if(!Key.StartsWith("grove.",StringComparison.Ordinal))return false;
+        string resource="Starter."+Key+".paw";
+        using(var s=typeof(CompanionPack).Assembly.GetManifestResourceStream(resource)){
+            if(s==null||s.Length!=start+count+384||!s.CanSeek)return false;
+            s.Position=start;
+            var block=compareVoice??(compareVoice=new byte[4096]);
+            for(int at=0;at<count;){
+                int n=s.Read(block,0,Math.Min(count-at,block.Length));
+                if(n==0)return false;
+                for(int i=0;i<n;i++)if(block[i]!=wire[start+at+i])return false;
+                at+=n;
+            }
+        }
+        embedded=resource;voiceOffset=start;voiceSize=count;
+        return true;
+    }
+#endif
+    void StoreCall(byte[] wire,int start,int count){
+        using(var h=SHA256.Create())VoiceDigest=BitConverter.ToString(h.ComputeHash(wire,start,count));
+#if PAW_RELEASE_CHANNEL && !PAW_PORTABLE
+        if(UseEmbeddedCall(wire,start,count))return;
+#endif
+        call=new byte[count];
+        Buffer.BlockCopy(wire,start,call,0,count);
+    }
+    internal byte[] Call {
+        get {
+#if PAW_RELEASE_CHANNEL && !PAW_PORTABLE
+            if(embedded!=null){
+                using(var s=typeof(CompanionPack).Assembly.GetManifestResourceStream(embedded)){
+                    s.Position=voiceOffset;
+                    byte[] data=new byte[voiceSize];
+                    for(int at=0;at<data.Length;){
+                        int n=s.Read(data,at,data.Length-at);
+                        if(n==0)throw new EndOfStreamException();
+                        at+=n;
+                    }
+                    return data;
+                }
+            }
+#endif
+            return call;
+        }
+    }
+    internal byte[] MixerCopy(){
+        var pcm=Call;
+        return call==null?pcm:(byte[])pcm.Clone();
+    }
     internal const int MaxFile=16+16384+44+144000+384;
 
     static class Decoder
@@ -65,11 +122,15 @@ internal sealed partial class CompanionPack
             return data;
         }
     }
-    internal static unsafe CompanionPack Parse(byte[] wire)
+    internal static CompanionPack Parse(byte[] wire)
     {
-        Require(wire!=null&&wire.Length>400&&wire.Length<=MaxFile,"Invalid pack");
+        return Parse(wire,wire==null?0:wire.Length);
+    }
+    internal static unsafe CompanionPack Parse(byte[] wire,int size)
+    {
+        Require(wire!=null&&size>400&&size<=MaxFile&&size<=wire.Length,"Invalid pack");
         var pack=new CompanionPack();
-        int body=wire.Length-384;
+        int body=size-384;
         var signature=new byte[384];
         Buffer.BlockCopy(wire,body,signature,0,384);
 #if PAW_PORTABLE
@@ -145,8 +206,7 @@ internal sealed partial class CompanionPack
             Require(stream.Position==length && voice>=0 && voice<=144044 && voice<body-16,"Voice length");
             if(voice!=0)
             {
-                pack.Call=new byte[voice];
-                Buffer.BlockCopy(wire,body-voice,pack.Call,0,voice);
+                pack.StoreCall(wire,body-voice,voice);
             }
             pack.Model=c;
             pack.BindModel();

@@ -38,9 +38,35 @@ internal sealed partial class CardRoom
     static readonly int[] cardEdge={0x7cafce,0xb08ae4,0xf0a63c,0xe4836b,0xf4c5d8,0xac98ef};
     readonly Dictionary<string,Bitmap> homeThumbs=new Dictionary<string,Bitmap>();
     readonly LinkedList<string> recentlyPainted=new LinkedList<string>();
-    Bitmap wall,platform,homeLogo;
-    bool wrapperWall;
-    Bitmap[] dockArt;
+    // One short-lived sheet of immutable stage art. No drafts, masks,
+    // album state or portrait caches cross a Studio session boundary.
+    internal sealed class RoomArt : IDisposable {
+        internal Bitmap Wall,Platform,Logo;
+        internal bool Wrapper;
+        internal Bitmap[] Dock;
+        internal RoomArt(){
+            try{
+                Logo=StudioImage("pawcursor-horizontal.png");
+                Platform=StudioImage("Studio.Plinth.png");
+                Dock=new Bitmap[3];
+                Dock[0]=StudioImage("Studio.Choose.png");
+                Dock[1]=StudioImage("Studio.Wear.png");
+                Dock[2]=StudioImage("Studio.Book.png");
+            }catch{Dispose();throw;}
+        }
+        public void Dispose(){
+            if(Platform!=null)Platform.Dispose();
+            if(Logo!=null)Logo.Dispose();
+            if(Wall!=null)Wall.Dispose();
+            if(Dock!=null)foreach(var img in Dock)if(img!=null)img.Dispose();
+        }
+    }
+    RoomArt roomArt;
+    RoomArt StageArt {get{return roomArt??(roomArt=new RoomArt());}}
+    Bitmap platform {get{return StageArt.Platform;}}
+    Bitmap homeLogo {get{return StageArt.Logo;}}
+    Bitmap[] dockArt {get{return StageArt.Dock;}}
+    Bitmap wall {get{return StageArt.Wall;}set{StageArt.Wall=value;}}
     byte[] wearMask;
     int maskDpi;
     float studioScale;
@@ -62,11 +88,6 @@ internal sealed partial class CardRoom
             }
         }
     }
-    void ReadStudioArt(){
-        homeLogo=StudioImage("pawcursor-horizontal.png");
-        platform=StudioImage("Studio.Plinth.png");
-        dockArt=new[]{StudioImage("Studio.Choose.png"),StudioImage("Studio.Wear.png"),StudioImage("Studio.Book.png")};
-    }
     void ClearStudioThumbs(){
         if(shelfImage!=null){shelfImage.Dispose();shelfImage=null;}
         shelfZones.Clear();
@@ -75,18 +96,25 @@ internal sealed partial class CardRoom
     }
     void ReleaseStudioArt(){
         ClearStudioThumbs();wearMask=null;
-        if(platform!=null)platform.Dispose();
-        if(homeLogo!=null)homeLogo.Dispose();
-        if(wall!=null)wall.Dispose();
-        if(dockArt!=null)foreach(var img in dockArt)img.Dispose();
+        if(roomArt==null)return;
+#if PAW_ANIMALS && !PAW_PORTABLE
+        // Keep at most one normal background up to 2160x1440 through a
+        // quick tray toggle. The host's 1.2 s gallery timer owns expiry.
+        if(parentStudio!=null&&!roomArt.Wrapper&&
+            (wall==null||(long)wall.Width*wall.Height<=2160L*1440)&&
+            parentStudio.KeepWarmArtwork(roomArt)){
+            roomArt=null;return;
+        }
+#endif
+        roomArt.Dispose();roomArt=null;
     }
     // Only one full-window background lives in memory, including while a
     // packet is being opened. Repaint a gradient once, not on every glint.
     void Afternoon(Graphics g){
         bool wrap=modal!=0;
-        if(wall==null||wall.Size!=ClientSize||wrapperWall!=wrap){
+        if(wall==null||wall.Size!=ClientSize||roomArt.Wrapper!=wrap){
             if(wall!=null)wall.Dispose();
-            wrapperWall=wrap;
+            roomArt.Wrapper=wrap;
             wall=new Bitmap(Math.Max(1,ClientSize.Width),Math.Max(1,ClientSize.Height),PixelFormat.Format32bppPArgb);
             using(var b=Graphics.FromImage(wall)){
                 if(wrap){

@@ -268,6 +268,15 @@ internal sealed partial class Cat
         return col;
     }
 
+    int HeadInk(double qx,double qy,double qz,double shade)
+    {
+        double dx=qx-head.x, dy=qy-head.y, dz=qz-head.z;
+        double tx=(dx*face.side.x+dy*face.side.y+dz*face.side.z)*invHead;
+        double ty=(dx*face.up.x+dy*face.up.y+dz*face.up.z)*invHead;
+        double tz=(dx*face.nose.x+dy*face.nose.y+dz*face.nose.z)*invHead;
+        return Mask(tx,ty,tz,shade);
+    }
+
     int Pigment(double qx,double qy,double qz,int id,double shade)
     {
 #if PAW_ANIMALS
@@ -295,14 +304,7 @@ internal sealed partial class Cat
 #endif
         // Cats and ordinary animals share the same head transform. Keep
         // its hot path independent of the much larger limb shader.
-        if(id==Skull)
-        {
-            double dx=qx-head.x, dy=qy-head.y, dz=qz-head.z;
-            double tx=(dx*face.side.x+dy*face.side.y+dz*face.side.z)*invHead;
-            double ty=(dx*face.up.x+dy*face.up.y+dz*face.up.z)*invHead;
-            double tz=(dx*face.nose.x+dy*face.nose.y+dz*face.nose.z)*invHead;
-            return Mask(tx,ty,tz,shade);
-        }
+        if(id==Skull)return HeadInk(qx,qy,qz,shade);
 #if PAW_ANIMALS
         if(animal!=null)return AnimalInk(qx,qy,qz,id,shade);
         if(!originalSkin && id==Trunk)return Velvet(PrintedBody(new V(qx,qy,qz),TrunkCoat(qx,qy,qz)),shade);
