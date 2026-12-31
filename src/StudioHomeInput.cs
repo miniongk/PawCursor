@@ -27,6 +27,7 @@ internal sealed partial class CardRoom
     void BeginEdit(bool name){
         if(name&&(session.ShowingPair||session.Active.Who.Trial)){Hint("换成已拥有的单个伙伴后就能取名了");return;}
         if(!name&&drawer==0)Drawer(StudioIndex.Friends);
+        EnsureHomeEditor();
         popup="";editing=name?"name":"search";
         if(!name)cancelledEdit=finding;
         homeEdit.AccessibleName=name?"伙伴名字":"搜索当前列表";

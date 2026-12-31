@@ -12,6 +12,7 @@ using System.Windows.Forms;
 // /main:StudioMemory, this file and tools/runtime/checks-cards/CardStudioChecks.cs.
 // Run StudioMemory.exe > studio.csv in a separate build with Content and
 // Companions. Compare closed,10 with idle,110. --short omits the last wait.
+// --soak measures 500 cycles, --long measures 1,700. Pause every 100.
 // Use the same 1.5x scale and clean profile for both. No GC or WS trim.
 static class StudioMemory
 {
@@ -47,12 +48,18 @@ static class StudioMemory
             Bytes/1048576d,GetGuiResources(proc.Handle,0),GetGuiResources(proc.Handle,1),
             GC.CollectionCount(2),ms,bytes);
     }
-    // Let real timer callbacks drain, without continuously creating managed
-    // message loops or enumerating every system thread in the sampler.
-    internal static void Rest(int ms){
+    // Re-entering Application.Run once per sample would grow USER handles
+    // even without a Studio window. Keep a single UI thread context alive.
+    static void Run(System.Collections.Generic.IEnumerator<int> pauses){
+        using(pauses)
         using(var loop=new ApplicationContext())
-        using(var timer=new Timer{Interval=ms}){
-            timer.Tick+=delegate{timer.Stop();loop.ExitThread();};
+        using(var timer=new Timer{Interval=1}){
+            timer.Tick+=delegate{
+                timer.Stop();
+                if(!pauses.MoveNext()){loop.ExitThread();return;}
+                timer.Interval=pauses.Current;
+                timer.Start();
+            };
             timer.Start();Application.Run(loop);
         }
     }
@@ -72,7 +79,9 @@ static class StudioMemory
         info=Marshal.AllocHGlobal(Capacity);
         try{
             Console.WriteLine("phase,cycle,private_working_MiB,commit_MiB,managed_MiB,allocated_MiB,gdi,user,GC2,open_ms,open_bytes");
-            using(var host=new DesktopCat(path))host.MeasureStudio(args.Length==1&&args[0]=="--short");
+            int cycles=Array.IndexOf(args,"--long")>=0?1710:Array.IndexOf(args,"--soak")>=0?510:110;
+            using(var host=new DesktopCat(path))
+                Run(host.MeasureStudio(Array.IndexOf(args,"--short")>=0,cycles));
         }finally{Marshal.FreeHGlobal(info);proc.Dispose();}
     }
 }
@@ -89,7 +98,7 @@ internal sealed partial class CardRoom
 }
 partial class DesktopCat
 {
-    internal void MeasureStudio(bool quick){
+    internal System.Collections.Generic.IEnumerator<int> MeasureStudio(bool quick,int cycles){
         // Older baselines have no artwork cache. Verify expiry where present.
         var art=typeof(StudioWindow).GetField("warmArtwork",
             System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
@@ -97,7 +106,7 @@ partial class DesktopCat
         for(int i=0;i<30;i++)PaintCat(500,470,dpi*scale,0,Moves.Sit(i*.028,false),i*.028);
         StudioMemory.Measure("desktop",0,0,0);
         var tick=new Stopwatch();
-        for(int cycle=1;cycle<=110;cycle++){
+        for(int cycle=1;cycle<=cycles;cycle++){
             long start=StudioMemory.Bytes;
             tick.Restart();
             PrepareHomePage();var room=studio.Lounge;
@@ -111,13 +120,14 @@ partial class DesktopCat
             studio.HidePanel();Application.DoEvents();
             if(studio.Lounge!=null||!room.IsDisposed)throw new Exception("page not released");
             PaintCat(500,470,dpi*scale,0,Moves.Sit(cycle*.028,false),cycle*.028);
-            if(cycle==10||cycle==110){
-                StudioMemory.Rest(3500);
+            room=null;
+            if((cycle-10)%100==0){
+                yield return 3500;
                 if(art!=null&&art.GetValue(studio)!=null)throw new Exception("Artwork still cached after idle");
             }
             if(cycle==1||cycle%10==0)StudioMemory.Measure("closed",cycle,ms,diff);
         }
-        if(!quick){StudioMemory.Rest(56500);StudioMemory.Measure("idle",110,0,0);}
+        if(!quick){yield return 56500;StudioMemory.Measure("idle",cycles,0,0);}
         EndRenderer();
     }
 }

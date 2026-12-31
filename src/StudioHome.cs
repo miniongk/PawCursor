@@ -47,18 +47,23 @@ internal sealed partial class CardRoom
         strip=new StudioIndex(session);
         packet=book.SuggestTheme(DailyMode&&session.Prefs.Held>=0?session.Prefs.Held:0);
         hasGift=DailyMode?ScheduledGift:session.Prefs.Held<0&&(InProgress||!session.Prefs.Offered);
+        if(session.Prefs.Unread)Notify("预览偏好正被占用，暂时无法读取寄存标记");
+    }
+    void EnsureHomeEditor(){
+        if(homeEdit!=null)return;
         homeEdit=new TextBox{Visible=false,MaxLength=12,BorderStyle=BorderStyle.None,
             ForeColor=C(0x302e38),BackColor=Color.White,ShortcutsEnabled=true};
-        homeEdit.TextChanged+=delegate{
-            if(editing=="atlasSearch"){GuideQuery(homeEdit.Text);return;}
-            if(editing!="search"||finding==homeEdit.Text)return;
-            SearchChanged(homeEdit.Text);Invalidate();
-        };
-        homeEdit.KeyDown+=delegate(object sender,KeyEventArgs e){
-            if(EditKey(e.KeyData))e.SuppressKeyPress=true;
-        };
+        homeEdit.TextChanged+=HomeTextChanged;
+        homeEdit.KeyDown+=HomeEditorKey;
         Controls.Add(homeEdit);
-        if(session.Prefs.Unread)Notify("预览偏好正被占用，暂时无法读取寄存标记");
+    }
+    void HomeTextChanged(object sender,EventArgs e){
+        if(editing=="atlasSearch"){GuideQuery(homeEdit.Text);return;}
+        if(editing!="search"||finding==homeEdit.Text)return;
+        SearchChanged(homeEdit.Text);Invalidate();
+    }
+    void HomeEditorKey(object sender,KeyEventArgs e){
+        if(EditKey(e.KeyData))e.SuppressKeyPress=true;
     }
     internal void HostOptions(bool paused,bool muted,bool quiet,bool figures){
         SetHostSound(paused,muted);
@@ -86,13 +91,17 @@ internal sealed partial class CardRoom
         parked=false;background=false;
         if(!Visible)Show();
         if(returning){ClearStudioThumbs();FillStrip(false);}
-        liveWindow=true;oldFrame=-1;WakeRoom();Focus();Invalidate();
+        liveWindow=true;oldFrame=-1;WakeRoom();Invalidate();
     }
     void DisposeHome(){
         CancelFanWrite();
+        if(homeEdit!=null){
+            homeEdit.TextChanged-=HomeTextChanged;
+            homeEdit.KeyDown-=HomeEditorKey;
+        }
         if(session==null)return;
         ReleaseStudioArt();
-        session=null;applyFit=null;parentStudio=null;
+        strip=null;session=null;applyFit=null;parentStudio=null;
     }
     void HomeTick(){
         float dt=(float)(oldFrame<0?.016:Math.Min(.085,Math.Max(0,now-oldFrame)));oldFrame=now;
@@ -187,7 +196,7 @@ internal sealed partial class CardRoom
     void ReturnHome(){
         if(!detailed)return;
         if(book.Wish!=null&&!book.Wish.Global)packet=book.Wish.Series;
-        if(input.Visible)CancelEdit();
+        if(EditingCard)CancelEdit();
         if(proof!=null)CloseProof();
         HideSearch();CancelTear();sounds.StopPreview();
         selected=null;detailed=false;automatic=false;queuedTurn=null;

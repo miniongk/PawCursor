@@ -232,7 +232,7 @@ internal sealed partial class CardRoom
         Label(g,c.Finish+"   /   "+c.Category,R(594,127,270,35),17,theme,true,-1);
         if(!c.Trial)Button(g,R(891,124,108,36),c.Pinned?"取消星标":"加星标","pin",c.Pinned,14);
         else Button(g,R(830,123,168,38),IsWish(c)?"取消心愿":book.Wish==null?"设为心愿":"改为这张心愿","wish",IsWish(c),14);
-        if(input.Visible){
+        if(EditingCard){
             Button(g,R(842,185,71,41),"保存","save",true);
             Button(g,R(921,185,71,41),"取消","cancel");
         }else{
@@ -287,7 +287,7 @@ internal sealed partial class CardRoom
         if(c.Trial&&c.Kind==RewardKind.Pet&&c.Style==0)note="基础伙伴可直接去搭配。许愿后可收集带编号的卡片。";
         Label(g,note,R(594,607,410,36),14,soft,false,-1);
         if(c.Trial)Label(g,"一次可许一个心愿。首个体验包的内容固定。",R(594,641,410,30),13,soft,false,-1);
-        if(siblings.Count>1&&Choice==null&&!input.Visible){
+        if(siblings.Count>1&&Choice==null&&!EditingCard){
             Button(g,R(594,643,104,36),"‹ 上一张","newer",false,14);
             Label(g,"同款   "+(sibling+1)+" / "+siblings.Count,R(700,643,190,36),15,soft,true);
             Button(g,R(893,643,104,36),"下一张 ›","older",false,14);

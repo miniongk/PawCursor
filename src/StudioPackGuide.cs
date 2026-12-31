@@ -43,7 +43,7 @@ internal sealed partial class CardRoom
     // Opening the guide from the fine editor suspends (rather than
     // resets) the current outfit, selection and scroll positions.
     void DetailAtlas(){
-        if(input.Visible)CancelEdit();
+        if(EditingCard)CancelEdit();
         HideSearch();sounds.StopPreview();detailed=false;
         OpenAtlas(false);atlasFromDetail=true;
         if(query.Length>0)GuideQuery(query);
@@ -92,6 +92,7 @@ internal sealed partial class CardRoom
         atlasFilter=0;atlasMissing=false;AtlasRefresh(true);
     }
     void EditGuide(){
+        EnsureHomeEditor();
         atlasDetail=null;atlasInfo=false;atlasMenu="";
         cancelledEdit=atlasText;editing="atlasSearch";
         homeEdit.AccessibleName="搜索所有卡包";homeEdit.MaxLength=50;

@@ -238,6 +238,9 @@ internal sealed partial class CardRoom
         InputKey(Keys.Left);InputCheck(series==1,"pack left");
         InputClick("tab2");InputKey(Keys.Right);
         InputCheck(tab==Guide&&page==1,"gallery right");
+        InputCheck(searchInput==null,"hidden search box allocated before first use");
+        InputKey(Keys.Control|Keys.F);
+        InputCheck(searchInput!=null,"search shortcut did not create editor");
         InputEditor(searchInput);
         OnMouseWheel(new MouseEventArgs(MouseButtons.None,0,520,320,120));
         InputCheck(page==0,"gallery wheel");

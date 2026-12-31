@@ -23,7 +23,26 @@ internal sealed partial class CardRoom : Form
     readonly Stopwatch watch=Stopwatch.StartNew();
     bool liveWindow,background;
     double lastInput;
-    readonly TextBox input=new TextBox();
+    // A hidden WinForms TextBox still creates a finalizable native window
+    // wrapper. Only allocate editors when a user enters the matching view.
+    TextBox nameEditor;
+    bool EditingCard {get{return nameEditor!=null&&nameEditor.Visible;}}
+    TextBox input {
+        get{
+            if(nameEditor==null){
+                nameEditor=new TextBox{Visible=false,MaxLength=12,TextAlign=HorizontalAlignment.Left};
+                nameEditor.KeyDown+=CardNameKey;
+                Controls.Add(nameEditor);
+            }
+            return nameEditor;
+        }
+    }
+    void CardNameKey(object sender,KeyEventArgs e){
+        if(e.KeyCode==Keys.Enter||e.KeyCode==Keys.Escape){
+            e.SuppressKeyPress=true;
+            if(e.KeyCode==Keys.Enter)Do("save");else CancelEdit();
+        }
+    }
     [ThreadStatic] static WeakReference<Cat> roomScratch;
     static Cat TakeRenderer(){
         Cat c;
@@ -74,22 +93,15 @@ internal sealed partial class CardRoom : Form
         FormBorderStyle=FormBorderStyle.FixedSingle;MinimizeBox=false;MaximizeBox=false;
 #endif
         BackColor=C(0xfffbf1);ClientSize=new Size(W,H);
-        input.Visible=false;input.MaxLength=12;input.TextAlign=HorizontalAlignment.Left;
-        input.KeyDown+=delegate(object sender,KeyEventArgs e){
-            if(e.KeyCode==Keys.Enter||e.KeyCode==Keys.Escape){
-                e.SuppressKeyPress=true;
-                if(e.KeyCode==Keys.Enter)Do("save");else CancelEdit();
-            }
-        };
-        Controls.Add(input);
-        InstallSearch();
-        timer.Tick+=delegate{Advance(watch.Elapsed.TotalSeconds);};
-        Shown+=delegate{
-            liveWindow=true;watch.Restart();WakeRoom();
-            if(book.Recovered)Notify("已从上次备份恢复卡册");
-            if(closet.Damaged)Notify("无法读取上次的搭配。卡片仍在，原搭配文件会保留。");
-        };
+        timer.Tick+=RoomTick;
+        Shown+=RoomShown;
         Reindex();
+    }
+    void RoomTick(object sender,EventArgs e){Advance(watch.Elapsed.TotalSeconds);}
+    void RoomShown(object sender,EventArgs e){
+        liveWindow=true;watch.Restart();WakeRoom();
+        if(book.Recovered)Notify("已从上次备份恢复卡册");
+        if(closet.Damaged)Notify("无法读取上次的搭配。卡片仍在，原搭配文件会保留。");
     }
     internal void FitTo(Rectangle area,float dpi){
         float scale=Math.Min(dpi,Math.Min((area.Width-54f)/W,(area.Height-86f)/H));
@@ -104,6 +116,10 @@ internal sealed partial class CardRoom : Form
         if(disposing && !IsDisposed){
             liveWindow=false;
             if(renderingRoom){disposeAfterFrame=true;timer.Stop();return;}
+            Shown-=RoomShown;
+            timer.Tick-=RoomTick;
+            if(nameEditor!=null)nameEditor.KeyDown-=CardNameKey;
+            UnhookSearch();
             DisposeHome();CloseProof();timer.Dispose();sounds.Dispose();CardTrailPreview.Release(renderer);
             renderer.ReleasePicture();
             if(roomScratch==null)roomScratch=new WeakReference<Cat>(null);
@@ -114,6 +130,8 @@ internal sealed partial class CardRoom : Form
             ClearBacks();
             foreach(var jacket in jackets)if(jacket!=null)jacket.Dispose();
             foreach(var font in fonts.Values)font.Dispose();
+            fonts.Clear();
+            hits.Clear();
         }
         base.Dispose(disposing);
     }
@@ -313,11 +331,11 @@ internal sealed partial class CardRoom : Form
         selected=item;back=false;automatic=false;entered=now;
         SetDetail(item);
     }
-    void CancelEdit(){input.Visible=false;ActiveControl=null;Invalidate();}
+    void CancelEdit(){if(nameEditor!=null)nameEditor.Visible=false;ActiveControl=null;Invalidate();}
     void Do(string action){
         if(action=="" || Choice!=null)return;
         skipIntro=true;
-        if(input.Visible && action!="save" && action!="cancel"){CancelEdit();return;}
+        if(EditingCard && action!="save" && action!="cancel"){CancelEdit();return;}
         try{Execute(action);}
         catch(Exception e){
             if(!(e is UnauthorizedAccessException||e is IOException||e is ArgumentException))throw;
@@ -334,7 +352,7 @@ internal sealed partial class CardRoom : Form
             return;
         }
         if(action=="search"){BeginSearch();return;}
-        if(searchInput.Visible)HideSearch();
+        if(Searching)HideSearch();
         if(action=="emptySearch"){Search("");return;}
         if(action=="studio"){if(session!=null)ReturnHome();else Close();return;}
         if(session!=null&&action=="tab2"){DetailAtlas();return;}
@@ -564,19 +582,29 @@ internal sealed partial class CardRoom : Form
     }
     protected override void OnMouseWheel(MouseEventArgs e){
         base.OnMouseWheel(e);
+        DispatchRoomWheel(e);
+    }
+    internal void DispatchRoomWheel(MouseEventArgs e){
+        // Consume the wheel once, whether Windows sends it to the focused
+        // Studio host or to the page under the pointer.
+        var handled=e as HandledMouseEventArgs;
+        if(handled!=null)handled.Handled=true;
         if(StudioPage){HomeWheel(e);return;}
         if(proof!=null)return;
         if(tab!=Pack && selected==null)Do(e.Delta<0?"more":"prev");
     }
     protected override bool ProcessCmdKey(ref Message msg,Keys keys){
-        if(StudioPage)return HomeKey(keys,(msg.LParam.ToInt64()&(1L<<30))!=0)||base.ProcessCmdKey(ref msg,keys);
+        return DispatchRoomKey(keys,(msg.LParam.ToInt64()&(1L<<30))!=0)||base.ProcessCmdKey(ref msg,keys);
+    }
+    internal bool DispatchRoomKey(Keys keys,bool repeat){
+        if(StudioPage)return HomeKey(keys,repeat);
         bool cycle=keys==(Keys.Control|Keys.Tab)||keys==(Keys.Control|Keys.Shift|Keys.Tab);
         int number=keys>=Keys.D1&&keys<=Keys.D5?(int)keys-(int)Keys.D1:
             keys>=Keys.NumPad1&&keys<=Keys.NumPad5?(int)keys-(int)Keys.NumPad1:-1;
         // Bit 30 means the key was already down. Never let one press
         // finish a pack, collect it and then open the next one.
         // Preserve normal repeating characters and arrow keys in editors.
-        if(!input.Visible&&!searchInput.Visible&&(msg.LParam.ToInt64()&(1L<<30))!=0&&
+        if(!EditingCard&&!Searching&&repeat&&
             (keys==Keys.Enter||keys==Keys.Space||keys==Keys.Escape||
              keys==(Keys.Control|Keys.S)||cycle||number>=0))return true;
         if(dragging){
@@ -590,19 +618,19 @@ internal sealed partial class CardRoom : Form
                 int count=OnlyTrial?3:4;
                 Do("photo"+((paper+(keys==Keys.Left?count-1:1))%count));
             }
-            else return base.ProcessCmdKey(ref msg,keys);
+            else return false;
             return true;
         }
-        if(keys==(Keys.Control|Keys.S)&&!input.Visible&&!searchInput.Visible){
+        if(keys==(Keys.Control|Keys.S)&&!EditingCard&&!Searching){
             Do("camera");return true;
         }
-        if(input.Visible)return base.ProcessCmdKey(ref msg,keys);
+        if(EditingCard)return false;
         if(Searchable&&keys==(Keys.Control|Keys.F)){BeginSearch();return true;}
-        if(searchInput.Visible){
+        if(Searching){
             if(keys==Keys.Escape||keys==Keys.Enter){
                 HideSearch();if(keys==Keys.Escape)Search("");return true;
             }
-            return base.ProcessCmdKey(ref msg,keys);
+            return false;
         }
         if(cycle&&selected==null){
             Do("tab"+((tab+((keys&Keys.Shift)==0?1:3))%4));return true;
@@ -624,7 +652,7 @@ internal sealed partial class CardRoom : Form
         if(tab==Pack&&book.Pending&&selected==null&&number>=0){
             Do("flip"+number);return true;
         }
-        return base.ProcessCmdKey(ref msg,keys);
+        return false;
     }
     protected override void OnPaint(PaintEventArgs e){
         if(IsDisposed||Disposing||disposeAfterFrame)return;

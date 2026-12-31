@@ -6,23 +6,32 @@ using System.Windows.Forms;
 
 internal sealed partial class CardRoom
 {
-    readonly TextBox searchInput=new TextBox();
+    TextBox searchInput;
+    bool Searching {get{return searchInput!=null&&searchInput.Visible;}}
     string query="";
     bool missingOnly;
     bool Searchable {get{return selected==null&&(tab==Album||tab==Guide||tab==Dress&&picker);}}
     RectangleF SearchArea {get{return picker?R(601,103,251,40):R(42,651,242,42);}}
     void InstallSearch(){
+        searchInput=new TextBox();
         searchInput.Visible=false;searchInput.BorderStyle=BorderStyle.None;
         searchInput.BackColor=milk;searchInput.ForeColor=ink;searchInput.MaxLength=25;
-        searchInput.TextChanged+=delegate{
-            if(!Searchable||!searchInput.Visible)return;
-            Search(searchInput.Text.Trim());
-        };
-        searchInput.LostFocus+=delegate{if(!IsDisposed)HideSearch();};
+        searchInput.TextChanged+=SearchTextChanged;
+        searchInput.LostFocus+=SearchLostFocus;
         Controls.Add(searchInput);
     }
+    void SearchTextChanged(object sender,EventArgs e){
+        if(Searchable&&Searching)Search(searchInput.Text.Trim());
+    }
+    void SearchLostFocus(object sender,EventArgs e){if(!IsDisposed)HideSearch();}
+    void UnhookSearch(){
+        if(searchInput==null)return;
+        searchInput.TextChanged-=SearchTextChanged;
+        searchInput.LostFocus-=SearchLostFocus;
+    }
     void HideSearch(){
-        searchInput.Visible=false;Invalidate();
+        if(searchInput!=null)searchInput.Visible=false;
+        Invalidate();
     }
     void Search(string value){
         if(query==value)return;
@@ -33,6 +42,7 @@ internal sealed partial class CardRoom
     }
     void BeginSearch(){
         if(!Searchable)return;
+        if(searchInput==null)InstallSearch();
         var r=SearchArea;
         float s=ScaleUi;
         searchInput.Font=Type(Math.Max(10,(int)Math.Round(s*15)),false);
@@ -44,14 +54,14 @@ internal sealed partial class CardRoom
     }
     void SearchField(Graphics g){
         var r=SearchArea;
-        bool strong=query.Length>0||searchInput.Visible;
+        bool strong=query.Length>0||Searching;
         Fill(g,r,milk,19);Frame(g,r,strong||over=="search"?accent:line,1.2f,19);
         float x=r.X+18,y=r.Y+r.Height*.5f-2;
         using(var p=new Pen(strong?accent:soft,1.84f)){
             g.DrawEllipse(p,x-6,y-6,12,12);g.DrawLine(p,x+4,y+4,x+10,y+10);
         }
         Zone(r,"search");
-        if(!searchInput.Visible)
+        if(!Searching)
             Label(g,query.Length==0?(picker?"搜索伙伴":"搜名字、花色、动作"):CardCaption.Compact(query),
                 R(x+17,r.Y,r.Width-73,r.Height),14,strong?ink:soft,strong,-1);
         if(strong){

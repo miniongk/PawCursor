@@ -899,7 +899,10 @@ partial class DesktopCat
                 page.CloseDuringFrame(studio.HidePanel);
             }else{
                 VerifyWindow(roster.Current.Id==18&&draft.Active.Who.Id==18&&!draft.Changed,"dog restored");
-                page.HiddenCycle(dest,n);studio.HomeOption("settings");studio.ScaleOptionsCheck(dest,n);studio.HidePanel();
+                if(n==6)page.CheckParentKeyboard(true);
+                page.HiddenCycle(dest,n);studio.HomeOption("settings");studio.ScaleOptionsCheck(dest,n);
+                if(n==6)page.CheckParentKeyboard(false);
+                studio.HidePanel();
             }
             VerifyWindow(studio.Lounge==null&&page.IsDisposed,"detached home disposed");
             Application.DoEvents();
@@ -1291,6 +1294,11 @@ sealed partial class StudioWindow
         else Confirm();
     }
     internal bool IsHomeTest(){return homeShowing&&!stageTimer.Enabled&&Lounge.ClientSize==ClientSize;}
+    internal void RouteTestWheel(MouseEventArgs e){OnMouseWheel(e);}
+    internal bool RouteTestKey(Control source,Keys key){
+        var msg=Message.Create(source.Handle,0x100,(IntPtr)(key&Keys.KeyCode),IntPtr.Zero);
+        return ProcessCmdKey(ref msg,key);
+    }
     internal void OpenHiddenForTest(State s,float sc){
         BeginDraft(s);ShowInTaskbar=false;TopMost=false;
         ClientSize=new Size((int)(1080*sc),(int)(720*sc));
@@ -1300,6 +1308,33 @@ sealed partial class StudioWindow
 }
 internal sealed partial class CardRoom
 {
+    internal void CheckParentKeyboard(bool checkSearch){
+        Snapshot(null,null);
+        parentStudio.ActiveControl=null;
+        parentStudio.Focus();
+        AssertUI(!ContainsFocus&&parentStudio.ActiveControl==null,"parent owns keyboard focus");
+        tabStopKey="";
+        AssertUI(parentStudio.RouteTestKey(parentStudio,Keys.Tab)&&tabStopKey!="",
+            checkSearch?"Tab on first open":"Tab after returning from settings");
+        if(!checkSearch)return;
+        double beforeWheel=turnTarget;
+        var scroll=new HandledMouseEventArgs(MouseButtons.None,0,500,300,120);
+        parentStudio.RouteTestWheel(scroll);
+        AssertUI(scroll.Handled&&Math.Abs(turnTarget-beforeWheel-.4)<.0001,"host wheel routed once to home");
+        scroll=new HandledMouseEventArgs(MouseButtons.None,0,500,300,-120);
+        OnMouseWheel(scroll);
+        AssertUI(scroll.Handled&&Math.Abs(turnTarget-beforeWheel)<.0001,"child wheel consumed before bubbling");
+        AssertUI(parentStudio.RouteTestKey(parentStudio,Keys.Control|Keys.F)&&editing=="search"&&homeEdit.Visible,
+            "Ctrl+F from host opens search");
+        homeEdit.Text="小黑";
+        // A bubbled key from the editor must never run the page shortcut again.
+        parentStudio.RouteTestKey(homeEdit,Keys.Escape);
+        AssertUI(editing=="search"&&homeEdit.Visible&&homeEdit.Text=="小黑","host leaves editor keystrokes alone");
+        var msg=Message.Create(homeEdit.Handle,0x100,(IntPtr)Keys.Escape,IntPtr.Zero);
+        AssertUI(ProcessCmdKey(ref msg,Keys.Escape)&&editing==""&&!homeEdit.Visible&&Visible&&drawer!=0,
+            "one Escape closes only the search editor");
+        RunHome("collapse");StepHome(.65);
+    }
     internal void CloseDuringFrame(Action close){
         bool fired=false;
         Paint+=delegate{

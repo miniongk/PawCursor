@@ -165,7 +165,7 @@ sealed partial class StudioWindow
                 return;
             }
         }
-        Lounge.BringToFront();Lounge.Focus();
+        Lounge.BringToFront();
         if(album)Lounge.ShowCollection();
     }
     internal void ResolveOptions(bool commit,bool proceed){

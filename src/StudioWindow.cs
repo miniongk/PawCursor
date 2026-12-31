@@ -698,7 +698,13 @@ sealed partial class StudioWindow : Form
         if(dragHz!=0){if(key==Keys.Escape)EndRateDrag(false);return true;}
 #if PAW_CARD_LAB
         if(TalkTyping())return TalkEditorKey(ref message,key);
-        if(homeShowing)return base.ProcessCmdKey(ref message,key);
+        if(homeShowing){
+            // The top-level window can keep focus until the user edits a field.
+            // Child controls already route unhandled commands back to us.
+            if(Lounge!=null&&!Lounge.ContainsFocus&&
+               Lounge.DispatchRoomKey(key,(message.LParam.ToInt64()&(1L<<30))!=0))return true;
+            return base.ProcessCmdKey(ref message,key);
+        }
         if(IsPreferences&&key==Keys.Escape&&!Trying&&!places){PreferenceBack();return true;}
 #endif
         if(Trying)
@@ -809,6 +815,9 @@ sealed partial class StudioWindow : Form
     }
     protected override void OnMouseWheel(MouseEventArgs e)
     {
+#if PAW_CARD_LAB
+        if(homeShowing&&Lounge!=null){Lounge.DispatchRoomWheel(e);return;}
+#endif
         string tag; int id; FindZone(e.Location,out tag,out id);
         if(tag=="petFade"){
             if(dragFade<0 && e.Delta!=0)SetPetFade(DisplayFade+Math.Sign(e.Delta));
