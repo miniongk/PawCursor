@@ -551,6 +551,33 @@ static void waitForPacks(PCApp *app, BOOL (^ready)(void), NSString *message) {
     }
     check(reachable.count==89,@"all grouped presets reachable");
     [ui look:0]; snap(@"01-cats");
+    // No synthetic sendAction: the last colour can be pending in AppKit
+    // while the next frame or the Apply button consumes the draft.
+    [ui look:6];
+    [button(root,NSSelectorFromString(@"editAppearance:"),0) performClick:nil];
+    for (NSNumber *print in @[@0,@17]) {
+        if (print.intValue) selectMenu(root,@"wear:",0,print.integerValue);
+        selectMenu(root,@"wear:",3,1);
+        NSColorWell *body=(NSColorWell *)control(root,NSSelectorFromString(@"paint:"),0);
+        NSColorWell *neck=(NSColorWell *)control(root,NSSelectorFromString(@"paint:"),7);
+        check(body && neck && body.continuous && neck.continuous,@"live Siamese colour wells");
+        body.color=[NSColor colorWithSRGBRed:.6 green:.4 blue:.2 alpha:1];
+        step(1);
+        check([ui.appearance[4] unsignedIntValue]==0xff996633u &&
+              [ui.appearance[3] intValue]==1,@"Siamese stage received colour and scarf on the next frame");
+        neck.color=[NSColor colorWithSRGBRed:.2 green:.4 blue:.6 alpha:1];
+        PCModel *probe=[[PCModel alloc] initForTest:YES];
+        [probe select:ui.draft outfits:ui.draftOutfits];
+        PCModel *again=[[PCModel alloc] initForTest:YES values:probe.values];
+        NSArray *persisted=[again appearance:again.live];
+        check(again.live.model==6 && [persisted[0] isEqual:print] &&
+              [persisted[4] unsignedIntValue]==0xff996633u && [persisted[11] unsignedIntValue]==0xff336699u &&
+              [persisted[3] intValue]==1 && !model.outfits.count,@"Apply samples neck colour even before the next frame");
+        snap(print.intValue ? @"01-lynx-point" : @"01-siamese");
+        [button(root,NSSelectorFromString(@"resetLook:"),0) performClick:nil];
+        check(!ui.draftOutfits.count,@"reset Siamese including delayed colour");
+    }
+    [ui page:0]; [ui look:0];
     for (NSInteger idx=12;idx<=13;idx++) {
         [ui look:idx==12 ? 14 : 0];
         PCChoice *pet=button(root,NSSelectorFromString(@"pick:"),idx);

@@ -59,6 +59,54 @@ internal static unsafe class MacChecks
         var plane=sim.Render(q).Front;
         return Signature(plane.Pixels,plane.PixelHeight*plane.Stride);
     }
+#if PAW_CARD_LAB
+    internal static void CheckSiameseLooks()
+    {
+        using var scene=new Simulation();
+        foreach(bool stage in new[]{true,false})
+        foreach(var print in new[]{PrintType.Natural,PrintType.LynxPoint})
+        {
+            var q=Query(Partner.New(Partner.Cat,Cat.Siamese),stage,1,2);
+            q.Flags|=Tick.CustomLook;
+            q.Volume=0;
+            var initial=PetLook.Original(Cat.Siamese);
+            initial.Print=print;
+            NativeLook.Put(ref q.Look,0,initial);
+            scene.Advance(q);
+            uint plain=Image(scene,q);
+            Check(Image(scene,q)==plain,"stable pose for colour comparison");
+            initial.Collar=CollarType.Scarf;
+            NativeLook.Put(ref q.Look,0,initial);
+            uint scarf=Image(scene,q);
+            Check(scarf!=plain,"Siamese neckwear "+print+" stage="+stage);
+            foreach(int index in new[]{0,1,2,3,4,5,7,8}){
+                // Plain coats have no extra print ink to edit.
+                if(index==8 && print==PrintType.Natural)continue;
+                var tint=initial;
+                tint[index]=unchecked((int)0xff336699);
+                NativeLook.Put(ref q.Look,0,tint);
+                uint changed=Image(scene,q);
+                Check(scene.Wearing.Equals(tint),"draft overwritten by a previous look");
+                Check(changed!=scarf,$"colour ignored: stage={stage} {print} part={index}");
+            }
+            NativeLook.Put(ref q.Look,0,initial);
+            Check(Image(scene,q)==scarf,"return to the same saved colours");
+            // An already visible editor must also respond before another motion step.
+            var saved=initial;
+            saved[0]=unchecked((int)0xff996644);
+            saved[7]=unchecked((int)0xff416987);
+            NativeLook.Put(ref q.Look,0,saved);
+            var preview=Image(scene,q);
+            Check(preview!=scarf,"two simultaneous colour edits");
+            q.Flags&=~Tick.Reset;
+            scene.Advance(q);
+            scene.Render(q);
+            Check(scene.Wearing.Equals(saved),"edited colours lost on the next frame");
+        }
+        Console.WriteLine("PASS Siamese & lynx point: preview and desktop body, markings, neckwear and reset");
+    }
+#endif
+
     static uint Sample(in DisplayFrame frame)
     {
         Check((frame.Sounds & ~Effects.StopFlag)==Effects.WaveFlag &&

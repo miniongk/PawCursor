@@ -25,6 +25,7 @@ internal static class StudioChecks
         Console.WriteLine("Verified starter models: "+snapshot.Extras.Length);
         Require(snapshot.Extras.Length==36,"36 first-party companions");
         Outfits.Load(folder); CardCloset.Live=new CardCloset(folder);
+        MacChecks.CheckSiameseLooks();
         var day=new DateTime(2026,12,30);
         var pace=new CompanionPacks(folder);pace.Pulse(day,0,0,true);
         var book=new CardBook(folder,new Random(445),pace);

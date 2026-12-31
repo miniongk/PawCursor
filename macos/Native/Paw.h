@@ -168,6 +168,7 @@ enum { PCCat, PCBubu, PCBalls, PCDuo };
 @property (nonatomic, readonly) PCPick *draft;
 @property (nonatomic, readonly) NSDictionary<NSString *,NSArray<NSNumber *> *> *draftOutfits;
 @property (nonatomic, readonly) NSArray<NSNumber *> *appearance;
+- (NSArray<NSNumber *> *)previewAppearance;
 @property (nonatomic, readonly) PCModel *model;
 @property (nonatomic, readonly) NSInteger tab;
 @property (nonatomic, weak) id<PCStudioHost> host;

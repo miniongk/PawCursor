@@ -32,6 +32,15 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
     return menu;
 }
 
+// AppKit may deliver the final well action after a popup or Apply has
+// already read the draft. The well itself is the authoritative last sample.
+@interface PCStyleWell : NSColorWell
+@property(nonatomic,copy) NSColor *sampled;
+@property(nonatomic,copy) NSString *ownerKey;
+@end
+@implementation PCStyleWell
+@end
+
 @interface PCStudioWindow : NSWindow
 @property (weak) PCStudio *owner;
 @end
@@ -56,6 +65,8 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
     NSInteger _countdown;
     NSButton *_pinButton;
     BOOL _fresh, _browse, _editing;
+    __weak PCStyleWell *_recentWell;
+    NSTimeInterval _recentSample;
     NSMutableDictionary<NSString *,NSArray<NSNumber *> *> *_pending;
     NSMutableDictionary<NSString *,NSMutableArray *> *_undo, *_redo;
     NSMutableDictionary<NSString *,NSNumber *> *_remembered;
@@ -275,7 +286,18 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
         case 3: [self preferences]; break;
     }
 }
-- (NSDictionary *)draftOutfits { return _pending; }
+- (void)readWells {
+    if (!_editing || _tab!=0) return;
+    for (NSView *v in _page.subviews) if ([v isKindOfClass:PCStyleWell.class]) {
+        PCStyleWell *well=(PCStyleWell *)v;
+        if (![well.color isEqual:well.sampled]) [self paint:well];
+    }
+}
+- (NSDictionary *)draftOutfits { [self readWells]; return _pending; }
+- (NSArray<NSNumber *> *)previewAppearance {
+    [self readWells];
+    return self.appearance;
+}
 - (NSArray<NSNumber *> *)appearance {
     return _pending[_draft.styleKey] ?: [_model style:_draft][@"look"];
 }
@@ -506,6 +528,7 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
 - (void)closeWells {
     for (NSView *v in _page.subviews) if ([v isKindOfClass:NSColorWell.class]) {
         NSColorWell *well=(NSColorWell *)v;
+        well.target=nil; well.action=NULL;
         if ([well isActive]) {
             [well deactivate];
             [NSColorPanel.sharedColorPanel orderOut:nil];
@@ -568,23 +591,27 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
 }
 - (void)resetLook:(id)sender { [self revise:[_model style:_draft][@"look"] refresh:YES]; }
 - (void)resetPart:(NSButton *)sender {
+    [self readWells];
     NSMutableArray *v=[self.appearance mutableCopy];
     NSInteger i=4+sender.tag-500;
     v[i]=[_model style:_draft][@"look"][i];
     [self revise:v refresh:YES];
 }
 - (void)wear:(NSPopUpButton *)sender {
+    [self readWells];
     NSMutableArray *v=[self.appearance mutableCopy];
     v[sender.tag]=@(sender.selectedItem.tag);
     [self revise:v refresh:YES];
 }
 - (void)hair:(NSSegmentedControl *)sender {
+    [self readWells];
     NSMutableArray *v=[self.appearance mutableCopy];
     v[1]=@(sender.selectedSegment);
     [self revise:v refresh:YES];
 }
-- (void)paint:(NSColorWell *)sender {
-    if (!_editing || sender.superview!=_page) return;
+- (void)paint:(PCStyleWell *)sender {
+    if (!_editing || sender.superview!=_page || ![sender.ownerKey isEqual:_draft.styleKey] ||
+        sender.tag<0 || sender.tag>8) return;
     NSColor *rgb=[sender.color colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
     if (!rgb) return;
     uint32_t value=0;
@@ -592,14 +619,23 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
         value=(value<<8)|(uint32_t)lround(fmin(1,fmax(0,component.doubleValue))*255);
     }
     value|=0xff000000u;
+    sender.sampled=sender.color;
+    if (value==[self displayColor:sender.tag]) return;
     NSMutableArray *v=[self.appearance mutableCopy];
     v[sender.tag+4]=@((int32_t)value);
-    [self revise:v refresh:NO];
+    // Treat a continuous drag as one edit, not dozens of undo steps.
+    NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
+    if (_recentWell==sender && now-_recentSample<.45) [self previewLook:v refresh:NO];
+    else [self revise:v refresh:NO];
+    _recentSample=now; _recentWell=sender;
     [self updatePart:sender.tag];
 }
 - (uint32_t)displayColor:(NSInteger)part {
     NSArray<NSNumber *> *v=self.appearance;
     if (v[4+part].intValue) return (uint32_t)v[4+part].intValue;
+    NSDictionary *style=[_model style:_draft];
+    NSArray *palette=style[@"patternPalettes"][[v[0] stringValue]];
+    if (palette.count==9 && (part==0 || part==2 || part==8)) return [palette[part] unsignedIntValue];
     if (part==6) return v[2].integerValue==1 ? 0xff79ac56u : 0xffd85752u;
     if (part==8 && !_draft.figure) {
         switch (v[0].integerValue) {
@@ -690,9 +726,9 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
         if ((k==6 && !v[2].intValue) || (k==7 && !v[3].intValue) || (k==8 && !v[0].intValue)) continue;
         CGFloat x=23+168*(n%3), y=265+57*(n/3);
         uint32_t c=[self displayColor:k];
-        NSColorWell *well=[[NSColorWell alloc] initWithFrame:R(x,y+4,42,35)];
+        PCStyleWell *well=[[PCStyleWell alloc] initWithFrame:R(x,y+4,42,35)];
         well.color=[NSColor colorWithSRGBRed:((c>>16)&255)/255. green:((c>>8)&255)/255. blue:(c&255)/255. alpha:1];
-        well.tag=k; well.continuous=NO;
+        well.tag=k; well.continuous=YES; well.sampled=well.color; well.ownerKey=_draft.styleKey;
         well.target=self; well.action=@selector(paint:);
         NSString *name=[self partLabel:k];
         well.toolTip=name; well.accessibilityLabel=name;

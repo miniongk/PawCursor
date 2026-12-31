@@ -62,6 +62,20 @@ internal static class NativeLook
         json.WriteStartArray("palette");
         for(int k=0;k<9;k++)json.WriteNumberValue(original.Colour(id,k));
         json.WriteEndArray();
+        // A pattern can supply its own base, points and ink. The editor
+        // must show exactly the colour that the renderer uses after Reset.
+        if(!p.Figure){
+            json.WriteStartObject("patternPalettes");
+            foreach(var item in patterns){
+                if(CoatPattern.Resolve(id,item)==null)continue;
+                var variant=original;
+                variant.Print=item;
+                json.WriteStartArray(((int)item).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                for(int k=0;k<9;k++)json.WriteNumberValue(variant.Colour(id,k));
+                json.WriteEndArray();
+            }
+            json.WriteEndObject();
+        }
         json.WriteStartArray("parts");
         for(int k=0;k<9;k++)if(!p.Figure||k==0||k>=6)json.WriteNumberValue(k);
         json.WriteEndArray();

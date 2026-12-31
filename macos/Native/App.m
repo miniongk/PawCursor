@@ -659,7 +659,7 @@ static void showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double
             for (NSUInteger i=0;i<13;i++) request.look[13*j+i]=look[i].intValue;
         }
     } else {
-        NSArray<NSNumber *> *look=stage ? _studio.appearance : [_model appearance:pick];
+        NSArray<NSNumber *> *look=stage ? [_studio previewAppearance] : [_model appearance:pick];
         if (look.count==13) {
             request.flags|=PCHasLook;
             for (NSUInteger i=0;i<13;i++) request.look[i]=look[i].intValue;
