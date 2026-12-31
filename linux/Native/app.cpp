@@ -170,7 +170,8 @@ bool App::advance(bool force) {
     // The managed renderer can recycle the clip on its next call.
     picture.wav=nullptr;
     bool can_point=stage?inside:(desk->pointer_valid && f.alpha>0 && !menu_open);
-    desk->accessory(xy,can_point?(f.holding?3:id):0);
+    // The rendered pet already carries its own toy during the drag.
+    desk->accessory(xy,can_point && !f.holding ? id : 0);
     if(stage)gtk_widget_queue_draw(area);
     else desk->present();
     return true;

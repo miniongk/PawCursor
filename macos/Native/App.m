@@ -688,7 +688,9 @@ static void showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double
         _soundRole=soundRole;
     }
     [_sound playFrame:&f gain:request.volume];
-    NSInteger toy=f.holding ? 3 : request.toy;
+    // The rendered pet already carries its own toy. Restore the selected
+    // pointer accessory when the drag ends.
+    NSInteger toy=f.holding ? 0 : request.toy;
     NSImage *image=toy>0 ? [_model toyImage:toy] : nil;
     BOOL trail=(toy==1 && _model.trail && (stage || !_model.reduced));
     NSPoint offset=toy==1 ? NSMakePoint(6,7) : NSMakePoint(16,17);

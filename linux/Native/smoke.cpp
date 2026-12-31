@@ -302,12 +302,16 @@ void run(App& a,int step) {
         a.mute();
         gtk_range_set_value(GTK_RANGE(ui.gain),42);
         expect(a,a.prefs.gain[Cats]==42,"volume");
+        a.prefs.toy=3;
         a.inside=true;a.pointer={160,140};a.held=1;a.react(1,0);a.advance(true);
         expect(a,(a.request.flags&LeftHeld) && !(a.request.flags&Drag),"press before movement");
         a.pointer.x+=33;a.advance(true);
         expect(a,(a.request.flags&Drag) && (a.request.flags&LeftHeld),"drag without delay");
+        expect(a,a.picture.holding && !d.toy,"only the held toy during drag");
         a.held=0;
         expect(a,a.advance() && !(a.request.flags&(Drag|LeftHeld)),"release at same position");
+        expect(a,!a.picture.holding && d.toy==3,"restore the pointer toy on release");
+        a.prefs.toy=0;
         ui.page=2;ui.view();
         expect(a,a.res.custom(a.res.root+"toy-3.png",a.qa+"/toy.png"),"custom toy decode");
         a.prefs.toy=1;
