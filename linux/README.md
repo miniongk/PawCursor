@@ -1,13 +1,13 @@
-# PawCursor 2.6.1 · Linux
+# PawCursor 2.6.2 · Linux
 
-[简体中文](#开始使用) · [English](#linux-quick-start) · [国内下载](https://gitee.com/miniongk/PawCursor/releases/tag/v2.6.1) · [GitHub 下载](https://github.com/miniongk/PawCursor/releases/tag/v2.6.1)
+[简体中文](#开始使用) · [English](#linux-quick-start) · [国内下载](https://gitee.com/miniongk/PawCursor/releases/tag/v2.6.2) · [GitHub 下载](https://github.com/miniongk/PawCursor/releases/tag/v2.6.2)
 
 在终端运行 `uname -m`，按结果选一行。下载适合系统的一个包即可。
 
 | `uname -m` | Debian / Ubuntu | Fedora / openSUSE | 便携版 |
 | --- | --- | --- | --- |
-| x86_64 | [pawcursor_2.6.1_amd64.deb](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/pawcursor_2.6.1_amd64.deb) | [pawcursor-2.6.1-1.x86_64.rpm](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/pawcursor-2.6.1-1.x86_64.rpm) | [PawCursor-2.6.1-Linux-x64.tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/PawCursor-2.6.1-Linux-x64.tar.gz) |
-| aarch64 | [pawcursor_2.6.1_arm64.deb](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/pawcursor_2.6.1_arm64.deb) | [pawcursor-2.6.1-1.aarch64.rpm](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/pawcursor-2.6.1-1.aarch64.rpm) | [PawCursor-2.6.1-Linux-arm64.tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/PawCursor-2.6.1-Linux-arm64.tar.gz) |
+| x86_64 | [pawcursor_2.6.2_amd64.deb](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor_2.6.2_amd64.deb) | [pawcursor-2.6.2-1.x86_64.rpm](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor-2.6.2-1.x86_64.rpm) | [PawCursor-2.6.2-Linux-x64.tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-Linux-x64.tar.gz) |
+| aarch64 | [pawcursor_2.6.2_arm64.deb](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor_2.6.2_arm64.deb) | [pawcursor-2.6.2-1.aarch64.rpm](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor-2.6.2-1.aarch64.rpm) | [PawCursor-2.6.2-Linux-arm64.tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-Linux-arm64.tar.gz) |
 
 ## 先试试 Studio
 
@@ -39,8 +39,8 @@
 
 先用 `uname -m` 查看架构。`x86_64` 选 x64（amd64），`aarch64` 选 arm64。桌面版使用 GTK 3，自带动画引擎和所有素材。解压后无需安装 .NET，日常动画和互动可离线使用。
 
-- **Ubuntu、Debian 系**　用软件安装器打开对应的 `.deb`。也可以进入下载目录执行 `sudo apt install ./pawcursor_2.6.1_amd64.deb`，ARM64 改成 `arm64`。
-- **Fedora、openSUSE 系**　用软件安装器打开 `.rpm`，或用 `sudo dnf install ./pawcursor-2.6.1-1.x86_64.rpm`。openSUSE 将 `dnf` 换成 `zypper`，ARM64 将 `x86_64` 换成 `aarch64`。
+- **Ubuntu、Debian 系**　用软件安装器打开对应的 `.deb`。也可以进入下载目录执行 `sudo apt install ./pawcursor_2.6.2_amd64.deb`，ARM64 改成 `arm64`。
+- **Fedora、openSUSE 系**　用软件安装器打开 `.rpm`，或用 `sudo dnf install ./pawcursor-2.6.2-1.x86_64.rpm`。openSUSE 将 `dnf` 换成 `zypper`，ARM64 将 `x86_64` 换成 `aarch64`。
 - **其他发行版**　把 `.tar.gz` 解压到可写目录，保留整个文件夹，进入后运行 `./PawCursor`。需要 glibc 2.35 或更高版本、GTK 3、X11、XCB、Xi、Xext、Xfixes、libjson-c.so.5、libpulse 和支持 PulseAudio 协议的音频服务。下文中的 `pawcursor` 换成 `./PawCursor` 即可。
 - **第一次打开**　在 Studio 选择伙伴，点「用在桌面」。再次启动程序就能打开控制台。设置保存在 `~/.config/pawcursor` 或 `$XDG_CONFIG_HOME/pawcursor`。
 

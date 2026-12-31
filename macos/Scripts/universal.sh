@@ -29,7 +29,7 @@ for file in "${binaries[@]}"; do
     lipo -info "$app/$binary"
 done
 sign_app "$app"
-name=PawCursor-2.6.1-macOS-Universal
+name=PawCursor-2.6.2-macOS-Universal
 ditto -c -k --sequesterRsrc --keepParent "$app" "$out/$name.zip"
 ditto -x -k "$out/$name.zip" "$scratch/reopened"
 codesign --verify --deep --strict "$scratch/reopened/PawCursor.app"

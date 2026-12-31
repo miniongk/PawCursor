@@ -1,10 +1,10 @@
-# PawCursor 2.6.1 · macOS
+# PawCursor 2.6.2 · macOS
 
 Mac 版与 Windows 版共用伙伴造型、卡册和送包动画。AppKit 负责窗口、菜单栏、输入法和桌面的点击穿透。
 
 **macOS 14 及以上** · Apple 芯片和 Intel 共用 Universal 安装包。音效、造型和动画均包含在本地，动画和互动可离线使用，无需另装 .NET。
 
-**DMG**　[GitHub](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/PawCursor-2.6.1-macOS-Universal.dmg) · [Gitee](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.1/PawCursor-2.6.1-macOS-Universal.dmg)　　**ZIP**　[GitHub](https://github.com/miniongk/PawCursor/releases/download/v2.6.1/PawCursor-2.6.1-macOS-Universal.zip) · [Gitee](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.1/PawCursor-2.6.1-macOS-Universal.zip)
+**DMG**　[GitHub](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-macOS-Universal.dmg) · [Gitee](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-macOS-Universal.dmg)　　**ZIP**　[GitHub](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-macOS-Universal.zip) · [Gitee](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-macOS-Universal.zip)
 
 ## 先试试 Studio
 
@@ -35,12 +35,12 @@ Mac 版与 Windows 版共用伙伴造型、卡册和送包动画。AppKit 负责
 
 ## 安装和上手
 
-1. 选择 `PawCursor-2.6.1-macOS-Universal.dmg` 或 `.zip`。
+1. 选择 `PawCursor-2.6.2-macOS-Universal.dmg` 或 `.zip`。
 2. 打开 DMG，将 PawCursor 拖到 Applications，再推出映像。也可以解开 Universal ZIP，将 `PawCursor.app` 移到“应用程序”。两者只选一种。
 3. 在“应用程序”启动 PawCursor。首次打开会进入控制台。选一位伙伴，点 **用在桌面**。之后按 **⌥ P** 或点菜单栏爪印可重新打开。
 4. 关闭 Studio 后，伙伴会继续陪伴。在菜单栏爪印里可以暂停、切回、静音或退出。
 
-安装包使用本地临时签名，未做 Developer ID 签名和 Apple 公证。在下载目录运行 `shasum -a 256 PawCursor-2.6.1-macOS-Universal.dmg`（ZIP 请相应替换后缀），与发行页的 `SHA256SUMS-macOS.txt` 比对。仅在确认来源且信任这份副本的情况下，按照 [Apple 的首次打开说明](https://support.apple.com/zh-cn/102445) 操作。
+安装包使用本地临时签名，未做 Developer ID 签名和 Apple 公证。在下载目录运行 `shasum -a 256 PawCursor-2.6.2-macOS-Universal.dmg`（ZIP 请相应替换后缀），与发行页的 `SHA256SUMS-macOS.txt` 比对。仅在确认来源且信任这份副本的情况下，按照 [Apple 的首次打开说明](https://support.apple.com/zh-cn/102445) 操作。
 
 在「更多设置」的原生面板里选择种类和预设，调整花色、配件或身体描边，先在预览区试试。也可以[看看小熊猫和凯米尔色缅因的动作](../docs/new-friends.gif)。
 

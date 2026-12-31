@@ -1,4 +1,4 @@
-PawCursor 2.6.1  ·  macOS
+PawCursor 2.6.2  ·  macOS
 Apple 芯片和 Intel Mac 共用一个安装包，系统要求 macOS 14 或更高版本。
 
 安装
@@ -44,7 +44,7 @@ https://support.apple.com/zh-cn/102445
   在智能陪伴模式下，指针停稳后按需读取附近一小块画面，每秒最多一次。
   仅在本机分析颜色和边缘，不保存或上传采样图像。在“设置”中随时可以关闭。
 
-PawCursor 2.6.1  ·  macOS
+PawCursor 2.6.2  ·  macOS
 One Universal app for Apple silicon and Intel Macs running macOS 14 or later.
 Drag PawCursor to Applications. Eject the disk image and launch the installed copy.
 If you chose the ZIP, unzip it and move PawCursor.app to Applications instead.

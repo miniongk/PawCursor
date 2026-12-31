@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-version=2.6.1
+version=2.6.2
 case "$(uname -m)" in
     x86_64) arch=x64; debarch=amd64 ;;
     aarch64|arm64) arch=arm64; debarch=arm64 ;;
