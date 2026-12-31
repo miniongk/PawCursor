@@ -113,6 +113,34 @@ namespace Pocket
             }
             t.Assert(hits+t.Cues==1,"short click after drag not restored");
         }
+        static void YarnTravel(int hz,float dpi)
+        {
+            var t=new Trial(Partner.New(Partner.Cat,0),dpi,hz);
+            Vec p=t.At(680,388);
+            t.Wait(p,2);
+            t.Step(p,new FrameInput{press=1,leftHeld=true,canGrab=true});
+            foreach(Vec delta in new[]{new Vec(290,0),new Vec(-460,0),new Vec(0,240)})
+            {
+                Vec start=t.Here;
+                for(int i=1;i<=hz;i++)
+                {
+                    t.Step(p+delta*(i*dpi/hz),new FrameInput{leftHeld=true,dragging=true,canGrab=true,grab=true});
+                    t.Assert(t.Cat.ball && t.Cat.hit==0,"lost yarn on drag");
+                }
+                p+=delta*dpi;
+                Vec movement=(t.Here-start)*(1.0/dpi);
+                double facing=t.Cat.pose.yaw;
+                t.Assert((movement.X*delta.X+movement.Y*delta.Y)>delta.Length*135,"pushing yarn in place");
+                t.Assert((Math.Sin(facing)*delta.X+Math.Cos(facing)*delta.Y)>delta.Length*.65,"pushing yarn backwards");
+            }
+            for(int i=0;i<hz*1.2;i++)
+            {
+                t.Step(p);
+                t.Assert(!t.Cat.ball && t.Cat.hit==0,"release fired a tap or held yarn");
+            }
+            t.Assert(t.Clear(p) && (t.Here-p).Length<200*dpi,
+                "yarn drop did not return to nearby clear space");
+        }
         static void DragYarn(int hz)
         {
             for(int mode=0;mode<7;mode++){
@@ -182,6 +210,7 @@ namespace Pocket
                     for(int size=0;size<3;size++)Clicks(hz,size,model,sounds);
                     Gestures(hz,false);Gestures(hz,true);
                     DragYarn(hz);
+                    YarnTravel(hz,1);YarnTravel(hz,1.5f);
                 }
                 foreach(Partner role in Roles)
                 {
@@ -189,7 +218,7 @@ namespace Pocket
                     Selection(role,false);Selection(role,true);
                 }
             }
-            Console.WriteLine("PASS  Smart left/right/both impacts, lift, face clearance, wheel, volume, shakes, audio, companions, duet and selection");
+            Console.WriteLine("PASS  Smart left/right/both impacts, lift, face clearance, wheel, volume, shakes, audio, companions, duet, selection and yarn steering");
         }
     }
 }

@@ -46,18 +46,33 @@ internal static class CompanionChecks
             Require((sim.LastEvents&(mask==2?8:16))!=0,"right/middle tap "+mask);
         }
     }
-    static void SmartYarn(int guard)
+    static void SmartYarn(int guard,bool interrupt=false)
     {
         using var sim=new Simulation();
         var q=Payload();
         Wait(sim,q,2);
         q.Buttons=1;
-        q.Flags=Tick.Held|Tick.YarnEnabled|guard;
+        q.Flags=Tick.Held|Tick.YarnEnabled|(interrupt?0:guard);
         sim.Advance(q);
         q.Buttons=0;
         q.Flags=Tick.Held|Tick.YarnEnabled|Tick.Grab|Tick.Drag;
-        for(int i=0;i<20;i++){q.X+=5;sim.Advance(q);}
-        Require(sim.Render(q).Holding==(guard==0?1:0),"Smart yarn guard "+guard);
+        if(interrupt) {
+            for(int i=0;i<12;i++){q.X+=5;sim.Advance(q);}
+            Require(sim.Render(q).Holding==1,"Smart yarn before interruption");
+            q.Flags|=guard;
+            sim.Advance(q);
+            Require(sim.Render(q).Holding==0,"Smart yarn during interruption "+guard);
+            q.Flags&=~guard; // Continuing the same drag must not re-arm play.
+        }
+        foreach(int step in new[]{5,-7}) {
+            double start=sim.Foot.X;
+            for(int i=0;i<60;i++){q.X+=step;sim.Advance(q);}
+            Require(sim.Render(q).Holding==(guard==0?1:0),"Smart yarn guard "+guard);
+            if(guard!=0)continue;
+            int dir=Math.Sign(step);
+            Require((sim.Foot.X-start)*dir>155,"Smart yarn stuck in place");
+            Require(Math.Sin(sim.CatYaw)*dir>.65,"Smart yarn facing away");
+        }
         q.Flags=0;
         sim.Advance(q);
         Require(sim.Render(q).Holding==0,"Smart yarn release");
@@ -266,7 +281,12 @@ internal static class CompanionChecks
     }
     public static void Verify()
     {
-        foreach(int guard in new[]{0,Tick.TextPointer,Tick.Precision,Tick.ShapeUnavailable})SmartYarn(guard);
+        SmartYarn(0);
+        foreach(int guard in new[]{Tick.TextPointer,Tick.Precision,Tick.ShapeUnavailable,Tick.Menu,
+                Tick.ReservedArea,Tick.NoPointer,Tick.Reduce}) {
+            SmartYarn(guard);
+            SmartYarn(guard,true);
+        }
         foreach(int block in new[]{0,Tick.Drag,Tick.Reduce,Tick.NoPointer,Tick.Menu,Tick.Precision})Swats(block);
         foreach(int hz in new[]{30,60,120})for(int size=0;size<3;size++)foreach(int sign in new[]{-1,1}) {
             Flight(hz,size,sign);
@@ -280,6 +300,6 @@ internal static class CompanionChecks
         Classic();
         DistanceAndSound();
         Budgets();
-        Console.WriteLine("Companion: classic reversals, clearance, fades, anonymous pointers, buttons, drag, menus, 126 flights, 72 orbits, sound, recovery, 20 pins and sampling limits OK.");
+        Console.WriteLine("Companion: classic reversals, clearance, fades, anonymous pointers, buttons, drag, yarn steering, menus, 126 flights, 72 orbits, sound, recovery, 20 pins and sampling limits OK.");
     }
 }

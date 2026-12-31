@@ -12,7 +12,7 @@ namespace Pocket
         bool started, above, smart, quiet, unavailable, protective, touching;
         double dt, scale, speed, settled, slow, pause, pressure, sinceMove, menuTime;
         double approach, contact, wheelPause;
-        bool waitingForUp, playAllowed, yarnDrag;
+        bool waitingForUp, playAllowed, yarnArmed, yarnDropPending;
         readonly MousePlay play=new MousePlay();
         readonly IdleTricks tricks=new IdleTricks();
         Vec downPoint,tapPoint;
@@ -67,7 +67,7 @@ namespace Pocket
             {
                 started=f.reset=true;
                 previous=anchor=pointer;
-                waitingForUp=yarnDrag=false;wheelPause=0;
+                waitingForUp=yarnArmed=yarnDropPending=false;wheelPause=0;
                 above=true;
                 pause=pressure=slow=settled=sinceMove=menuTime=approach=contact=0;
             }
@@ -105,13 +105,13 @@ namespace Pocket
             // starts a scroll pause. Neither should cancel the action or sound.
             bool selecting=f.dragging || f.grab || f.precision;
             bool disabled=role.Fixed || f.reduced || unavailable;
-            // Keep the smart position parked while playing. Never turn a
-            // selection into yarn just because the pointer crosses a gap.
+            // Only a clean press can start a yarn drag. Crossing a gap while
+            // selecting text must never turn the selection into play.
             if(!smart || disabled || f.reset || role.Kind!=Partner.Cat || !f.leftHeld ||
                 !f.canGrab || f.precision || f.textPointer || f.shapeUnavailable ||
                 f.obscured || f.busy || f.menu || (f.press&6)!=0)
-                yarnDrag=false;
-            else if((f.press&1)!=0 && menuTime<=0)yarnDrag=true;
+                yarnArmed=false;
+            else if((f.press&1)!=0 && menuTime<=0)yarnArmed=true;
             pause=Math.Max(0,pause-dt);
             menuTime=Math.Max(0,menuTime-dt);
             wheelPause=Math.Max(0,wheelPause-dt);
@@ -135,7 +135,7 @@ namespace Pocket
             {
                 waitingForUp=false;
                 f.press=f.scroll=f.volume=0;
-                f.grab=yarnDrag && f.dragging && f.grab;
+                f.grab=yarnArmed && f.dragging && f.grab;
             }
             else if(smart)
             {
@@ -285,7 +285,26 @@ namespace Pocket
                 V face=Pursuit.Forward(-Math.PI/4)*Pursuit.Radius;
                 target=new Vec(cx+face.x*u,cy+face.z*u*Axes.Below);
             }
-            else if(smart && !circle)target=Destination(role,work,u,f.reset,f.reduced,f.fastPull);
+            else if(smart && !circle)
+            {
+                if(f.grab)
+                {
+                    // Begin already ruled out text, menus and unavailable pointers.
+                    // Steer the normal pursuit with the live tip, not the parked goal.
+                    yarnDropPending=true;
+                    pendingSpace=Nearby=null;
+                    goal=anchor=pointer;
+                    pressure=sinceMove=0;
+                }
+                else
+                {
+                    // Recompute a safe spot at the drop, even for a short drag.
+                    // Reset placement only: the kitten still walks there.
+                    bool drop=yarnDropPending && !f.leftHeld && !unavailable && !f.reduced;
+                    if(drop)yarnDropPending=false;
+                    target=Destination(role,work,u,f.reset || drop,f.reduced,f.fastPull);
+                }
+            }
             f.guided=quiet;
             f.anchored=role.Fixed || classic;
             if(classic)
