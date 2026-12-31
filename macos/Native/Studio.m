@@ -145,6 +145,7 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
 #endif
 }
 - (void)refresh {
+    [self readWells];
     [self closeWells];
     [self cancelPin];
     _root.subviews=@[];
@@ -213,6 +214,7 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
 }
 - (void)family:(NSInteger)kind {
     if (kind<0 || kind>3) return;
+    [self readWells];
     _draft=_drafts[kind];
     _editing=NO;
     _browse=kind==PCCat;
@@ -220,9 +222,10 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
     [_stage clearTrail];
     [self updateDraft]; [self refreshPage];
 }
-- (void)page:(NSInteger)tab { _tab=tab; _editing=NO; [self refreshPage]; }
+- (void)page:(NSInteger)tab { [self readWells]; _tab=tab; _editing=NO; [self refreshPage]; }
 - (void)look:(NSInteger)index {
     if (index<0 || index>=(NSInteger)[_model names:_draft.kind].count) return;
+    [self readWells];
 #ifdef PAW_PACKS
     [_model choose:index forPick:_draft];
 #else
@@ -238,7 +241,7 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
     _model.levels[_draft.kind]=@(s.integerValue);
     [self updateVolume]; [_host changed];
 }
-- (void)mute:(id)sender { _model.muted=!_model.muted; [self updateVolume]; [self refreshPage]; [_host changed]; }
+- (void)mute:(id)sender { [self readWells]; _model.muted=!_model.muted; [self updateVolume]; [self refreshPage]; [_host changed]; }
 - (void)apply:(id)sender { [_host apply:_draft]; }
 - (void)selectFamily:(NSSegmentedControl *)s { [self family:s.selectedSegment]; }
 - (void)switchTab:(NSButton *)b { [self page:b.tag]; }
@@ -286,6 +289,8 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
         case 3: [self preferences]; break;
     }
 }
+// Read before changing _draft or _editing. Flushing unconditionally from
+// closeWells would also reapply a discarded colour on Cancel or Reset.
 - (void)readWells {
     if (!_editing || _tab!=0) return;
     for (NSView *v in _page.subviews) if ([v isKindOfClass:PCStyleWell.class]) {
@@ -410,8 +415,8 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
     NSNumber *first=@(sender.selectedItem.tag);
     [self look:([self rememberedAt:first.stringValue] ?: first).integerValue];
 }
-- (void)showSpecies:(id)sender { _browse=YES; _editing=NO; [self refreshPage]; }
-- (void)showPresets:(id)sender { _browse=NO; _editing=NO; [self refreshPage]; }
+- (void)showSpecies:(id)sender { [self readWells]; _browse=YES; _editing=NO; [self refreshPage]; }
+- (void)showPresets:(id)sender { [self readWells]; _browse=NO; _editing=NO; [self refreshPage]; }
 - (void)editAppearance:(id)sender {
     if (![_model style:_draft]) return;
     _editing=YES;
@@ -573,6 +578,7 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
     [self previewLook:look refresh:refresh];
 }
 - (void)history:(NSButton *)sender {
+    [self readWells];
     BOOL undo=sender.tag==0;
     NSMutableArray *from=(undo ? _undo : _redo)[_draft.styleKey];
     NSArray *look=from.lastObject;
@@ -589,7 +595,7 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
 #endif
     [self previewLook:look refresh:YES];
 }
-- (void)resetLook:(id)sender { [self revise:[_model style:_draft][@"look"] refresh:YES]; }
+- (void)resetLook:(id)sender { [self readWells]; [self revise:[_model style:_draft][@"look"] refresh:YES]; }
 - (void)resetPart:(NSButton *)sender {
     [self readWells];
     NSMutableArray *v=[self.appearance mutableCopy];

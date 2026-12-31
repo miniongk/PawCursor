@@ -577,6 +577,27 @@ static void waitForPacks(PCApp *app, BOOL (^ready)(void), NSString *message) {
         [button(root,NSSelectorFromString(@"resetLook:"),0) performClick:nil];
         check(!ui.draftOutfits.count,@"reset Siamese including delayed colour");
     }
+    // Switch tabs in the same turn as the final sample, then go back to
+    // presets. Neither operation should lose or apply the draft.
+    NSColorWell *lateWell=(NSColorWell *)control(root,NSSelectorFromString(@"paint:"),0);
+    lateWell.color=[NSColor colorWithSRGBRed:.2 green:.2 blue:.4 alpha:1];
+    [ui page:1];
+    check([ui.appearance[4] unsignedIntValue]==0xff333366u && !lateWell.target && !model.outfits.count,
+          @"leave editor with a pending colour");
+    [ui page:0];
+    [button(root,NSSelectorFromString(@"editAppearance:"),0) performClick:nil];
+    NSColorWell *otherWell=(NSColorWell *)control(root,NSSelectorFromString(@"paint:"),0);
+    otherWell.color=[NSColor colorWithSRGBRed:.4 green:.2 blue:.2 alpha:1];
+    [button(root,NSSelectorFromString(@"showPresets:"),0) performClick:nil];
+    check([ui.appearance[4] unsignedIntValue]==0xff663333u,@"back to presets keeps the final colour");
+    [ui look:0];
+    check([ui.appearance[4] unsignedIntValue]!=0xff663333u,@"colour belongs to the original coat");
+    [ui look:6];
+    [button(root,NSSelectorFromString(@"editAppearance:"),0) performClick:nil];
+    [button(root,NSSelectorFromString(@"history:"),0) performClick:nil];
+    check([ui.appearance[4] unsignedIntValue]==0xff333366u,@"undo after returning to the editor");
+    [button(root,NSSelectorFromString(@"resetLook:"),0) performClick:nil];
+    check(!ui.draftOutfits.count && !model.outfits.count,@"draft reset does not write to the desktop");
     [ui page:0]; [ui look:0];
     for (NSInteger idx=12;idx<=13;idx++) {
         [ui look:idx==12 ? 14 : 0];
