@@ -144,7 +144,7 @@ static void testRuntime(PCApp *app, void (^step)(int)) {
 
 // Render only our own view hierarchy, without screen recording or generating
 // global input. No access to other windows or the user's desktop is needed.
-BOOL PCSnapshot(NSView *view, NSString *filename) {
+static BOOL saveSnapshot(NSView *view, NSString *filename) {
     NSString *out=NSProcessInfo.processInfo.environment[@"PAW_QA_DIR"];
     if (!out.length) return YES;
     [view layoutSubtreeIfNeeded];
@@ -173,6 +173,10 @@ BOOL PCSnapshot(NSView *view, NSString *filename) {
     }
     NSData *data=[bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
     return data.length>1000 && [data writeToFile:[out stringByAppendingPathComponent:filename] atomically:YES];
+}
+
+BOOL PCSnapshot(NSView *view, NSString *filename) {
+    @autoreleasepool { return saveSnapshot(view,filename); }
 }
 
 static NSControl *control(NSView *root, SEL sel, NSInteger tag) {
@@ -606,6 +610,50 @@ static void waitForPacks(PCApp *app, BOOL (^ready)(void), NSString *message) {
     fprintf(stdout,"AppKit packs OK: install, preview, apply, voice, revision, reorder, removal and reinstall.\n");
 }
 #endif
+#ifdef PAW_PACKS
+// Collect after returning to AppKit so that the previous event's views,
+// autoreleased images and compositor transaction have had time to drain.
+- (void)probeStudioCycle:(NSUInteger)index samples:(NSMutableArray *)samples {
+    check(self.testing && !self.studio.window.visible && !self.home.visible && !self.home.parked,
+          @"closed album and editor before next probe");
+    PCMemory now=sampleMemory();
+    [samples addObject:@{@"closed":@(index),@"resident_bytes":@(now.resident),
+                         @"footprint_bytes":@(now.footprint)}];
+    if (index==10) {
+        NSData *json=[NSJSONSerialization dataWithJSONObject:samples
+            options:NSJSONWritingSortedKeys error:NULL];
+        check(json.length>0,@"AppKit Studio cycle report");
+        NSString *out=NSProcessInfo.processInfo.environment[@"PAW_QA_DIR"];
+        if (out.length) check([json writeToFile:[out stringByAppendingPathComponent:@"studio-cycles.json"]
+            atomically:YES],@"write AppKit Studio cycle report");
+        fprintf(stdout,"AppKit Studio cycles %.*s\n",(int)json.length,(const char *)json.bytes);
+        fflush(stdout);
+        [self finishTest:0];
+        return;
+    }
+    @autoreleasepool {
+        [self.home open];
+        check(self.home.visible && self.home.window.visible,@"album visible");
+        [self openEditor];
+        [self drawAt:CACurrentMediaTime()];
+        check(self.home.parked && self.studio.window.visible && self.studio.stage.picture.valid,
+              @"editor preview while album parked");
+        [self dismiss];
+        check(self.home.visible && !self.home.parked && !self.studio.stage.picture,
+              @"album restored after editor close");
+        [self.home close];
+        [self homeClosed];
+        [self drawAt:CACurrentMediaTime()];
+        check(self.pet.canvas.picture.valid && !self.home.window.visible,@"desktop resumed");
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,200*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+        @autoreleasepool {
+            @try { [self probeStudioCycle:index+1 samples:samples]; }
+            @catch (NSException *e) { NSLog(@"Studio cycle test failed: %@",e); [self finishTest:4]; }
+        }
+    });
+}
+#endif
 - (void)smokeDesktop {
     check(!self.studio.window.visible && self.pet.visible && self.pet.canvas.picture.valid &&
         self.frames>=6,@"desktop launch without opening Studio");
@@ -616,9 +664,15 @@ static void waitForPacks(PCApp *app, BOOL (^ready)(void), NSString *message) {
         }
     });
     fflush(stdout);
+#ifdef PAW_PACKS
+    [self apply:[PCPick load:@{@"index":@0,@"size":@1,@"place":@(PCClassicFollow)} kind:PCCat]];
+    [self drawAt:CACurrentMediaTime()];
+    [self probeStudioCycle:0 samples:[NSMutableArray array]];
+#else
     [self finishTest:0];
+#endif
 }
-- (void)smoke {
+- (void)exerciseStudio {
     PCStudio *ui=self.studio;
     NSWindow *window=ui.window;
     PCModel *model=self.model;
@@ -923,7 +977,15 @@ static void waitForPacks(PCApp *app, BOOL (^ready)(void), NSString *message) {
     if (fixtures.length) [self smokePacks:[NSURL fileURLWithPath:fixtures].path step:step snap:snap];
     check([self.home verify],@"album window, input, settings and disposal");
 #endif
-    testRuntime(self,step);
+}
+- (void)smoke {
+    @autoreleasepool { [self exerciseStudio]; }
+    __block double time=CACurrentMediaTime();
+    testRuntime(self,^(int frames) {
+        for (int i=0;i<frames;i++) {
+            @autoreleasepool { time+=1./60; [self drawAt:time]; }
+        }
+    });
     fprintf(stdout,"AppKit OK: %ld frames, %lu WAVs decoded, %lu play calls accepted, 5 languages, 4 roles, apply/back, pause and mouse passthrough.\n",
         (long)self.frames,(unsigned long)self.sound.loaded,(unsigned long)self.sound.triggered);
     fflush(stdout);

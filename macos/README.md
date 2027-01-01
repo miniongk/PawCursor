@@ -91,7 +91,7 @@ dotnet run -c Release --project macos/PawCursor.csproj -- --stress-test
 bash macos/Scripts/universal.sh /path/to/slices
 ```
 
-[发布测试](../.github/workflows/runtime-lab.yml) 会在两种架构上分别编译并启动 AppKit 窗口，检查动画、音效资源、双宠图层、控制台和偏好恢复。构建会用 `--check-runtime` 检查 Rust 主程序和 NativeAOT 引擎能否协同工作。测试目录下的 `qa/appkit-runtime.json` 记录进程内存和计时结果。合并时对六个 Mach-O 文件逐一核对架构、重新签名、打开 ZIP 并只读挂载 DMG。截图使用应用自身的视图缓存，测试不会移动系统指针或覆盖个人偏好。运行测试的 Mac 不一定有外接扬声器。
+[发布测试](../.github/workflows/runtime-lab.yml) 会在两种架构上分别编译并启动 AppKit 窗口，检查动画、音效资源、双宠图层、控制台和偏好恢复。构建会用 `--check-runtime` 检查 Rust 主程序和 NativeAOT 引擎能否协同工作。单独启动桌宠的占用记录在 `qa/desktop/appkit-runtime.json`。连续十次打开卡册、进入编辑器、再关闭窗口的采样见 `qa/desktop/studio-cycles.json`。全功能测试后的内存和耗时记录在 `qa/appkit-runtime.json`。合并时对六个 Mach-O 文件逐一核对架构、重新签名、打开 ZIP 并只读挂载 DMG。截图使用应用自身的视图缓存，测试不会移动系统指针或覆盖个人偏好。运行测试的 Mac 不一定有外接扬声器。
 
 如果只调整打包过程，[Mac 专用工作流](../.github/workflows/macos.yml) 会先核对最近的构建。仅当推送者是仓库所有者、应用源文件和编译步骤完全相同、两台 Mac 都已验证通过且构建产物仍有效时，才会复用两份程序。Actions 记录会标出来源运行编号，仍会重新签名、安装和验证通用包。手动触发时始终重新编译。
 

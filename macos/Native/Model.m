@@ -317,6 +317,9 @@ static NSInteger defaultLanguage(void) {
 @implementation PCModel {
     NSInteger _active;
     NSMutableDictionary<NSString *,NSImage *> *_images;
+    // Let the gallery and menu own decoded portraits, as installed packs do.
+    // Keeping every visited coat in the model retains it after Studio closes.
+    NSMapTable<NSString *,NSImage *> *_portraits;
     NSData *_userPNG;
     NSArray<NSNumber *> *_previousLook;
 #ifdef PAW_PACKS
@@ -373,6 +376,7 @@ static NSInteger defaultLanguage(void) {
         _outfits=[saved copy];
 #endif
         _images=[NSMutableDictionary dictionary];
+        _portraits=[NSMapTable strongToWeakObjectsMapTable];
         _firstLaunch=!v;
         _language=integer(v[@"language"],0,4,testing ? 0 : defaultLanguage());
         _active=integer(v[@"active"],0,3,0);
@@ -600,11 +604,13 @@ static NSInteger defaultLanguage(void) {
     NSImage *revised=[_catalog thumbnail:name];
     if (revised) return revised;
 #endif
-    NSImage *img=_images[name];
+    BOOL portrait=[name hasPrefix:@"partner-"];
+    NSImage *img=portrait ? [_portraits objectForKey:name] : _images[name];
     if (!img) {
         NSURL *url=[NSBundle.mainBundle URLForResource:name withExtension:@"png"];
         if (url) img=[[NSImage alloc] initWithContentsOfURL:url];
-        if (img) _images[name]=img;
+        if (img && portrait) [_portraits setObject:img forKey:name];
+        else if (img) _images[name]=img;
     }
     return img;
 }
@@ -621,7 +627,8 @@ static NSInteger defaultLanguage(void) {
     bubu=[_catalog thumbnail:@"partner-1-0"];
 #endif
     BOOL transient=cat || bubu;
-    if (!transient && _images[key]) return _images[key];
+    NSImage *existing=transient ? nil : [_portraits objectForKey:key];
+    if (existing) return existing;
     if (!cat) cat=[self image:@"partner-0-6"];
     if (!bubu) bubu=[self image:@"partner-1-0"];
     NSImage *duo=[NSImage imageWithSize:NSMakeSize(192,128) flipped:NO drawingHandler:^BOOL(NSRect r){
@@ -629,7 +636,7 @@ static NSInteger defaultLanguage(void) {
         [bubu drawInRect:NSMakeRect(93,0,99,99)];
         return YES;
     }];
-    if (!transient) _images[key]=duo;
+    if (!transient) [_portraits setObject:duo forKey:key];
     return duo;
 }
 - (NSImage *)toyImage:(NSInteger)index {

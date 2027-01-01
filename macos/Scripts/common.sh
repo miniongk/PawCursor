@@ -44,5 +44,6 @@ PY
     test -s "$qa/01-cats.png"
     test -s "$qa/09-transparent.png"
     test -s "$qa/desktop/appkit-runtime.json"
+    test -s "$qa/desktop/studio-cycles.json"
     test -s "$qa/appkit-runtime.json"
 }
