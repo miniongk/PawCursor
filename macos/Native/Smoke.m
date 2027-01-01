@@ -648,6 +648,8 @@ static void waitForPacks(PCApp *app, BOOL (^ready)(void), NSString *message) {
         check(self.home.parked && self.studio.window.visible && self.studio.stage.picture.valid,
               [@"editor preview, " stringByAppendingString:state]);
         [self dismiss];
+        check(!self.studio.window.visible && !self.studio.stage.picture,
+            @"editor still visible immediately after dismissal");
         break;
     case 3:
         check(self.home.visible && self.home.window.visible && !self.home.parked &&

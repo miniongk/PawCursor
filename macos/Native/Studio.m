@@ -126,8 +126,8 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
         [self refresh];
         if (_fresh) { [_window center]; _fresh=NO; }
     }
-    [NSApp activate];
-    [_window deminiaturize:nil];
+    if (!NSApp.active) [NSApp activate];
+    if (_window.miniaturized) [_window deminiaturize:nil];
     [_window makeKeyAndOrderFront:nil];
 }
 - (BOOL)windowShouldClose:(NSWindow *)window { [_host dismiss]; return NO; }
@@ -137,7 +137,15 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
 - (void)close {
     [self closeWells];
     [self cancelPin];
-    [_window orderOut:nil];
+    // Returning to the album closes this editing session. Removing only
+    // its ordering can let a pending AppKit activation raise the editor
+    // again after the album has taken focus. The retained window is reusable.
+    if (_window.visible || _window.miniaturized) {
+        NSWindowAnimationBehavior animation=_window.animationBehavior;
+        _window.animationBehavior=NSWindowAnimationBehaviorNone;
+        [_window close];
+        _window.animationBehavior=animation;
+    }
     [_stage clearTrail];
     _stage.picture=nil;
 #ifdef PAW_PACKS

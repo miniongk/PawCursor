@@ -256,7 +256,11 @@ static ImagePlane pcFrame(const StudioIO *io) {
     return YES;
 }
 - (void)open {
-    if (_visible){[NSApp activate];[_window makeKeyAndOrderFront:nil];return;}
+    if (_visible){
+        if (!NSApp.active) [NSApp activate];
+        [_window makeKeyAndOrderFront:nil];
+        return;
+    }
     [self hideGift];[self build];
     BOOL resume=_parked;
     _visible=YES;_parked=NO;
@@ -265,7 +269,7 @@ static ImagePlane pcFrame(const StudioIO *io) {
     StudioIO io={0};[self fill:&io];
     if (![self sendStock])return;
     if (![self call:resume?StudioResume:StudioOpen state:&io event:nil]||!_visible)return;
-    [NSApp activate];
+    if (!NSApp.active) [NSApp activate];
     [_window makeKeyAndOrderFront:nil];[_window makeFirstResponder:_canvas];
     _next=0;[self frame];
 }

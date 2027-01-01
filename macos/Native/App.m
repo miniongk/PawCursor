@@ -290,7 +290,10 @@ enum { PCScreenAsleep=1, PCSystemAsleep=2, PCSessionInactive=4 };
     _item=nil;
 }
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)flag {
-    [self open]; return YES;
+    // We select the album or editor ourselves, including in the miniaturized
+    // case. A second, default reopen can bring an inactive window forward.
+    if (_desktopProbe) fprintf(stdout,"AppKit reopen while sampling, visible=%d.\n",flag);
+    [self open]; return NO;
 }
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app { return NO; }
 - (BOOL)onStage { return _studio.window.visible && !_studio.window.miniaturized; }
