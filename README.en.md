@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="docs/studio-26-en.png" width="100%" alt="PawCursor 2.6 · Companion Album. A little black cat has a gift for you."/>
+<img src="docs/studio-26-en.png" width="100%" alt="PawCursor · Companion Album. A little black cat has a gift for you."/>
 
 [简体中文](README.md) · [繁體中文](README.zh-Hant.md) · **English**
 
-**[Download for Windows](https://github.com/miniongk/PawCursor/releases/download/v2.6.3/PawCursor-2.6.3-Windows-x64.msi)　·　[Portable ZIP](https://github.com/miniongk/PawCursor/releases/download/v2.6.3/PawCursor-win-x64.zip)　·　[Gitee mirror](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.3/PawCursor-2.6.3-Windows-x64.msi)**
+**[Download 2.7.0 for Windows](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-Windows-x64.msi)　·　[Portable ZIP](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-win-x64.zip)　·　[Gitee mirror](https://gitee.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-Windows-x64.msi)**
 
-[macOS 2.6.2](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-macOS-Universal.dmg)　·　[Linux 2.6.2](linux/README.md)　·　[All releases](https://github.com/miniongk/PawCursor/releases)　·　[Feedback and ideas](https://github.com/miniongk/PawCursor/issues)
+[macOS 2.7.0](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-macOS-Universal.dmg)　·　[Linux 2.7.0](linux/README.md)　·　[All releases](https://github.com/miniongk/PawCursor/releases)　·　[Feedback and ideas](https://github.com/miniongk/PawCursor/issues)
 
 </div>
 
@@ -18,13 +18,13 @@ Pick a companion to chase the pointer, tap the spot you just clicked, and wait p
 
 <img src="docs/companion-album-preview.gif" width="768" alt="A red panda watches a black cat deliver a pack. Tear it open, flip five cards and fit the newly collected tangerine on the cat’s head."/>
 
-<sub>PawCursor 2.6 · That tangerine you just pulled? It’s a hat.</sub>
+<sub>PawCursor · That tangerine you just pulled? It’s a hat.</sub>
 
 </div>
 
 ## Meet your first companion
 
-1. **Windows 10 or 11, x64.** Download the installer above and double-click the `.msi` to choose where to install. Prefer the portable build? Get the ZIP from [GitHub](https://github.com/miniongk/PawCursor/releases/download/v2.6.3/PawCursor-win-x64.zip) or [Gitee](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.3/PawCursor-win-x64.zip), extract the entire folder and open `PawCursor.exe`. The **Source code** archives on the release page are for developers.
+1. **Windows 10 or 11, x64.** Download the installer above and double-click the `.msi` to choose where to install. Prefer the portable build? Get the ZIP from [GitHub](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-win-x64.zip) or [Gitee](https://gitee.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-win-x64.zip), extract the entire folder and open `PawCursor.exe`. The **Source code** archives on the release page are for developers.
    On [macOS](macos/README.md) or [Linux](linux/README.md)? Pick the package for your system and launch PawCursor to open Studio.
 2. **Try a look.** Choose a friend in **换伙伴**, then select **装扮**. Click a hat or drag it onto your companion. Drag the companion left and right to see the back. Select **用在桌面** to apply.
 3. **Come back any time.** On Windows, click the paw in the system tray or press <kbd>Alt</kbd> + <kbd>P</kbd> to open Studio. Closing Studio leaves your companion on the desktop. To start at sign-in, open the gear → **更多设置** → **启动与系统** and turn on **开机自启**.
@@ -122,23 +122,28 @@ Open the gear → **更多设置** → [陪伴方式](docs/album-mode.png) to tr
 
 ## Downloads, updates and backups
 
-**Windows 2.6.3**　[GitHub release](https://github.com/miniongk/PawCursor/releases/tag/v2.6.3) · [Gitee release](https://gitee.com/miniongk/PawCursor/releases/tag/v2.6.3) · [Full Windows guide in Chinese](tools/runtime/QuickStart.zh.txt)
+**What’s new in 2.7.0?** A Rust desktop process now schedules animation frames on all three platforms. PawCursor draws fewer frames while your companion naps, keeping its breathing, blinking and wake-up animations. Windows launches Studio as a separate process when needed. macOS and Linux keep their native AppKit and GTK 3 windows. [SHA-256 checksums for all downloads](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/SHA256SUMS.txt) · [Windows memory and frame-time measurements](docs/performance-2.7/README.md)
 
-- **Upgrading.** On stable versions 2.4 through 2.6.2, right-click the tray paw and check for app updates. On 2.3 or earlier, quit the old app and install the current release manually. Runtime Lab and the album preview keep separate profiles. Their saves do not automatically merge into the stable app.
-- **App and companion updates.** Open the gear → **软件更新**. By default the app checks daily, preferring Gitee in mainland China and GitHub elsewhere. You can change sources or disable automatic checks. Downloads require your confirmation. Verified companion packs load in place. Starting the app installer takes a second confirmation. For portable upgrades, extract a fresh ZIP.
+**Windows 2.7.0**　[GitHub release](https://github.com/miniongk/PawCursor/releases/tag/v2.7.0) · [Gitee release](https://gitee.com/miniongk/PawCursor/releases/tag/v2.7.0) · [Windows guide in Chinese](tools/native-win/installer/QuickStart.zh.txt) · [Windows checksums](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/SHA256SUMS-Windows.txt)
+
+- **Upgrading.** On stable versions 2.4 through 2.6.3, right-click the tray paw and check for app updates. On 2.3 or earlier, download the installer manually. Quit the old version from the tray before installing. The new version uses your existing stable settings and album. Runtime Lab and early album previews have separate saves that won’t merge automatically.
+- **Updating a portable copy.** Extract the entire ZIP to a new folder. Keep `PawCursor.exe`, `PawStudio.exe`, all three DLLs and the `Content` folder together. Mixing versions can prevent startup. If you use launch at sign-in, turn it off before moving the app and enable it again from the new location.
+- **App and companion updates.** Open the gear → **软件更新**. By default the app checks daily, preferring Gitee in mainland China and GitHub elsewhere. You can change sources or disable automatic checks. Downloads require your confirmation. Verified companion packs load in place. Starting the app installer takes a second confirmation.
 - **Backups.** Quit from the tray, then copy the entire `%LOCALAPPDATA%\PawCursorFusion` folder to keep the album and pack progress together.
 - **For creators.** [Local authoring guide in Chinese](tools/animals/README.md) · [Signed coat packs](tools/runtime/patterns/README.md)
 
-**macOS 14 or later** · 2.6.2 · Universal for Apple silicon and Intel
+**macOS 14 or later** · 2.7.0 · Universal for Apple silicon and Intel
 
-Open the [DMG](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-macOS-Universal.dmg) and drag PawCursor to Applications. Press <kbd>⌥</kbd> + <kbd>P</kbd> or use the menu bar paw to open Studio. Option-click acts as a middle click. [Gitee DMG mirror](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-macOS-Universal.dmg)
+If you’re upgrading, quit PawCursor from the menu bar first. Open the [DMG](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-macOS-Universal.dmg) and drag PawCursor to Applications. Choose **Replace** if prompted, then eject the disk image. Press <kbd>⌥</kbd> + <kbd>P</kbd> or use the menu bar paw to open Studio. Option-click acts as a middle click. [Gitee DMG mirror](https://gitee.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-macOS-Universal.dmg)
 
 The Mac build is ad hoc signed and has not been notarized by Apple. Read [Apple’s guidance](https://support.apple.com/en-us/102445) before opening. See the [Mac Studio preview](docs/studio-mac.png).
 
-**Linux** · 2.6.2 · x64 and ARM64
+**Linux** · 2.7.0 · x64 and ARM64
 
-- x64 (`x86_64`) · [DEB](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor_2.6.2_amd64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-Linux-x64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor-2.6.2-1.x86_64.rpm)
-- ARM64 (`aarch64`) · [DEB](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor_2.6.2_arm64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-Linux-arm64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor-2.6.2-1.aarch64.rpm)
+- x64 (`x86_64`) · [DEB](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/pawcursor_2.7.0_amd64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-Linux-x64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/pawcursor-2.7.0-1.x86_64.rpm)
+- ARM64 (`aarch64`) · [DEB](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/pawcursor_2.7.0_arm64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-Linux-arm64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/pawcursor-2.7.0-1.aarch64.rpm)
+
+Run `uname -m` to check your architecture. Quit the old version before upgrading. Install the matching DEB or RPM, or extract the entire portable archive into a new directory.
 
 Choose a partner, select **用在桌面** (Use on desktop) and launch PawCursor again to reopen Studio. X11 supports desktop-wide tracking and click-through. On Wayland you can use the interactive window or an overlay where supported. Tracking across apps requires desktop integration. [Installation and extensions](linux/README.md#linux-quick-start) · [Linux Studio preview](docs/linux-studio-en.png)
 
@@ -155,13 +160,17 @@ The Bubu and Balls interactions are unofficial fan creations. The code license d
 <details>
 <summary><b>Building and testing on Windows</b></summary>
 
-Open 64-bit PowerShell in the repository root with .NET Framework 4.8, Python 3.12, Rust 1.95 and Visual Studio C++ Build Tools installed.
+Open 64-bit PowerShell 7.2 or later in the repository root. Install .NET Framework 4.8, the .NET 10 SDK with NativeAOT, Python 3.12, Git, Rust 1.95 with the x64 MSVC toolchain and Clippy, Visual Studio C++ Build Tools and the Windows SDK.
 
 ```powershell
-.\build.ps1 -Test
+$base = Join-Path $env:TEMP ('paw-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$app = Join-Path $base 'app'
+$work = Join-Path $base 'obj'
+.\tools\native-win\build.ps1 -Output $app -Work $work
+.\tools\native-win\tests\check.ps1 -Runtime $app -Standard "$work\standard" -Work $base
 ```
 
-Run `bin\PawCursor.exe` with its DLLs and `Content` directory. Tests cover movement, Studio, sound and update consent.
+Run `PawCursor.exe` from `$app`. The checks exercise the scene, Studio, pause and resume on an isolated desktop. See the [Windows build and test guide in Chinese](tools/native-win/README.md) for additional options.
 
 </details>
 

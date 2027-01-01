@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="docs/studio-26-hant.png" width="100%" alt="PawCursor 2.6 · 夥伴卡冊。小黑替你帶了份禮物。"/>
+<img src="docs/studio-26-hant.png" width="100%" alt="PawCursor · 夥伴卡冊。小黑替你帶了份禮物。"/>
 
 [简体中文](README.md) · **繁體中文** · [English](README.en.md)
 
-**[下載 Windows 安裝程式](https://github.com/miniongk/PawCursor/releases/download/v2.6.3/PawCursor-2.6.3-Windows-x64.msi)　·　[免安裝 ZIP](https://github.com/miniongk/PawCursor/releases/download/v2.6.3/PawCursor-win-x64.zip)　·　[Gitee 備用下載](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.3/PawCursor-2.6.3-Windows-x64.msi)**
+**[下載 Windows 2.7.0 安裝程式](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-Windows-x64.msi)　·　[免安裝 ZIP](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-win-x64.zip)　·　[Gitee 備用下載](https://gitee.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-Windows-x64.msi)**
 
-[macOS 2.6.2](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-macOS-Universal.dmg)　·　[Linux 2.6.2](linux/README.md)　·　[所有版本](https://github.com/miniongk/PawCursor/releases)　·　[回報問題與許願](https://github.com/miniongk/PawCursor/issues)
+[macOS 2.7.0](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-macOS-Universal.dmg)　·　[Linux 2.7.0](linux/README.md)　·　[所有版本](https://github.com/miniongk/PawCursor/releases)　·　[回報問題與許願](https://github.com/miniongk/PawCursor/issues)
 
 </div>
 
@@ -18,13 +18,13 @@
 
 <img src="docs/companion-album-preview.gif" width="768" alt="小熊貓在旁邊等，小黑送來卡包。撕開封口、逐張翻出五張卡，給小黑戴上剛抽到的蜜橘。"/>
 
-<sub>PawCursor 2.6 · 剛拆出來的「蜜橘」，已經戴在小黑頭上了。</sub>
+<sub>PawCursor · 剛拆出來的「蜜橘」，已經戴在小黑頭上了。</sub>
 
 </div>
 
 ## 先讓牠住上桌面
 
-1. **Windows 10 / 11 x64**　按上方的下載連結，按兩下下載好的 `.msi`，可自選安裝位置。想免安裝就下載 ZIP（[GitHub](https://github.com/miniongk/PawCursor/releases/download/v2.6.3/PawCursor-win-x64.zip) · [Gitee](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.3/PawCursor-win-x64.zip)），完整解壓縮到新資料夾，按兩下 `PawCursor.exe`。發行頁的 **Source code** 是原始碼。
+1. **Windows 10 / 11 x64**　按上方的下載連結，按兩下下載好的 `.msi`，可自選安裝位置。想免安裝就下載 ZIP（[GitHub](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-win-x64.zip) · [Gitee](https://gitee.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-win-x64.zip)），完整解壓縮到新資料夾，按兩下 `PawCursor.exe`。發行頁的 **Source code** 是原始碼。
    使用 [Mac](macos/README.md) 或 [Linux](linux/README.md)？依照對應系統的說明安裝，首次開啟即可進入 Studio。
 2. **選一位夥伴**　點「換夥伴」，再點「裝扮」。點一下或把喜歡的帽子拖到牠身上。按住夥伴左右拖曳看看背面，滿意了就點「用在桌面」。
 3. **隨時叫牠回來**　在 Windows 上，點系統匣的爪印或按 <kbd>Alt</kbd> + <kbd>P</kbd> 開啟 Studio。關閉視窗，夥伴還會留在桌面上。想讓牠一開機就來，在齒輪 → 更多設定 → 啟動與系統裡開啟「開機自啟」。
@@ -122,23 +122,28 @@
 
 ## 下載、更新與備份
 
-**Windows 2.6.3**　[GitHub 發行頁](https://github.com/miniongk/PawCursor/releases/tag/v2.6.3) · [Gitee 發行頁](https://gitee.com/miniongk/PawCursor/releases/tag/v2.6.3) · [簡體中文完整指南](tools/runtime/QuickStart.zh.txt)
+**2.7.0 有哪些改變？**　三個平台都由 Rust 主程式安排桌面動畫的更新時機。夥伴打盹時會減少重複繪圖，呼吸、眨眼和醒來的動作照常播放。Windows 會視需要啟動獨立的 Studio，macOS 和 Linux 則沿用 AppKit 和 GTK 3 原生視窗。[所有下載檔案的 SHA-256 校驗值](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/SHA256SUMS.txt) · [Windows 記憶體與每幀耗時實測](docs/performance-2.7/README.md)
 
-- **從正式版升級**　2.4 / 2.5 / 2.6.0 / 2.6.1 / 2.6.2 使用者可右鍵點選系統匣爪印，選「檢查主程式更新」。2.3 或更早版本請先結束舊版，手動安裝一次新版。Runtime Lab 和卡冊體驗版另存資料，升級正式版不會自動合併。
-- **主程式和夥伴分別更新**　在齒輪 → 軟體更新裡檢查。預設每天一次，中國大陸優先 Gitee，其他地區優先 GitHub。可切換來源或關閉自動檢查。確認後才下載，夥伴包驗證後重新載入，主程式還會請你確認開啟安裝精靈。免安裝版可手動換新 ZIP。
+**Windows 2.7.0**　[GitHub 發行頁](https://github.com/miniongk/PawCursor/releases/tag/v2.7.0) · [Gitee 發行頁](https://gitee.com/miniongk/PawCursor/releases/tag/v2.7.0) · [簡體中文入門指南](tools/native-win/installer/QuickStart.zh.txt) · [Windows 校驗值](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/SHA256SUMS-Windows.txt)
+
+- **從正式版升級**　使用 2.4 至 2.6.3 的朋友可在系統匣爪印上按右鍵，選「檢查主程式更新」。2.3 或更早版本請手動下載安裝程式。安裝前先從系統匣結束舊版。新版會沿用正式版的設定和卡冊。Runtime Lab 和早期卡冊體驗版的獨立存檔不會自動合併。
+- **更新免安裝版**　將 ZIP 完整解壓縮到新資料夾，保留 `PawCursor.exe`、`PawStudio.exe`、三個 DLL 和 `Content` 資料夾。不同版本的檔案不能混用。若已開啟自動啟動，換資料夾前先關閉，從新位置啟動後再開啟。
+- **主程式和夥伴分別更新**　在齒輪 → 軟體更新裡檢查。預設每天一次，中國大陸優先 Gitee，其他地區優先 GitHub。可切換來源或關閉自動檢查。確認後才下載，夥伴包驗證後重新載入，主程式還會請你確認開啟安裝精靈。
 - **備份**　右鍵點選系統匣爪印結束程式，完整複製 `%LOCALAPPDATA%\PawCursorFusion`。保留整個資料夾，卡冊和領取進度才能一起帶走。
 - **自己動手**　[夥伴製作指南](tools/animals/README.md) · [簽章花紋包規格](tools/runtime/patterns/README.md)
 
-**macOS 14 以上** · 2.6.2 · Apple 晶片與 Intel 通用
+**macOS 14 以上** · 2.7.0 · Apple 晶片與 Intel 通用
 
-打開 [DMG](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-macOS-Universal.dmg)，將 PawCursor 拖進「應用程式」。按 <kbd>⌥</kbd> + <kbd>P</kbd> 或點選選單列的爪印開啟控制台，按住 <kbd>⌥</kbd> 點按可以代替中鍵。　[Gitee 下載 DMG](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-macOS-Universal.dmg)
+升級前，先從選單列的爪印結束舊版。打開 [DMG](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-macOS-Universal.dmg)，將 PawCursor 拖進「應用程式」，升級時選擇「取代」，再退出磁碟映像檔。按 <kbd>⌥</kbd> + <kbd>P</kbd> 或點選選單列的爪印開啟控制台，按住 <kbd>⌥</kbd> 點按可以代替中鍵。　[Gitee 下載 DMG](https://gitee.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-macOS-Universal.dmg)
 
 Mac 版使用臨時簽署，尚未經過 Apple 公證。首次開啟前請看[安裝說明和控制台預覽](macos/README.md)。
 
-**Linux** · 2.6.2 · x64 和 ARM64
+**Linux** · 2.7.0 · x64 和 ARM64
 
-- x64（`x86_64`）　[DEB](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor_2.6.2_amd64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-Linux-x64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor-2.6.2-1.x86_64.rpm)
-- ARM64（`aarch64`）　[DEB](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor_2.6.2_arm64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-Linux-arm64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor-2.6.2-1.aarch64.rpm)
+- x64（`x86_64`）　[DEB](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/pawcursor_2.7.0_amd64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-Linux-x64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/pawcursor-2.7.0-1.x86_64.rpm)
+- ARM64（`aarch64`）　[DEB](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/pawcursor_2.7.0_arm64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-Linux-arm64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/pawcursor-2.7.0-1.aarch64.rpm)
+
+執行 `uname -m` 確認架構。升級前先結束舊版，安裝對應的 DEB 或 RPM，或將免安裝版完整解壓縮到新資料夾。
 
 開啟 PawCursor，選好夥伴後按「用在桌面」。再次啟動程式即可開啟控制台。X11 支援全桌面跟隨與點擊穿透。Wayland 可用互動小視窗，相容的桌面也支援透明浮層，跨應用程式跟隨需要桌面支援。[安裝與擴充功能說明](linux/README.md) · [Linux 控制台預覽](docs/linux-studio.png)
 
@@ -155,13 +160,17 @@ PawCursor 的靈感來自 [Bitan Paul 的 Cat Cursor](https://www.catcursor.spac
 <details>
 <summary><b>在 Windows 上建置和測試</b></summary>
 
-在完整原始碼根目錄開啟 64 位元 PowerShell。需要 .NET Framework 4.8、Python 3.12、Rust 1.95 和 Visual Studio C++ 建置工具。
+在存放庫根目錄開啟 64 位元 PowerShell 7.2 或更新版本。需要 .NET Framework 4.8、.NET 10 SDK 與 NativeAOT 工具鏈、Python 3.12、Git、Rust 1.95（x64 MSVC 和 Clippy）、Visual Studio C++ 建置工具及 Windows SDK。
 
 ```powershell
-.\build.ps1 -Test
+$base = Join-Path $env:TEMP ('paw-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$app = Join-Path $base 'app'
+$work = Join-Path $base 'obj'
+.\tools\native-win\build.ps1 -Output $app -Work $work
+.\tools\native-win\tests\check.ps1 -Runtime $app -Standard "$work\standard" -Work $base
 ```
 
-應用程式入口為 `bin\PawCursor.exe`。保留同一目錄下的 DLL 和 `Content` 資料夾。測試涵蓋動作、介面、聲音與更新確認。
+從 `$app` 資料夾執行 `PawCursor.exe`。測試會在獨立桌面驗證場景、Studio、暫停與恢復。其他選項請見 [Windows 原生建置與驗收](tools/native-win/README.md)。
 
 </details>
 
