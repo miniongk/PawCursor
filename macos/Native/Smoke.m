@@ -611,44 +611,57 @@ static void waitForPacks(PCApp *app, BOOL (^ready)(void), NSString *message) {
 }
 #endif
 #ifdef PAW_PACKS
-// Collect after returning to AppKit so that the previous event's views,
-// autoreleased images and compositor transaction have had time to drain.
-- (void)probeStudioCycle:(NSUInteger)index samples:(NSMutableArray *)samples {
-    check(self.testing && !self.studio.window.visible && !self.home.visible && !self.home.parked,
-          @"closed album and editor before next probe");
-    PCMemory now=sampleMemory();
-    [samples addObject:@{@"closed":@(index),@"resident_bytes":@(now.resident),
-                         @"footprint_bytes":@(now.footprint)}];
-    if (index==10) {
-        NSData *json=[NSJSONSerialization dataWithJSONObject:samples
-            options:NSJSONWritingSortedKeys error:NULL];
-        check(json.length>0,@"AppKit Studio cycle report");
-        NSString *out=NSProcessInfo.processInfo.environment[@"PAW_QA_DIR"];
-        if (out.length) check([json writeToFile:[out stringByAppendingPathComponent:@"studio-cycles.json"]
-            atomically:YES],@"write AppKit Studio cycle report");
-        fprintf(stdout,"AppKit Studio cycles %.*s\n",(int)json.length,(const char *)json.bytes);
-        fflush(stdout);
-        [self finishTest:0];
-        return;
-    }
-    @autoreleasepool {
+// Each user action gets its own event. AppKit can finish activation, focus
+// handoff and window ordering before the next action or memory sample.
+- (void)probeStudioStep:(NSUInteger)step samples:(NSMutableArray *)samples {
+    NSUInteger index=step/4;
+    NSString *state=[NSString stringWithFormat:@"step=%lu, editor=%d, album=%d, window=%d, parked=%d",
+        (unsigned long)step,self.studio.window.visible,self.home.visible,self.home.window.visible,self.home.parked];
+    switch (step%4) {
+    case 0: {
+        check(self.testing && !self.studio.window.visible && !self.home.window.visible &&
+            !self.home.visible && !self.home.parked,[@"closed desktop, " stringByAppendingString:state]);
+        PCMemory now=sampleMemory();
+        [samples addObject:@{@"closed":@(index),@"resident_bytes":@(now.resident),
+                             @"footprint_bytes":@(now.footprint)}];
+        if (index==10) {
+            NSData *json=[NSJSONSerialization dataWithJSONObject:samples
+                options:NSJSONWritingSortedKeys error:NULL];
+            check(json.length>0,@"AppKit Studio cycle report");
+            NSString *out=NSProcessInfo.processInfo.environment[@"PAW_QA_DIR"];
+            if (out.length) check([json writeToFile:[out stringByAppendingPathComponent:@"studio-cycles.json"]
+                atomically:YES],@"write AppKit Studio cycle report");
+            fprintf(stdout,"AppKit Studio cycles %.*s\n",(int)json.length,(const char *)json.bytes);
+            fflush(stdout);
+            [self finishTest:0];
+            return;
+        }
         [self.home open];
-        check(self.home.visible && self.home.window.visible,@"album visible");
+        break;
+    }
+    case 1:
+        check(self.home.visible && self.home.window.visible,[@"album open, " stringByAppendingString:state]);
         [self openEditor];
         [self drawAt:CACurrentMediaTime()];
+        break;
+    case 2:
         check(self.home.parked && self.studio.window.visible && self.studio.stage.picture.valid,
-              @"editor preview while album parked");
+              [@"editor preview, " stringByAppendingString:state]);
         [self dismiss];
-        check(self.home.visible && !self.home.parked && !self.studio.stage.picture,
-              @"album restored after editor close");
+        break;
+    case 3:
+        check(self.home.visible && self.home.window.visible && !self.home.parked &&
+            !self.studio.window.visible && !self.studio.stage.picture,
+            [@"return to album, " stringByAppendingString:state]);
         [self.home close];
         [self homeClosed];
         [self drawAt:CACurrentMediaTime()];
         check(self.pet.canvas.picture.valid && !self.home.window.visible,@"desktop resumed");
+        break;
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,200*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
         @autoreleasepool {
-            @try { [self probeStudioCycle:index+1 samples:samples]; }
+            @try { [self probeStudioStep:step+1 samples:samples]; }
             @catch (NSException *e) { NSLog(@"Studio cycle test failed: %@",e); [self finishTest:4]; }
         }
     });
@@ -667,7 +680,7 @@ static void waitForPacks(PCApp *app, BOOL (^ready)(void), NSString *message) {
 #ifdef PAW_PACKS
     [self apply:[PCPick load:@{@"index":@0,@"size":@1,@"place":@(PCClassicFollow)} kind:PCCat]];
     [self drawAt:CACurrentMediaTime()];
-    [self probeStudioCycle:0 samples:[NSMutableArray array]];
+    [self probeStudioStep:0 samples:[NSMutableArray array]];
 #else
     [self finishTest:0];
 #endif
