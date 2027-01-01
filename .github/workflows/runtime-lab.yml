@@ -110,6 +110,58 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  windows-native:
+    name: Windows / x64 / Rust host, Studio and MSI upgrade
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build the production Windows host
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          rustup toolchain install 1.95.0 --profile minimal --component clippy --component rustfmt
+          if ($LASTEXITCODE) { throw 'Rust installation' }
+          cargo fmt --manifest-path runtime/windows/Cargo.toml -- --check
+          if ($LASTEXITCODE) { throw 'Windows host formatting' }
+          $temp = $env:RUNNER_TEMP
+          & ./tools/native-win/build.ps1 -Output "$temp/app" -Work "$temp/build"
+      - name: Verify both packages and upgrade the previous installer on the hosted runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $temp = $env:RUNNER_TEMP
+          $wix = Join-Path $temp 'wix3141'
+          $tools = Join-Path $temp 'wix314-binaries.zip'
+          Invoke-WebRequest -Uri 'https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip' -OutFile $tools -MaximumRetryCount 3
+          if ((Get-FileHash -LiteralPath $tools).Hash -ne '6AC824E1642D6F7277D0ED7EA09411A508F6116BA6FAE0AA5F2C7DAA2FF43D31') { throw 'WiX archive mismatch' }
+          Expand-Archive -LiteralPath $tools -DestinationPath $wix
+          $packages = Join-Path $temp 'packages'
+          & ./tools/native-win/installer/build.ps1 -Runtime "$temp/app" -OutDir $packages -Wix $wix
+          $msi = Get-ChildItem -LiteralPath $packages -Filter '*.msi'
+          if (@($msi).Length -ne 1) { throw 'Expected one installer' }
+          & ./tools/native-win/installer/check.ps1 -Runtime "$temp/app" -Zip "$packages/PawCursor-win-x64.zip" -Msi $msi.FullName -Wix $wix
+          & ./tools/native-win/installer/ci-upgrade.ps1 -Runtime "$temp/app" -Packages $packages
+      - name: Exercise the production host and Studio on an isolated desktop
+        shell: pwsh
+        run: |
+          $temp = $env:RUNNER_TEMP
+          & ./tools/native-win/tests/check.ps1 -Runtime "$temp/app" -Standard "$temp/build/standard" -Work "$temp/qa"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: Windows-native-diagnostics
+          path: |
+            ${{ runner.temp }}/qa/check-*/*.log
+            ${{ runner.temp }}/qa/check-*/runtime.csv
+          retention-days: 7
+          if-no-files-found: ignore
+
   mac:
     name: macOS / ${{ matrix.rid }}
     runs-on: ${{ matrix.runner }}
@@ -137,7 +189,7 @@ jobs:
       - name: Prepare Rust and signed test data
         shell: bash
         run: |
-          rustup toolchain install 1.95.0 --profile minimal
+          rustup toolchain install 1.95.0 --profile minimal --component rust-docs
           rustc -V
           cargo test --manifest-path runtime/host/Cargo.toml --locked
           test -s "$PAWCURSOR_PACK_TEST_DIR/packs/paw.fennec-dune.paw"
@@ -225,7 +277,7 @@ jobs:
       - name: Prepare Rust and signed test data
         shell: bash
         run: |
-          rustup toolchain install 1.95.0 --profile minimal
+          rustup toolchain install 1.95.0 --profile minimal --component rust-docs
           rustc -V
           cargo test --manifest-path runtime/host/Cargo.toml --locked
           test -s "$PAWCURSOR_PACK_TEST_DIR/packs/paw.fennec-dune.paw"

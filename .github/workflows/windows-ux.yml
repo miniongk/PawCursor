@@ -5,6 +5,8 @@ on:
     branches: [ux/steady-companions, feat/companion-studio]
     paths:
       - 'src/**'
+      - 'runtime/**'
+      - 'tools/native-win/**'
       - 'checks/**'
       - 'tools/animals/**'
       - 'sounds/**'
@@ -30,6 +32,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
       - name: Build the release executable and exercise the native studio, interactions and placement
         shell: pwsh
         run: |
@@ -53,6 +58,8 @@ jobs:
           name: PawCursor-Windows-x64
           path: |
             bin/PawCursor.exe
+            bin/PawStudio.exe
+            bin/QuickStart.txt
             bin/paw_*.dll
             bin/Content/*.pawbase
             bin/LICENSE

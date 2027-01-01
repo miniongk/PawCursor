@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="PawCursor" Language="2052" Codepage="936"
+           Manufacturer="miniongk" Version="@version@" UpgradeCode="{5960A9B2-8E75-4320-BC12-62C3599258CC}">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited"
+             Platform="x64" SummaryCodepage="936"/>
+    <!-- Keep upgrades, including same-version rebuilds, in the rollback transaction. -->
+    <MajorUpgrade DowngradeErrorMessage="已安装更新版本的 PawCursor。"
+                  AllowSameVersionUpgrades="yes" Schedule="afterInstallInitialize"/>
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high"/>
+    <Condition Message="PawCursor 需要 Windows 10 或 11 x64。">Installed OR VersionNT64</Condition>
+    <SetProperty Id="ROOTDRIVE" Value="[WindowsVolume]" Before="CostInitialize" Sequence="both">NOT ROOTDRIVE AND WindowsVolume</SetProperty>
+    <!-- A command-line or UI path overrides the old 2.x install directory. -->
+    <Property Id="WIXUI_INSTALLDIR" Value="APPDIR"/>
+    <Property Id="APPDIR" Secure="yes"/>
+    <Property Id="PAW_SAVED_APPDIR" Secure="yes">
+      <RegistrySearch Id="PreviousInstallFolder" Root="HKCU" Key="Software\miniongk\PawCursor\Setup"
+                      Name="InstallDir" Type="raw" Win64="yes"/>
+    </Property>
+    <SetProperty Id="APPDIR" Value="[PAW_SAVED_APPDIR]" After="AppSearch" Sequence="both">NOT APPDIR AND PAW_SAVED_APPDIR</SetProperty>
+    <!-- Read-only collision guard. No components or upgrades belong to another family. -->
+    <Property Id="OTHER_APPDIR" Secure="yes">
+      <RegistrySearch Id="OtherInstallFolder" Root="HKCU" Key="Software\miniongk\PawCursorRustPreview\Setup"
+                      Name="InstallDir" Type="raw" Win64="yes"/>
+    </Property>
+    <CustomAction Id="BlockOtherFolder" Error="此目录已由另一套程序使用。请另选安装文件夹。"/>
+    <InstallExecuteSequence>
+      <Custom Action="BlockOtherFolder" Before="InstallValidate">NOT Installed AND OTHER_APPDIR AND (APPDIR ~= OTHER_APPDIR)</Custom>
+    </InstallExecuteSequence>
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[APPDIR]" After="CostFinalize" Sequence="execute"/>
+    <Property Id="ARPPRODUCTICON" Value="PawStudio.ico"/>
+    <Property Id="ARPHELPLINK" Value="https://github.com/miniongk/PawCursor"/>
+    <Icon Id="PawStudio.ico" SourceFile="@icon@"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="DesktopFolder"/>
+      <Directory Id="ProgramMenuFolder"/>
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="APPDIR" Name="PawCursorApp">
+          <Directory Id="CONTENT" Name="Content"/>
+        </Directory>
+      </Directory>
+    </Directory>
+    <DirectoryRef Id="APPDIR">
+      <Component Id="CAPPDIR" Guid="{B4528310-3943-4BE0-8EB8-64AD9BCE0001}" Win64="yes">
+        @program@
+        <RegistryValue Root="HKCU" Key="Software\miniongk\PawCursor\Setup" Name="APPDIR" Type="integer" Value="1" KeyPath="yes"/>
+        <RemoveFolder Id="RAPPDIR" Directory="APPDIR" On="uninstall"/>
+      </Component>
+      <Component Id="AppShortcuts" Guid="{120B2C1D-4C5A-4359-AC29-775908C77B5F}" Win64="yes">
+        <RegistryValue Root="HKCU" Key="Software\miniongk\PawCursor\Setup" Name="Links" Type="integer" Value="1" KeyPath="yes"/>
+        <RegistryValue Root="HKCU" Key="Software\miniongk\PawCursor\Setup" Name="InstallDir" Type="string" Value="[APPDIR]"/>
+        <Shortcut Id="DesktopApp" Directory="DesktopFolder" Name="PawCursor"
+                  WorkingDirectory="APPDIR" Target="[APPDIR]PawCursor.exe" Arguments="--studio" Icon="PawStudio.ico"/>
+        <Shortcut Id="MenuApp" Directory="ProgramMenuFolder" Name="PawCursor"
+                  WorkingDirectory="APPDIR" Target="[APPDIR]PawCursor.exe" Arguments="--studio" Icon="PawStudio.ico"/>
+      </Component>
+    </DirectoryRef>
+    <DirectoryRef Id="CONTENT">
+      <Component Id="CCONTENT" Guid="{B4528310-3943-4BE0-8EB8-64AD9BCE0002}" Win64="yes">
+        @assets@
+        <RegistryValue Root="HKCU" Key="Software\miniongk\PawCursor\Setup" Name="CONTENT" Type="integer" Value="1" KeyPath="yes"/>
+        <RemoveFolder Id="RCONTENT" Directory="CONTENT" On="uninstall"/>
+      </Component>
+    </DirectoryRef>
+    <Feature Id="MainApp" Title="PawCursor" Level="1">
+      <ComponentRef Id="CAPPDIR"/>
+      <ComponentRef Id="CCONTENT"/>
+      <ComponentRef Id="AppShortcuts"/>
+    </Feature>
+    <WixVariable Id="WixUILicenseRtf" Value="license.rtf"/>
+    <UIRef Id="WixUI_InstallDir"/>
+  </Product>
+</Wix>

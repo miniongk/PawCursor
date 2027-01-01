@@ -1,8 +1,8 @@
-PawCursor Studio  ·  Windows x64  ·  2.6.3
+PawCursor Studio  ·  Windows x64  ·  2.7.0  ·  开发对照版
 
 打开 Studio
 
-安装版可选择路径。便携版请完整解压到新文件夹，保留两个 DLL 和 Content，双击 PawCursor.exe。
+此目录供开发对照使用。Windows 发行版请查看 tools/native-win/installer/QuickStart.zh.txt。
 单击系统托盘里的爪印能随时回到 Studio。关闭窗口只收起 Studio，伙伴会留在桌面。
 
 第一次试一试

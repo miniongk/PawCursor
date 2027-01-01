@@ -1,10 +1,12 @@
-# PawCursor 2.6.2 · macOS
+# PawCursor 2.7.0 · macOS
 
 Mac 版与 Windows 版共用伙伴造型、卡册和送包动画。AppKit 负责窗口、菜单栏、输入法和桌面的点击穿透。
 
-**macOS 14 及以上** · Apple 芯片和 Intel 共用 Universal 安装包。音效、造型和动画均包含在本地，动画和互动可离线使用，无需另装 .NET。
+**2.7.0 的变化**　Rust 主程序按需加载动画引擎，根据伙伴的动作安排下一帧。伙伴打盹时减少绘制，仍会轻轻呼吸。屏幕或电脑进入睡眠时，桌面动画暂停。Studio 被其他窗口完全遮住时也会暂停重绘。
 
-**DMG**　[GitHub](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-macOS-Universal.dmg) · [Gitee](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-macOS-Universal.dmg)　　**ZIP**　[GitHub](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-macOS-Universal.zip) · [Gitee](https://gitee.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-macOS-Universal.zip)
+**macOS 14 及以上** · Apple 芯片和 Intel 共用 Universal 安装包。音效、造型和动画均包含在本地，动画和互动可离线使用，无需另装 Rust 或 .NET。
+
+**DMG**　[GitHub](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-macOS-Universal.dmg) · [Gitee](https://gitee.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-macOS-Universal.dmg)　　**ZIP**　[GitHub](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-macOS-Universal.zip) · [Gitee](https://gitee.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-macOS-Universal.zip)
 
 ## 先试试 Studio
 
@@ -35,12 +37,12 @@ Mac 版与 Windows 版共用伙伴造型、卡册和送包动画。AppKit 负责
 
 ## 安装和上手
 
-1. 选择 `PawCursor-2.6.2-macOS-Universal.dmg` 或 `.zip`。
-2. 打开 DMG，将 PawCursor 拖到 Applications，再推出映像。也可以解开 Universal ZIP，将 `PawCursor.app` 移到“应用程序”。两者只选一种。
+1. 选择 `PawCursor-2.7.0-macOS-Universal.dmg` 或 `.zip`。升级前请先在菜单栏的爪印菜单中选择「退出 PawCursor」。只关 Studio 窗口，程序仍会继续运行。
+2. 打开 DMG，将 PawCursor 拖到 Applications，再推出映像。也可以解开 Universal ZIP，将 `PawCursor.app` 移到“应用程序”。升级时选择“替换”，保留完整的应用程序包。
 3. 在“应用程序”启动 PawCursor。首次打开会进入控制台。选一位伙伴，点 **用在桌面**。之后按 **⌥ P** 或点菜单栏爪印可重新打开。
 4. 关闭 Studio 后，伙伴会继续陪伴。在菜单栏爪印里可以暂停、切回、静音或退出。
 
-安装包使用本地临时签名，未做 Developer ID 签名和 Apple 公证。在下载目录运行 `shasum -a 256 PawCursor-2.6.2-macOS-Universal.dmg`（ZIP 请相应替换后缀），与发行页的 `SHA256SUMS-macOS.txt` 比对。仅在确认来源且信任这份副本的情况下，按照 [Apple 的首次打开说明](https://support.apple.com/zh-cn/102445) 操作。
+安装包使用本地临时签名，未做 Developer ID 签名和 Apple 公证。在下载目录运行 `shasum -a 256 PawCursor-2.7.0-macOS-Universal.dmg`（ZIP 请相应替换后缀），与发行页的 [SHA256SUMS-macOS.txt](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/SHA256SUMS-macOS.txt) 比对。仅在确认来源且信任这份副本的情况下，按照 [Apple 的首次打开说明](https://support.apple.com/zh-cn/102445) 操作。
 
 在「更多设置」的原生面板里选择种类和预设，调整花色、配件或身体描边，先在预览区试试。也可以[看看小熊猫和凯米尔色缅因的动作](../docs/new-friends.gif)。
 
@@ -48,7 +50,7 @@ Mac 版与 Windows 版共用伙伴造型、卡册和送包动画。AppKit 负责
 
 ## 检查更新
 
-打开右上角齿轮 → 软件更新，可以分别查看主程序和伙伴包。默认每天自动检查一次，可关闭或手动切换 Gitee 和 GitHub。确认下载后，程序会校验更新清单的签名和文件摘要。主程序更新使用通用 DMG，伙伴包可以在运行时更新。
+打开右上角齿轮 → 软件更新，可以分别查看主程序和伙伴包。默认每天自动检查一次，可关闭或手动切换 Gitee 和 GitHub。确认下载后，程序会校验更新清单的签名和文件摘要。主程序更新使用通用 DMG。磁盘映像打开后，请退出旧版，将新版拖进“应用程序”并选择“替换”。伙伴包可以在运行时更新。
 
 ## 互动
 
@@ -73,7 +75,7 @@ Mac 版与 Windows 版共用伙伴造型、卡册和送包动画。AppKit 负责
 
 请用当前分支的源码构建。发布包会同时编入卡册、伙伴包和更新模块。
 
-需要安装 .NET 10 SDK、Rust 1.95、Xcode 命令行工具和 Python 3。首次还原 NuGet 依赖需要网络。以下命令从仓库根目录执行。
+需要安装 .NET 10 SDK、Rust 1.95（含 `rust-docs` 组件）、Xcode 命令行工具和 Python 3。首次还原 NuGet 依赖需要网络。以下命令从仓库根目录执行。
 
 ```sh
 # 本机架构，输出到 bin/mac-<架构>/
@@ -89,14 +91,15 @@ dotnet run -c Release --project macos/PawCursor.csproj -- --stress-test
 bash macos/Scripts/universal.sh /path/to/slices
 ```
 
-[发布测试](../.github/workflows/runtime-lab.yml) 会在两种架构上分别编译并启动 AppKit 窗口，检查动画、音效资源、双宠图层、控制台和偏好恢复。合并时对五个 Mach-O 文件逐一核对架构、重新签名、打开 ZIP 并只读挂载 DMG。截图使用应用自身的视图缓存，测试不会移动系统指针或覆盖个人偏好。运行测试的 Mac 不一定有外接扬声器。
+[发布测试](../.github/workflows/runtime-lab.yml) 会在两种架构上分别编译并启动 AppKit 窗口，检查动画、音效资源、双宠图层、控制台和偏好恢复。构建会用 `--check-runtime` 检查 Rust 主程序和 NativeAOT 引擎能否协同工作。测试目录下的 `qa/appkit-runtime.json` 记录进程内存和计时结果。合并时对六个 Mach-O 文件逐一核对架构、重新签名、打开 ZIP 并只读挂载 DMG。截图使用应用自身的视图缓存，测试不会移动系统指针或覆盖个人偏好。运行测试的 Mac 不一定有外接扬声器。
 
 如果只调整打包过程，[Mac 专用工作流](../.github/workflows/macos.yml) 会先核对最近的构建。仅当推送者是仓库所有者、应用源文件和编译步骤完全相同、两台 Mac 都已验证通过且构建产物仍有效时，才会复用两份程序。Actions 记录会标出来源运行编号，仍会重新签名、安装和验证通用包。手动触发时始终重新编译。
 
 ## 代码和素材
 
-- [Engine](Engine) 通过 NativeAOT 调用共享动作代码，以 SkiaSharp 生成透明帧和本地资源。
-- [Native](Native) 处理 AppKit 入口、菜单栏、跨屏定位、独立透明窗口、触控板、音效及控制台。
+- [Rust 主程序](../runtime/host) 启动 AppKit，按需加载场景库，安排动画帧并管理交给系统显示的图像。
+- [Engine](Engine) 将共享动作代码编译成 NativeAOT 场景库 `libPawEngine.dylib`，通过 SkiaSharp 生成透明帧和本地资源。
+- [Native](Native) 处理 AppKit 事件、菜单栏、跨屏定位、独立透明窗口、触控板、音效及控制台。
 - [Scripts](Scripts) 生成应用图标、组合二进制、签名、测试和打包。
 
 当前源码采用 [PawCursor 非商业许可](../LICENSE)，保留 NO CLAUDE 条款。已发布的旧安装包仍按各自随附许可使用。卜卜、五球、奶蛙形象及其衍生素材的权利说明见 [NOTICE.txt](../NOTICE.txt)。这是非官方歌迷作品。感谢 Bitan Paul 的 [Cat Cursor](https://www.catcursor.space/) 带来的灵感，也欢迎大家购买原作支持作者。

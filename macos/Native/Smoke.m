@@ -7,6 +7,37 @@ static void check(BOOL valid, NSString *message) {
     if (!valid) [NSException raise:@"PawSmokeCheck" format:@"%@",message];
 }
 
+static void checkDeferredPicture(NSImage *picture, BOOL red) {
+    // A bitmap rep made from a CGImage need not expose the provider's
+    // channel order to colorAtX:y:. Render into an explicit sRGB BGRA
+    // target to test the same Core Graphics interpretation as the window.
+    CGImageRef image=CGImageRetain([picture CGImageForProposedRect:NULL context:nil hints:nil]);
+    check(image!=NULL,@"delayed provider image");
+    size_t width=CGImageGetWidth(image), height=CGImageGetHeight(image);
+    CFDataRef data=CGDataProviderCopyData(CGImageGetDataProvider(image));
+    check(data && CFDataGetLength(data)>=4,@"delayed provider bytes");
+    uint32_t raw=0, pixels[4]={0xffffffff,0xffffffff,0xffffffff,0xffffffff};
+    memcpy(&raw,CFDataGetBytePtr(data),sizeof(raw));
+    CFRelease(data);
+    CGColorSpaceRef colors=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef ctx=CGBitmapContextCreate(pixels,2,2,8,8,colors,
+        kCGBitmapByteOrder32Little | (CGBitmapInfo)kCGImageAlphaPremultipliedFirst);
+    CGColorSpaceRelease(colors);
+    check(ctx!=NULL,@"delayed picture target");
+    CGContextSetBlendMode(ctx,kCGBlendModeCopy);
+    CGContextSetInterpolationQuality(ctx,kCGInterpolationNone);
+    CGContextDrawImage(ctx,CGRectMake(0,0,2,2),image);
+    CGContextRelease(ctx);
+    CGImageRelease(image);
+    for (int i=0;i<4;i++) {
+        uint32_t p=pixels[i];
+        BOOL valid=red ? (p>>24)>242 && ((p>>16)&255)>242 && ((p>>8)&255)<13 && (p&255)<13 : p==0;
+        if (!valid) [NSException raise:@"PawSmokeCheck"
+            format:@"Deferred %@ picture %zux%zu, provider %08x, pixel %d = %08x",
+                red ? @"red" : @"transparent",width,height,raw,i,p];
+    }
+}
+
 static void testHost(void) {
     PawTimeline timeline={0};
     check(paw_host_tick(&timeline,100,0,0)>0 &&
@@ -24,7 +55,7 @@ static void testHost(void) {
     check(!PCScrollDelta(&wheel,0,.25,YES,NO,3) && !PCScrollDelta(&wheel,0,-.25,YES,NO,3.1) &&
         !PCScrollDelta(&wheel,0,-.25,YES,NO,4),@"wheel direction and gesture boundaries");
 
-    NSImage *first=nil;
+    NSImage *first=nil, *replacement=nil;
     @autoreleasepool {
         uint32_t pixels[]={0xffff0000,0xffff0000,0,0xffff0000,0xffff0000,0};
         ImagePlane p={pixels,0,0,2,2,2,2,12};
@@ -35,18 +66,14 @@ static void testHost(void) {
         check([v paint:p] && v.picture==first,@"reuse unchanged pixels even with dirty padding");
         memset(pixels,0,sizeof(pixels));
         check([v paint:p] && v.picture!=first,@"publish a new immutable picture");
+        replacement=v.picture;
         p.stride=4;
         check(![v paint:p],@"reject a truncated scanline");
         v.picture=nil;
     }
-    // Force a delayed provider read after the producer, current picture
-    // and canvas have all been released.
-    CGImageRef image=[first CGImageForProposedRect:NULL context:nil hints:nil];
-    check(image!=NULL,@"delayed provider image");
-    NSBitmapImageRep *rep=[[NSBitmapImageRep alloc] initWithCGImage:image];
-    NSColor *pixel=[[rep colorAtX:1 y:1] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
-    check(pixel.redComponent>.95 && pixel.greenComponent<.05 && pixel.blueComponent<.05 &&
-        pixel.alphaComponent>.95,@"deferred image survives producer reuse and canvas release");
+    // Read both versions after releasing the producer and the canvas.
+    checkDeferredPicture(first,YES);
+    checkDeferredPicture(replacement,NO);
 }
 
 typedef struct { uint64_t resident, footprint; } PCMemory;

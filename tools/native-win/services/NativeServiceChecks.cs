@@ -63,7 +63,7 @@ partial class DesktopCat
         var now=new DateTime(2027,1,1,0,0,0,DateTimeKind.Utc);
         Func<int,UpdateOffer> check=delegate(int source){
             attempts++;used=source;
-            return new UpdateOffer(UpdateKey,"2.6.4","sample","",1,true,source);
+            return new UpdateOffer(UpdateKey,"2.7.1","sample","",1,true,source);
         };
         var prefs=new UpdatePreferences(NativeProfile){Source=UpdateFeed.GitHub};
         NativeSavePreferences(prefs);

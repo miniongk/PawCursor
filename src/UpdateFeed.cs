@@ -52,8 +52,7 @@ internal static class UpdateFeed
     internal const int Gitee=1,GitHub=2;
     const int FeedLimit=131072, PackageLimit=256*1024*1024;
     const string Project="/miniongk/PawCursor/";
-// Studio's Windows preview uses the signed public update lists. Its local
-    // suffix identifies an iteration, never a separate public MSI version.
+    // All three production hosts use the same signed stable channel.
 #if (PAW_RELEASE_CHANNEL || PAW_CARD_LAB) && !PAW_TEST_WIRE
     internal const string Channel="stable", Branch="main";
     const string Protocol="PawCursor-Update-1";

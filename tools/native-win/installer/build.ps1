@@ -11,11 +11,11 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $source=(Resolve-Path -LiteralPath $Runtime).Path
 $destination=[IO.Path]::GetFullPath($OutDir)
 $version=Get-PreviewVersion $source
-$base="PawCursor-$version-Windows-x64-RustPreview"
-$zip=Join-Path $destination "$base.zip"
-$msi=Join-Path $destination "$base.msi"
-$checksum=Join-Path $destination "$base.sha256"
-$targets=@($zip,$checksum)
+$base="PawCursor-$version-Windows-x64"
+$zip='PawCursor-win-x64.zip'
+$msi="$base.msi"
+$artifacts=@($zip)
+$records=@("$base.sha256",'SHA256SUMS-Windows.txt')
 if($Wix){
     $Wix=(Resolve-Path -LiteralPath $Wix).Path
     foreach($tool in 'candle.exe','light.exe','WixUIExtension.dll'){
@@ -24,20 +24,26 @@ if($Wix){
             throw "Expected WiX 3.14.1 ($tool)."
         }
     }
-    $targets+=$msi
+    $artifacts=@($msi,$zip)
 }
-foreach($path in $targets){if(Test-Path -LiteralPath $path){throw "Refusing to replace existing artifact: $path"}}
-$work=Join-Path $destination ('obj-preview-'+[Guid]::NewGuid().ToString('N'))
-$folder=Join-Path $work 'PawCursorRustPreview'
+if($destination -eq $source -or $destination.StartsWith($source.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)){
+    throw 'Keep the output directory outside the finished runtime.'
+}
+$targets=$artifacts+$records
+foreach($name in $targets){
+    if(Test-Path -LiteralPath (Join-Path $destination $name)){throw "Refusing to replace existing artifact: $name"}
+}
+$work=Join-Path $destination ('obj-setup-'+[Guid]::NewGuid().ToString('N'))
+$folder=Join-Path $work 'PawCursor'
 [void][IO.Directory]::CreateDirectory((Join-Path $folder 'Content'))
 $files=Get-PreviewLayout
 foreach($item in $files){
     Copy-Item -LiteralPath (Get-PreviewSource $source $item.Path) -Destination (Join-Path $folder $item.Path)
 }
 if((Get-PreviewVersion $folder) -ne $version){throw 'Input changed during staging.'}
-[IO.Compression.ZipFile]::CreateFromDirectory($folder,"$work/$base.zip",[IO.Compression.CompressionLevel]::Optimal,$true)
+[IO.Compression.ZipFile]::CreateFromDirectory($folder,"$work/$zip",[IO.Compression.CompressionLevel]::Optimal,$true)
 
-function ConvertTo-PreviewRtf([string]$value){
+function ConvertTo-SetupRtf([string]$value){
     $s=[Text.StringBuilder]::new()
     foreach($ch in $value.ToCharArray()){
         if([int]$ch -eq 10){[void]$s.Append('\par ')}
@@ -54,13 +60,13 @@ function ConvertTo-PreviewRtf([string]$value){
 if($Wix){
     $rtf='{\rtf1\ansi\deff0{\fonttbl{\f0\fswiss Segoe UI;}{\f1\fnil\fcharset134 Microsoft YaHei;}}\viewkind4\uc1\pard\f1\fs19 '
     foreach($name in 'QuickStart.txt','LICENSE','NOTICE.txt'){
-        $rtf+=(ConvertTo-PreviewRtf ([IO.File]::ReadAllText((Join-Path $folder $name))))+'\par\par '
+        $rtf+=(ConvertTo-SetupRtf ([IO.File]::ReadAllText((Join-Path $folder $name))))+'\par\par '
     }
-    [IO.File]::WriteAllText("$work/preview.rtf",$rtf+'}',[Text.Encoding]::ASCII)
-    $template=[IO.File]::ReadAllText("$PSScriptRoot/Preview.wxs")
+    [IO.File]::WriteAllText("$work/license.rtf",$rtf+'}',[Text.Encoding]::ASCII)
+    $template=[IO.File]::ReadAllText("$PSScriptRoot/PawCursor.wxs")
     $ico=[IO.Path]::GetFullPath("$PSScriptRoot/../../../src/cat.ico")
     $template=$template.Replace('@version@',$version).Replace('@icon@',[Security.SecurityElement]::Escape($ico))
-    foreach($row in @(@('PreviewFiles','@program@'),@('PreviewAssets','@assets@'))){
+    foreach($row in @(@('CAPPDIR','@program@'),@('CCONTENT','@assets@'))){
         $elements=foreach($item in $files){
             if($item.Component -ne $row[0]){continue}
             $xmlPath=[Security.SecurityElement]::Escape((Join-Path $folder $item.Path))
@@ -68,28 +74,26 @@ if($Wix){
         }
         $template=$template.Replace($row[1],($elements -join [Environment]::NewLine))
     }
-    [IO.File]::WriteAllText("$work/preview.wxs",$template,[Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText("$work/paw.wxs",$template,[Text.UTF8Encoding]::new($false))
     Push-Location -LiteralPath $work
     try{
-        & "$Wix/candle.exe" -nologo -arch x64 -out 'preview.wixobj' 'preview.wxs'
-        if($LASTEXITCODE){throw 'Preview WiX compilation failed.'}
-        # APPDIR is the user's chosen parent, possibly LocalAppData itself.
-        # ICE64 suggests removing it. The verifier instead allows deletion
-        # of just the two private, empty preview folders. ICE61 is intentional
-        # because two preview builds can have the same public version number.
-        & "$Wix/light.exe" -nologo -spdb -sice:ICE91 -sice:ICE64 -sice:ICE61 -ext "$Wix/WixUIExtension.dll" -cultures:zh-cn -out "$base.msi" 'preview.wixobj'
-        if($LASTEXITCODE){throw 'Preview WiX linking failed.'}
+        & "$Wix/candle.exe" -nologo -arch x64 -out 'paw.wixobj' 'paw.wxs'
+        if($LASTEXITCODE){throw 'WiX compilation failed.'}
+        # This per-user package deliberately allows same-version rebuilds.
+        & "$Wix/light.exe" -nologo -spdb -sice:ICE91 -sice:ICE61 -ext "$Wix/WixUIExtension.dll" -cultures:zh-cn -out $msi 'paw.wixobj'
+        if($LASTEXITCODE){throw 'WiX linking failed.'}
     }finally{Pop-Location}
 }
-$verify=@{Runtime=$source;Zip="$work/$base.zip"}
-if($Wix){$verify['Wix']=$Wix;$verify['Msi']="$work/$base.msi"}
-& "$PSScriptRoot/check.ps1" @verify
-if($Wix){[IO.File]::Copy("$work/$base.msi",$msi)}
-[IO.File]::Copy("$work/$base.zip",$zip)
-$hashes=foreach($path in $targets){
-    if($path -ne $checksum){
-        (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+[IO.Path]::GetFileName($path)
-    }
+$hashes=foreach($name in $artifacts){
+    (Get-FileHash -LiteralPath "$work/$name" -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+$name
 }
-[IO.File]::WriteAllLines($checksum,[string[]]$hashes,[Text.Encoding]::ASCII)
-Get-Item -LiteralPath $targets|Select-Object FullName,Length
+foreach($name in $records){
+    [IO.File]::WriteAllText("$work/$name",($hashes -join "`n")+"`n",[Text.Encoding]::ASCII)
+}
+$verify=@{Runtime=$source;Zip="$work/$zip"}
+if($Wix){$verify['Wix']=$Wix;$verify['Msi']="$work/$msi"}
+& "$PSScriptRoot/check.ps1" @verify
+foreach($name in $targets){
+    [IO.File]::Copy("$work/$name","$destination/$name")
+    Get-Item -LiteralPath "$destination/$name" | Select-Object FullName,Length
+}

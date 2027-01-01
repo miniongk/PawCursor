@@ -2,13 +2,25 @@
     [switch]$Test,
     [switch]$Preview,
     [switch]$Offline,
-    [switch]$ManagedOnly
+    [switch]$ManagedOnly,
+    [switch]$Legacy
 )
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
-    # Match the published layout. Preview and comparison builds can still
-    # use the standalone managed renderer without loading companion packs.
+    # Keep the reference and preview renderers available for development.
+    # A production directory must never be mixed with old, hash-bound binaries.
+    if (!$Preview -and !$ManagedOnly -and !$Legacy) {
+        $id = [Guid]::NewGuid().ToString('N').Substring(0,12)
+        $out = Join-Path $PSScriptRoot 'bin'
+        if (Test-Path -LiteralPath $out) { $out = Join-Path $out "Windows-$id" }
+        $work = Join-Path ([IO.Path]::GetTempPath()) "paw-$id"
+        & .\tools\native-win\build.ps1 -Output $out -Work $work -Offline:$Offline
+        if ($Test) {
+            & .\tools\native-win\tests\check.ps1 -Runtime $out -Standard "$work\standard" -Work "$work\checks"
+        }
+        return
+    }
     if (!$Preview -and !$ManagedOnly) {
         $out = Join-Path $PSScriptRoot 'bin'
         & .\tools\runtime\build.ps1 -Output $out -Tests:$Test -Offline:$Offline

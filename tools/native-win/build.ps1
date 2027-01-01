@@ -34,7 +34,7 @@ function Add-NativeNotices([string]$Folder,[string]$Assets){
     }
     if($names.Length -ne 2){throw 'Cannot determine .NET runtime licenses from build assets.'}
     $notices=Join-Path $Folder 'NOTICE.txt'
-    [IO.File]::AppendAllText($notices,"`n`nWindows preview - additional .NET components linked into paw_scene.dll`n",$utf8)
+    [IO.File]::AppendAllText($notices,"`n`nWindows - additional .NET components linked into paw_scene.dll`n",$utf8)
     foreach($name in $names){
         $dir=$doc.packageFolders.Keys | ForEach-Object {Join-Path $_ $name.ToLowerInvariant()} |
             Where-Object {Test-Path -LiteralPath $_ -PathType Container} |Select-Object -First 1
@@ -46,7 +46,7 @@ function Add-NativeNotices([string]$Folder,[string]$Assets){
         }
     }
     [IO.File]::AppendAllText((Join-Path $Folder 'Rust-THIRD-PARTY.txt'),
-        "`nThe Windows preview host PawCursor.exe also includes the Rust standard library covered above. The host has no third-party Cargo dependencies.`n",$utf8)
+        "`nThe Windows host PawCursor.exe also includes the Rust standard library covered above. The host has no third-party Cargo dependencies.`n",$utf8)
 }
 $saved=@{}
 foreach($name in 'CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS','CARGO_ENCODED_RUSTFLAGS','RUSTFLAGS','RUSTUP_TOOLCHAIN','PAW_SCENE_SHA256','PAW_STUDIO_SHA256','DOTNET_CLI_TELEMETRY_OPTOUT','DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE'){
@@ -61,7 +61,7 @@ try{
     $env:CARGO_ENCODED_RUSTFLAGS=$null
     $env:RUSTFLAGS=$null
     $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS='-Ctarget-feature=+crt-static'
-    Write-Host "Building Windows preview intermediates in $workRoot"
+    Write-Host "Building Windows intermediates in $workRoot"
     & "$repo/tools/runtime/build.ps1" -Output $std -Offline:$Offline -ForceScalar:$ForceScalar
     if($LASTEXITCODE){throw 'Content and native library build failed.'}
     foreach($f in 'paw_packs.dll','paw_raster.dll','NOTICE.txt','LICENSE','Rust-THIRD-PARTY.txt'){
@@ -97,7 +97,7 @@ try{
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
     Copy-Item -LiteralPath $stage -Destination $dest -Recurse
     if((Get-PreviewVersion $dest) -ne $version){throw 'The output was changed while staging.'}
-    Write-Host "Windows x64 $version (Rust preview) ready in $dest"
+    Write-Host "Windows x64 $version (Rust) ready in $dest"
 }finally{
     Pop-Location
     foreach($name in $saved.Keys){[Environment]::SetEnvironmentVariable($name,$saved[$name],'Process')}

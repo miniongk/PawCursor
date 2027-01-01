@@ -1,13 +1,15 @@
-# PawCursor 2.6.2 · Linux
+# PawCursor 2.7.0 · Linux
 
-[简体中文](#开始使用) · [English](#linux-quick-start) · [国内下载](https://gitee.com/miniongk/PawCursor/releases/tag/v2.6.2) · [GitHub 下载](https://github.com/miniongk/PawCursor/releases/tag/v2.6.2)
+[简体中文](#开始使用) · [English](#linux-quick-start) · [国内下载](https://gitee.com/miniongk/PawCursor/releases/tag/v2.7.0) · [GitHub 下载](https://github.com/miniongk/PawCursor/releases/tag/v2.7.0)
 
-在终端运行 `uname -m`，按结果选一行。下载适合系统的一个包即可。
+在终端运行 `uname -m`，按结果选一行。下载适合系统的一个包即可。可用 [SHA-256 校验值](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/SHA256SUMS-Linux.txt) 核对下载文件。
 
 | `uname -m` | Debian / Ubuntu | Fedora / openSUSE | 便携版 |
 | --- | --- | --- | --- |
-| x86_64 | [pawcursor_2.6.2_amd64.deb](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor_2.6.2_amd64.deb) | [pawcursor-2.6.2-1.x86_64.rpm](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor-2.6.2-1.x86_64.rpm) | [PawCursor-2.6.2-Linux-x64.tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-Linux-x64.tar.gz) |
-| aarch64 | [pawcursor_2.6.2_arm64.deb](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor_2.6.2_arm64.deb) | [pawcursor-2.6.2-1.aarch64.rpm](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/pawcursor-2.6.2-1.aarch64.rpm) | [PawCursor-2.6.2-Linux-arm64.tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.6.2/PawCursor-2.6.2-Linux-arm64.tar.gz) |
+| x86_64 | [pawcursor_2.7.0_amd64.deb](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/pawcursor_2.7.0_amd64.deb) | [pawcursor-2.7.0-1.x86_64.rpm](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/pawcursor-2.7.0-1.x86_64.rpm) | [PawCursor-2.7.0-Linux-x64.tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-Linux-x64.tar.gz) |
+| aarch64 | [pawcursor_2.7.0_arm64.deb](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/pawcursor_2.7.0_arm64.deb) | [pawcursor-2.7.0-1.aarch64.rpm](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/pawcursor-2.7.0-1.aarch64.rpm) | [PawCursor-2.7.0-Linux-arm64.tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.7.0/PawCursor-2.7.0-Linux-arm64.tar.gz) |
+
+**2.7.0 的变化**　Rust 主程序按需加载动画引擎，GTK 3 继续负责原生窗口。伙伴打盹时减少绘制，移动指针时及时跟上。暂停桌面伙伴或收到系统锁屏、休眠通知后，程序停止桌面动画计时器。最小化 Studio 时暂停界面重绘。
 
 ## 先试试 Studio
 
@@ -37,11 +39,11 @@
 
 ## 开始使用
 
-先用 `uname -m` 查看架构。`x86_64` 选 x64（amd64），`aarch64` 选 arm64。桌面版使用 GTK 3，自带动画引擎和所有素材。解压后无需安装 .NET，日常动画和互动可离线使用。
+先用 `uname -m` 查看架构。`x86_64` 选 x64（amd64），`aarch64` 选 arm64。安装包自带动画引擎和所有素材，无需另装 Rust 或 .NET。日常动画和互动可离线使用。
 
-- **Ubuntu、Debian 系**　用软件安装器打开对应的 `.deb`。也可以进入下载目录执行 `sudo apt install ./pawcursor_2.6.2_amd64.deb`，ARM64 改成 `arm64`。
-- **Fedora、openSUSE 系**　用软件安装器打开 `.rpm`，或用 `sudo dnf install ./pawcursor-2.6.2-1.x86_64.rpm`。openSUSE 将 `dnf` 换成 `zypper`，ARM64 将 `x86_64` 换成 `aarch64`。
-- **其他发行版**　把 `.tar.gz` 解压到可写目录，保留整个文件夹，进入后运行 `./PawCursor`。需要 glibc 2.35 或更高版本、GTK 3、X11、XCB、Xi、Xext、Xfixes、libjson-c.so.5、libpulse 和支持 PulseAudio 协议的音频服务。下文中的 `pawcursor` 换成 `./PawCursor` 即可。
+- **Ubuntu、Debian 系**　用软件安装器打开对应的 `.deb`。也可以进入下载目录执行 `sudo apt install ./pawcursor_2.7.0_amd64.deb`，ARM64 改成 `arm64`。
+- **Fedora、openSUSE 系**　用软件安装器打开 `.rpm`，或用 `sudo dnf install ./pawcursor-2.7.0-1.x86_64.rpm`。openSUSE 将 `dnf` 换成 `zypper`，ARM64 将 `x86_64` 换成 `aarch64`。
+- **其他发行版**　把 `.tar.gz` 完整解压到新目录，进入后运行 `./PawCursor`。请将可执行文件、所有 `.so` 库和 `Content`、`resources`、`Wayland` 等文件夹保存在一起。需要 glibc 2.35 或更高版本、GTK 3、X11、XCB、Xi、Xext、Xfixes、libjson-c.so.5、libpulse 和支持 PulseAudio 协议的音频服务。下文中的 `pawcursor` 换成 `./PawCursor` 即可。
 - **第一次打开**　在 Studio 选择伙伴，点「用在桌面」。再次启动程序就能打开控制台。设置保存在 `~/.config/pawcursor` 或 `$XDG_CONFIG_HOME/pawcursor`。
 
 | 桌面 | 互动方式 |
@@ -53,7 +55,9 @@
 
 ### 更新
 
-点右上角齿轮 → 软件更新，分别检查主程序和伙伴包。默认每天检查一次，中国大陆地区优先使用 Gitee，其他地区优先使用 GitHub，可切换来源或关闭自动检查。确认后才会下载。校验通过后用系统安装器安装 DEB 或 RPM。使用便携版时请退出旧版，完整解压新版再启动。伙伴包可以在运行时更新。
+点右上角齿轮 → 软件更新，分别检查主程序和伙伴包。默认每天检查一次，中国大陆地区优先使用 Gitee，其他地区优先使用 GitHub，可切换来源或关闭自动检查。确认后才会下载。伙伴包可以在运行时更新。
+
+**升级主程序前先退出旧版。** 在控制台选择退出，或运行 `pawcursor --quit`。用系统安装器安装对应的 DEB 或 RPM。便携版请把新版完整解压到新目录，从里面运行 `./PawCursor`。旧目录中的库和新程序不能混用。若已开启登录自启，换目录前先关闭，在新位置启动后再开启。
 
 ### 可选的 Wayland 跟随
 
@@ -95,16 +99,21 @@ pawcursor --quit        # 退出
 
 ## Linux quick start
 
-Open the gear menu and choose 随机换伙伴 to switch daily or every 2 or 4 active hours. Only unlocked companions are eligible. You can limit the selection to favorites or preview a random choice.
+Run `uname -m` and use the download table above. Choose amd64 / x64 for `x86_64` or arm64 for `aarch64`. Install the matching DEB or RPM, or extract the entire portable archive into a new folder and run `./PawCursor`. Keep the executable, all `.so` files and the `resources`, `Content` and `Wayland` directories together.
 
-Use the amd64 / x64 download for `x86_64` and arm64 for `aarch64`. Install the matching DEB or RPM or extract the whole portable archive and run `./PawCursor`. The native builds include the .NET runtime, Skia and all media. They need glibc 2.35+, GTK 3, X11, XCB, Xi, Xext, Xfixes, libjson-c.so.5 and the PulseAudio client library. Sound works through a PulseAudio-compatible server. Keep the executable next to its libraries and `resources` and `Content` directories.
+PawCursor 2.7.0 uses a Rust desktop process that loads the animation engine on demand. GTK 3 still handles windows. Desktop animation stops while paused or when the session reports a screen lock or sleep. Studio skips redraws while minimized. The package includes the NativeAOT engine, Skia and all media. You don’t need to install Rust or .NET separately.
+
+The portable build requires glibc 2.35+, GTK 3, X11, XCB, Xi, Xext, Xfixes, libjson-c.so.5 and the PulseAudio client library. Sound works through a PulseAudio-compatible server.
 
 Studio and its album currently use Simplified Chinese. Open the pack beside the cat, reveal five cards and select **用在桌面** to apply a companion. Click the gear, then **更多设置** for the native settings and optional login launch. First activity and 20, 60 and 120 minutes of active use earn up to four packs each day. New rewards require an HTTPS date check with GitHub or Gitee (UTC+8 days). Previously collected items work offline.
- Launch the application again to reopen the studio. Bind `pawcursor --studio` to your preferred shortcut on desktops without a tray. `pawcursor --desktop` skips the studio. Settings are stored in `$XDG_CONFIG_HOME/pawcursor` or `~/.config/pawcursor`.
+
+Open the gear menu and choose **随机换伙伴** to switch daily or every 2 or 4 active hours. Only unlocked companions are eligible. You can limit the selection to favorites or preview a random choice.
+
+Launch the application again to reopen Studio. Bind `pawcursor --studio` to your preferred shortcut on desktops without a tray. `pawcursor --desktop` skips the studio. Settings are stored in `$XDG_CONFIG_HOME/pawcursor` or `~/.config/pawcursor`.
 
 Select **Partners → Mode → Classic** for close following and turns. Under **Settings**, customize pointer clearance, drag protection and click markers. On X11, the companion fades over named text and resize cursors by default. Without cursor shapes, protection applies to drags where the desktop sends button states.
 
-Check for app and companion updates separately in **Settings**. Daily checks are optional and downloads require confirmation. Companion packs can update without restarting.
+**Updating.** Check for app and companion updates separately in **Settings**. Daily checks are optional and downloads require confirmation. Companion packs can update without restarting. Quit the old app before installing a new DEB or RPM. For a portable upgrade, run `./PawCursor --quit` in the old folder, then extract the new archive to a fresh folder. If you use launch at sign-in, turn it off before changing folders and enable it again from the new location.
 
 All companions also support Smart, Playful and fixed placement. Select Smart and adjust the following distance in Settings. On X11, **Prefer clear areas nearby** is off by default. When enabled, it samples a small area around a still pointer at most once per second. Pixel data stays in memory and is discarded after local edge analysis. Wayland, XWayland and the companion window never use this feature.
 
@@ -114,9 +123,9 @@ All companions also support Smart, Playful and fixed placement. Select Smart and
 
 ## Build from source
 
-Build the current branch to include Studio and the companion runtime.
+The [Rust host](../runtime/host) starts the process and schedules frames. The [GTK adapter](Native) handles input and presents the images from the shared [NativeAOT scene](../macos/Engine).
 
-On Ubuntu 22.04 or newer with .NET SDK 10, Rust 1.95 and Python 3, install the native build dependencies and run from the repository root.
+On Ubuntu 22.04 or newer, install the .NET 10 SDK, Rust 1.95 with the `rust-docs` component and Python 3. Run these commands from the repository root.
 
 ```sh
 sudo apt install clang g++ pkg-config zlib1g-dev libgtk-3-dev libxss-dev libxi-dev libx11-dev libxcb1-dev libxext-dev \
@@ -124,7 +133,7 @@ sudo apt install clang g++ pkg-config zlib1g-dev libgtk-3-dev libxss-dev libxi-d
 bash linux/build.sh
 ```
 
-The packages land in `linux/bin/packages`. The Linux workflow runs engine checks and GUI tests inside isolated X11, Sway and Weston sessions. Separate jobs exercise GNOME Shell and Plasma in nested desktops and install the RPM in a Fedora container. See [.github/workflows/linux.yml](../.github/workflows/linux.yml) for the test dependencies and commands.
+The packages land in `linux/bin/packages`. After installing the test dependencies in the [Linux workflow](../.github/workflows/linux.yml), run `bash linux/Tests/check.sh` to check the packaged runtime, audio, X11, Sway and Weston in isolated sessions. The `process.json` reports in `linux/bin/qa/composited`, `linux/bin/qa/weston` and `linux/bin/qa/sway` record memory, CPU time, animation callbacks and frame counts from the running app. Separate jobs exercise GNOME Shell and Plasma in nested desktops and install the RPM in a Fedora container.
 
 [Code license](https://github.com/miniongk/PawCursor/blob/main/LICENSE) · [Artwork and attribution](https://github.com/miniongk/PawCursor/blob/main/NOTICE.txt)
 

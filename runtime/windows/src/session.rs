@@ -182,7 +182,7 @@ impl Instance {
                     if Event::existing(&name("Native"), SYNCHRONIZE).is_some() {
                         open.set();
                     } else {
-                        message("已有另一版 PawCursor 正在运行。请先从系统托盘退出旧版，再启动 Rust 预览版。\n\nAnother edition is running. Quit it from the system tray, then open this preview.");
+                        message("已有另一版 PawCursor 正在运行。请先从系统托盘退出旧版，再启动新版。\n\nAnother edition is running. Quit it from the system tray, then reopen PawCursor.");
                     }
                 } else {
                     desktop.set();

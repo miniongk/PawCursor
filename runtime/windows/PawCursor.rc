@@ -1,22 +1,22 @@
 1 ICON "../../src/cat.ico"
 1 24 "desktop.manifest"
 1 VERSIONINFO
-FILEVERSION 2,6,3,0
-PRODUCTVERSION 2,6,3,0
+FILEVERSION 2,7,0,0
+PRODUCTVERSION 2,7,0,0
 FILEOS 0x40004
 FILETYPE 0x1
-FILEFLAGS 0x2
+FILEFLAGS 0x0
 BEGIN
     BLOCK "StringFileInfo"
     BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "FileDescription", "PawCursor\0"
-            VALUE "FileVersion", "2.6.3.0\0"
+            VALUE "FileVersion", "2.7.0.0\0"
             VALUE "InternalName", "PawCursor\0"
             VALUE "OriginalFilename", "PawCursor.exe\0"
             VALUE "ProductName", "PawCursor\0"
-            VALUE "ProductVersion", "2.6.3-native-preview\0"
+            VALUE "ProductVersion", "2.7.0\0"
         END
     END
     BLOCK "VarFileInfo"

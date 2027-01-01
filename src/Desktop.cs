@@ -13,8 +13,8 @@ using System.Collections.Generic;
 [assembly: System.Reflection.AssemblyTitle("PawCursor")]
 [assembly: System.Reflection.AssemblyProduct("PawCursor")]
 #if PAW_RELEASE_CHANNEL
-[assembly: System.Reflection.AssemblyVersion("2.6.3.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.6.3.0")]
+[assembly: System.Reflection.AssemblyVersion("2.7.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.7.0.0")]
 #else
 [assembly: System.Reflection.AssemblyVersion("2.5.0.0")]
 [assembly: System.Reflection.AssemblyFileVersion("2.5.0.0")]
@@ -27,7 +27,7 @@ using System.Collections.Generic;
 #elif PAWCURSOR_PREVIEW
 [assembly: System.Reflection.AssemblyInformationalVersion("2.4.3-redpanda-preview.1")]
 #else
-[assembly: System.Reflection.AssemblyInformationalVersion("2.6.3")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.7.0")]
 #endif
 partial class DesktopCat : Form
 {
@@ -226,7 +226,7 @@ partial class DesktopCat : Form
     internal const string Edition="PawCursor   2.4  ·  Red Panda";
     const string Profile="PawCursorFusion-RedPanda", Channel=@"Local\PawCursor.RedPanda.", ProductLabel="PawCursor Red Panda";
 #else
-    internal const string Edition="PawCursor   2.6.3";
+    internal const string Edition="PawCursor   2.7.0";
     const string Profile="PawCursorFusion", Channel=@"Local\PawCursor.Fusion.", ProductLabel="PawCursor";
 #endif
 #if PAW_NATIVE_STUDIO

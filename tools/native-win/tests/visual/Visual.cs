@@ -42,7 +42,7 @@ static class Visual
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         candidate=File.Exists(Path.Combine(Root,"PawStudio.exe"));
         binary=Assembly.LoadFrom(Path.Combine(Root,candidate?"PawStudio.exe":"PawCursor.exe"));
-        Require(binary.GetName().Version==new Version(2,6,3,0),"wrong build");
+        Require(binary.GetName().Version==(candidate?new Version(2,7,0,0):new Version(2,6,3,0)),"wrong build");
         Call(T("MediaStore"),"VerifyAll");
         var catalog=Call(New("CompanionLibrary",Path.Combine(Root,"Companions")),"Scan");
         Require(((Array)Field(catalog,"Extras")).Length==36,"incomplete companion catalogue");
