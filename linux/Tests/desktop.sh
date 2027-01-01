@@ -64,13 +64,14 @@ for desktop in weston sway; do
     options=$(mktemp -d "$XDG_RUNTIME_DIR/wayland-options.XXXXXX")
     mkdir -p "$options/pawcursor"
     printf '[studio]\nfind_space=1\n' > "$options/pawcursor/settings.ini"
-    XDG_CONFIG_HOME="$options" "$PAW_BIN" --desktop &
+    XDG_CONFIG_HOME="$options" PAW_QA_TIMING=1 PAW_DISABLE_UPDATES=1 "$PAW_BIN" --desktop &
     app=$!
     gdbus wait --session --timeout 15 io.github.miniongk.PawCursor
     sleep 1
     status=$("$PAW_BIN" --status)
     echo "$status"
     grep -q "mode=$expected state=desktop.*samples=0 " <<< "$status"
+    python3 "$PAW_BASE/Tests/process.py" "$app" "$desktop"
     if [[ $desktop = sway ]]; then
         gdbus call --session --dest io.github.miniongk.PawCursor.Tracking \
             --object-path /io/github/miniongk/PawCursor/Pointer \

@@ -81,8 +81,9 @@ namespace System.Drawing
     {
         internal Size Size=>new(Width,Height);
         internal void Save(Stream stream,ImageFormat type){
-            using var image=SKImage.FromBitmap(Native);
+            using var image=BorrowImage();
             using var data=image.Encode(SKEncodedImageFormat.Png,100)??throw new IOException("PNG encoding failed");
+            GC.KeepAlive(this);
             data.SaveTo(stream);
         }
     }

@@ -5,8 +5,8 @@
     <key>CFBundleName</key><string>PawCursor</string>
     <key>CFBundleDisplayName</key><string>PawCursor</string>
     <key>CFBundleIdentifier</key><string>com.miniongk.pawcursor</string>
-    <key>CFBundleVersion</key><string>20602</string>
-    <key>CFBundleShortVersionString</key><string>2.6.2</string>
+    <key>CFBundleVersion</key><string>20700</string>
+    <key>CFBundleShortVersionString</key><string>2.7.0</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleExecutable</key><string>PawCursor</string>

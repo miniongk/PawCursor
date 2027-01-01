@@ -14,4 +14,17 @@
     <Error Condition="!Exists('$(RuntimeRoot)/obj/AnimalBook.g.cs') Or !Exists('$(RuntimeRoot)/obj/MediaIndex.g.cs')" Text="Missing runtime inputs. Generate the split content and pass an absolute RuntimeRoot."/>
   </Target>
   <Import Project="StudioNative.targets" />
+  <!-- Keep standalone SDK runs useful on every development host. A published
+       Unix desktop uses the Rust process and a single private NativeAOT ABI. -->
+  <PropertyGroup Condition="'$(BundledRuntime)'=='true' And '$(PawStandalone)'!='true' And ('$(PublishAot)'=='true' Or '$(PawEngineCheck)'=='true')">
+    <PawDesktopEngine>true</PawDesktopEngine>
+    <OutputType>Library</OutputType>
+    <NativeLib>Shared</NativeLib>
+    <AssemblyName>libPawEngine</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PawDesktopEngine)'=='true'">
+    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="1048576" />
+    <Compile Remove="Program.cs;Engine/Program.cs" />
+    <Compile Include="../native/Runtime/Engine.cs" />
+  </ItemGroup>
 </Project>

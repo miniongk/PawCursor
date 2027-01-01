@@ -40,7 +40,7 @@ namespace Pocket
             Hull=new PointF[points];
             for(int i=0;i<points;i++) Hull[i]=new PointF(r.ReadSingle(),r.ReadSingle());
             Pixels=new Bitmap(w,h,PixelFormat.Format32bppPArgb);
-#if PAW_NATIVE_SCENE
+#if PAW_NATIVE_SCENE || PAW_PORTABLE
             try
             {
                 var data=Pixels.LockBits(new Rectangle(0,0,w,h),ImageLockMode.WriteOnly,PixelFormat.Format32bppPArgb);
@@ -94,7 +94,7 @@ namespace Pocket
                 Scale=r.ReadSingle();Left=r.ReadSingle();Top=r.ReadSingle();Right=r.ReadSingle();Bottom=r.ReadSingle();
                 MidX=(Left+Right)*.5;MidY=(Top+Bottom)*.5;
                 Pieces=new Piece[n];
-#if PAW_NATIVE_SCENE
+#if PAW_NATIVE_SCENE || PAW_PORTABLE
                 const byte[] buffer=null;
 #else
                 // Reuse a bounded transfer buffer across the deflated layers.
@@ -169,7 +169,7 @@ namespace Pocket
             figures[id].LastUse=++serial;
             return figures[id];
         }
-#if PAW_NATIVE_SCENE
+#if PAW_NATIVE_SCENE || PAW_PORTABLE
         // Layout has already inflated every active body by the first paint.
         // Do not retain a verified copy of the other 39 costumes. Cache misses
         // reopen and revalidate the archive, never an unchecked file slice.

@@ -10,6 +10,30 @@ NSUInteger PCButtons(NSUInteger bits, NSEventModifierFlags flags) {
     if ((bits&1) && (flags&NSEventModifierFlagControl)) return 2;
     return bits&7;
 }
+int PCScrollDelta(PCWheel *wheel, double x, double y, BOOL precise, BOOL momentum, double now) {
+    double d=y!=0 ? y : x;
+    if (!isfinite(d) || d==0) return 0;
+    // A pet reacts once per input edge. Inertial scrolling belongs to the
+    // active document, including the browsable Studio gallery.
+    if (!wheel) return momentum ? 0 : (d>0 ? -120 : 120);
+    if (!precise) {
+        *wheel=(PCWheel){0};
+        return d>0 ? 120 : -120;
+    }
+    // Studio already accumulates whole wheel units into 120-unit detents.
+    // Keep fractional trackpad units here instead of rounding each report.
+    if (now<wheel->at || now-wheel->at>.4 || d*wheel->fraction<0) wheel->fraction=0;
+    wheel->at=now;
+    double units=wheel->fraction+3*fmax(-400,fmin(400,d));
+    int delta=(int)units;
+    wheel->fraction=units-delta;
+    return delta;
+}
+int PCScrollEvent(PCWheel *wheel, NSEvent *event) {
+    if (wheel && (event.phase & (NSEventPhaseBegan|NSEventPhaseCancelled))) *wheel=(PCWheel){0};
+    return PCScrollDelta(wheel,event.scrollingDeltaX,event.scrollingDeltaY,event.hasPreciseScrollingDeltas,
+        event.momentumPhase!=NSEventPhaseNone,event.timestamp);
+}
 uint32_t PCScreenID(NSScreen *screen) {
     return [screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
 }
@@ -41,11 +65,17 @@ static void shine(CGFloat x, CGFloat y, CGFloat size, NSColor *color) {
     [star closePath]; [color setFill]; [star fill];
 }
 
+static void releasePicture(void *info, const void *data, size_t size) {
+    paw_image_release(info);
+}
+
 @implementation PCCanvas {
     NSPoint _points[12];
     NSInteger _count;
     NSImage *_background;
+    PawImage *_snapshot;
 }
+- (void)dealloc { if (_snapshot) paw_image_release(_snapshot); }
 - (BOOL)isFlipped { return YES; }
 - (BOOL)mouseDownCanMoveWindow { return NO; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return _stage; }
@@ -53,51 +83,90 @@ static void shine(CGFloat x, CGFloat y, CGFloat size, NSColor *color) {
 - (void)rightMouseDown:(NSEvent *)e { if (_input) _input(2,0); }
 - (void)otherMouseDown:(NSEvent *)e { if (e.buttonNumber==2 && _input) _input(4,0); }
 - (void)scrollWheel:(NSEvent *)e {
-    if (!_input || e.momentumPhase!=NSEventPhaseNone) return;
-    CGFloat d=e.scrollingDeltaY ?: e.scrollingDeltaX;
-    if (d!=0) _input(0,d>0 ? -120 : 120);
+    int delta=PCScrollEvent(NULL,e);
+    if (_input && delta) _input(0,delta);
 }
 - (void)clearTrail { _count=0; }
 - (void)shiftTrail:(NSPoint)offset {
+    if (!offset.x && !offset.y) return;
     for (NSInteger i=0;i<_count;i++) {
         _points[i].x+=offset.x;
         _points[i].y+=offset.y;
     }
 }
+- (void)setToy:(NSImage *)toy {
+    if (_toy==toy) return;
+    _toy=toy;
+    _count=0;
+    self.needsDisplay=YES;
+}
+- (void)setShowTrail:(BOOL)trail {
+    if (_showTrail==trail) return;
+    _showTrail=trail;
+    _count=0;
+    if (_toy) self.needsDisplay=YES;
+}
 - (void)setCursor:(NSPoint)p {
+    BOOL moved=!NSEqualPoints(_cursor,p);
     _cursor=p;
-    if (_showTrail && _toy) {
+    if (!_toy) return;
+    if (_showTrail) {
+        if (!moved && _count) {
+            NSInteger i=0;
+            while (i<_count && NSEqualPoints(_points[i],p)) i++;
+            if (i==_count) return;
+        }
         if (_count<12) _count++;
         memmove(_points+1,_points,(size_t)(_count-1)*sizeof(NSPoint));
         _points[0]=p;
-    } else _count=0;
+    } else if (!moved) return;
     self.needsDisplay=YES;
 }
 - (void)setKind:(NSInteger)kind {
-    if (_kind!=kind) { _kind=kind; _background=nil; }
+    if (_kind!=kind) { _kind=kind; _background=nil; self.needsDisplay=YES; }
 }
 - (void)viewDidChangeEffectiveAppearance {
     [super viewDidChangeEffectiveAppearance];
     _background=nil;
     self.needsDisplay=YES;
 }
-- (void)paint:(ImagePlane)f {
-    // A queued AppKit redraw must not outlive the engine's recycled buffer.
-    @autoreleasepool {
-        NSData *copy=[NSData dataWithBytes:f.pixels length:(NSUInteger)f.stride*f.pixelHeight];
-        CGDataProviderRef source=CGDataProviderCreateWithCFData((__bridge CFDataRef)copy);
-        CGColorSpaceRef rgbSpace=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-        CGImageRef image=CGImageCreate(f.pixelWidth,f.pixelHeight,8,32,f.stride,rgbSpace,
-            kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst,source,NULL,false,
-            kCGRenderingIntentDefault);
-        CGColorSpaceRelease(rgbSpace);
-        CGDataProviderRelease(source);
-        if (image) {
-            _picture=[[NSImage alloc] initWithCGImage:image size:NSMakeSize(f.width,f.height)];
-            CGImageRelease(image);
-        } else _picture=nil;
-    }
+- (void)setPicture:(NSImage *)picture {
+    if (_picture==picture) return;
+    if (_snapshot) paw_image_release(_snapshot);
+    _snapshot=NULL;
+    _picture=picture;
     self.needsDisplay=YES;
+}
+- (BOOL)paint:(ImagePlane)f {
+    if (!isfinite(f.width) || !isfinite(f.height) || f.width<=0 || f.height<=0) return NO;
+    // Only this call can read the borrowed engine buffer. A window move or
+    // fade with identical pixels does not need a new image or a redraw.
+    PawImage *next=paw_image_capture(_snapshot,f.pixels,f.pixelWidth,f.pixelHeight,f.stride);
+    if (!next) return NO;
+    NSSize size=NSMakeSize(f.width,f.height);
+    if (next==_snapshot && NSEqualSizes(size,_picture.size)) {
+        paw_image_release(next);
+        return YES;
+    }
+    // A Core Graphics provider can outlive the canvas. Its reference and
+    // the canvas reference share one immutable, tightly packed allocation.
+    size_t stride=(size_t)f.pixelWidth*4;
+    CGDataProviderRef source=CGDataProviderCreateWithData(next,paw_image_pixels(next),
+        stride*(size_t)f.pixelHeight,releasePicture);
+    if (!source) { paw_image_release(next); return NO; }
+    CGImageRef image=CGImageCreate(f.pixelWidth,f.pixelHeight,8,32,stride,NSColorSpace.sRGBColorSpace.CGColorSpace,
+        kCGBitmapByteOrder32Little | (CGBitmapInfo)kCGImageAlphaPremultipliedFirst,source,NULL,false,
+        kCGRenderingIntentDefault);
+    if (!image) { CGDataProviderRelease(source); return NO; }
+    NSImage *picture=[[NSImage alloc] initWithCGImage:image size:size];
+    if (picture) {
+        picture.cacheMode=NSImageCacheNever;
+        self.picture=picture;
+        _snapshot=paw_image_retain(next);
+    }
+    CGImageRelease(image);
+    CGDataProviderRelease(source);
+    return picture!=nil;
 }
 - (NSImage *)backdrop {
     NSSize sz=self.bounds.size;

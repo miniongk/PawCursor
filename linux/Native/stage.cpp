@@ -35,10 +35,11 @@ void Studio::events(GtkWidget* area) {
     }),this);
     g_signal_connect(area,"event",G_CALLBACK(+[](GtkWidget*,GdkEvent* e,gpointer data)->gboolean{
         auto& a=static_cast<Studio*>(data)->a;
-        if(e->type==GDK_LEAVE_NOTIFY){a.inside=false;a.held=0;return FALSE;}
+        if(e->type==GDK_LEAVE_NOTIFY){a.inside=false;a.held=0;a.wake(true);return FALSE;}
         if(e->type!=GDK_ENTER_NOTIFY && e->type!=GDK_MOTION_NOTIFY && e->type!=GDK_BUTTON_PRESS &&
            e->type!=GDK_BUTTON_RELEASE && e->type!=GDK_SCROLL)return FALSE;
         a.inside=true;
+        a.wake(true);
         gdk_event_get_coords(e,&a.pointer.x,&a.pointer.y);
         if(e->type==GDK_BUTTON_PRESS) {
             int b=mask(e->button.button);
@@ -93,6 +94,7 @@ void Studio::mini_title(){
 void Studio::show_mini() {
     if(!mini) {
         mini=gtk_application_window_new(a.application);
+        a.watch_window(mini);
         gtk_style_context_add_class(gtk_widget_get_style_context(mini),"paw");
         gtk_window_set_title(GTK_WINDOW(mini),"PawCursor");
         gtk_window_set_default_size(GTK_WINDOW(mini),370,290);

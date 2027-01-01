@@ -14,7 +14,7 @@ arm="$scratch/osx-arm64/PawCursor.app"
 intel="$scratch/osx-x64/PawCursor.app"
 cmp "$arm/Contents/Info.plist" "$intel/Contents/Info.plist"
 cmp "$arm/Contents/Resources/Catalog.json" "$intel/Contents/Resources/Catalog.json"
-binaries=(PawCursor libPawApp.dylib libSkiaSharp.dylib)
+binaries=(PawCursor libPawEngine.dylib libPawApp.dylib libSkiaSharp.dylib)
 diff -qr "$arm/Contents/Resources/Content" "$intel/Contents/Resources/Content"
 binaries+=(libpaw_packs.dylib libpaw_raster.dylib)
 disk="$scratch/Disk"
@@ -29,7 +29,7 @@ for file in "${binaries[@]}"; do
     lipo -info "$app/$binary"
 done
 sign_app "$app"
-name=PawCursor-2.6.2-macOS-Universal
+name=PawCursor-2.7.0-macOS-Universal
 ditto -c -k --sequesterRsrc --keepParent "$app" "$out/$name.zip"
 ditto -x -k "$out/$name.zip" "$scratch/reopened"
 codesign --verify --deep --strict "$scratch/reopened/PawCursor.app"
@@ -42,7 +42,7 @@ mount="$scratch/mounted"
 mkdir "$mount"
 # Treat the disk image like a user would: copy the app, unmount the
 # read-only volume, and only then start the installed copy. Running the
-# NativeAOT binary in place can leave the disk busy after the process exits.
+# executable in place can leave the disk busy after the process exits.
 detach_image() {
     local delay
     for delay in 1 2 4 6; do

@@ -7,8 +7,23 @@ namespace System.Drawing
     internal enum FontStyle { Regular=0,Bold=1,Italic=2 }
     internal sealed class Font:IDisposable
     {
-        static readonly SKTypeface standard=StudioFace();
-        static readonly Lazy<SKTypeface> emoji=new(()=>SKFontManager.Default.MatchCharacter(0x1f436));
+        // Only Studio and the delivery notification use type on the UI
+        // thread. Do not keep the embedded typeface alive on the desktop.
+        static SKTypeface standard,emoji;
+        static bool triedEmoji;
+        static SKTypeface Face(bool symbol){
+            if(symbol){
+                if(!triedEmoji){emoji=SKFontManager.Default.MatchCharacter(0x1f436);triedEmoji=true;}
+                if(emoji!=null)return emoji;
+            }
+            return standard??=StudioFace();
+        }
+        internal static void ReleaseFaces(){
+            if(standard==null&&!triedEmoji)return;
+            standard?.Dispose();standard=null;
+            emoji?.Dispose();emoji=null;triedEmoji=false;
+            SKGraphics.PurgeFontCache();
+        }
         static SKTypeface StudioFace(){
             using var src=typeof(Font).Assembly.GetManifestResourceStream("Studio.UI.ttf")??throw new InvalidDataException("Studio UI typeface missing");
             using var data=SKData.Create(src);
@@ -39,7 +54,7 @@ namespace System.Drawing
         internal Font(string name,float size,GraphicsUnit unit):this(name,size,FontStyle.Regular,unit){}
         internal Font(string name,float size,FontStyle style,GraphicsUnit unit){
             Name=name;Size=size;Bold=(style&FontStyle.Bold)!=0;
-            Native=Make(name=="Segoe UI Emoji"?emoji.Value??standard:standard,size,Bold);
+            Native=Make(Face(name=="Segoe UI Emoji"),size,Bold);
         }
         public void Dispose(){Native.Dispose();fallback?.Dispose();}
     }

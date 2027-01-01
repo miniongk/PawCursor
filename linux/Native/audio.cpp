@@ -66,8 +66,12 @@ struct Sound::Impl {
         std::unique_lock<std::mutex> guard(lock);
         while(!stopping) {
             if(pending==-1) {
-                if(!ready.wait_for(guard,std::chrono::seconds(2),[&]{return stopping || pending!=-1;})) {
-                    if(device){pa_simple_free(device);device=nullptr;}
+                auto work=[&]{return stopping || pending!=-1;};
+                if(!device)ready.wait(guard,work);
+                else if(!ready.wait_for(guard,std::chrono::seconds(2),work)) {
+                    guard.unlock();
+                    pa_simple_free(device);device=nullptr;
+                    guard.lock();
                 }
                 continue;
             }

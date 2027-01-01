@@ -7,6 +7,11 @@ on:
       - 'macos/**'
       - '!macos/**/*.md'
       - 'src/**'
+      - 'runtime/host/**'
+      - 'runtime/raster/**'
+      - 'runtime/packs/**'
+      - 'tools/runtime/**'
+      - 'native/**'
       - 'tools/animals/**'
       - 'sounds/**'
       - 'assets/**'
@@ -76,7 +81,7 @@ jobs:
         if: always()
         with:
           name: QA-${{ matrix.rid }}
-          path: ${{ runner.temp }}/out/qa/*.png
+          path: ${{ runner.temp }}/out/qa/
           retention-days: 7
           if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

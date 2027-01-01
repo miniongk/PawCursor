@@ -14,21 +14,35 @@ void release_surface(cairo_surface_t*& target) {
     if(target)cairo_surface_destroy(target);
     target=nullptr;
 }
-bool update_surface(cairo_surface_t*& target,const StudioIO& io,int scale) {
+bool update_surface(cairo_surface_t*& target,const StudioIO& io,int scale,GtkWidget* canvas=nullptr) {
     if(!io.pixels || io.pixel_width<1 || io.pixel_height<1 || io.pixel_width>4320 ||
-       io.pixel_height>2880 || io.stride<io.pixel_width*4)return false;
+       io.pixel_height>2880 || io.pixel_width*io.pixel_height>6800000 || io.stride<io.pixel_width*4 ||
+       io.stride>65536 || scale<1 || scale>2)return false;
     if(target && (cairo_image_surface_get_width(target)!=io.pixel_width ||
                   cairo_image_surface_get_height(target)!=io.pixel_height))release_surface(target);
     if(target && !io.dirty)return true;
-    if(!target)target=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,io.pixel_width,io.pixel_height);
+    bool fresh=!target;
+    if(fresh)target=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,io.pixel_width,io.pixel_height);
     if(cairo_surface_status(target)!=CAIRO_STATUS_SUCCESS){release_surface(target);return false;}
-    cairo_surface_set_device_scale(target,scale,scale);
+    if(fresh)cairo_surface_set_device_scale(target,scale,scale);
     cairo_surface_flush(target);
     auto dst=cairo_image_surface_get_data(target);
     int stride=cairo_image_surface_get_stride(target);
-    for(int i=0;i<io.pixel_height;i++)
-        std::memcpy(dst+i*stride,io.pixels+i*io.stride,size_t(io.pixel_width)*4);
-    cairo_surface_mark_dirty(target);
+    int32_t rect[4]={0,0,io.pixel_width,io.pixel_height};
+    if(fresh && stride==io.stride && stride==io.pixel_width*4)
+        std::memcpy(dst,io.pixels,size_t(stride)*io.pixel_height);
+    else {
+        int changed=paw_pixels_update(dst,stride,io.pixels,io.stride,io.pixel_width,io.pixel_height,
+                                      fresh?nullptr:rect);
+        if(changed<0){if(fresh)release_surface(target);return false;}
+        if(!changed && !fresh)return true;
+    }
+    cairo_surface_mark_dirty_rectangle(target,rect[0],rect[1],rect[2],rect[3]);
+    if(canvas){
+        int x=rect[0]/scale,y=rect[1]/scale;
+        gtk_widget_queue_draw_area(canvas,x,y,(rect[0]+rect[2]+scale-1)/scale-x,
+                                             (rect[1]+rect[3]+scale-1)/scale-y);
+    }
     return true;
 }
 gboolean paint(GtkWidget* widget,cairo_t* cr,gpointer data){
@@ -110,6 +124,7 @@ void events(GtkWidget* widget,Home* h){
 void Home::build(){
     if(window)return;
     window=gtk_application_window_new(a->application);
+    a->watch_window(window);
     auto win=GTK_WINDOW(window);
     gtk_window_set_title(win,"PawCursor Studio");
     gtk_window_set_resizable(win,FALSE);
@@ -144,7 +159,7 @@ void Home::build(){
         if(h.changing||!h.visible)return;
         auto io=h.state();
         g_strlcpy(io.text,gtk_entry_get_text(GTK_ENTRY(box)),sizeof(io.text));
-        h.send(StudioText,io);h.activity=now();h.tick_at=0;
+        h.send(StudioText,io);h.activity=now();h.tick_at=0;h.a->wake(true);
     }),this);
     g_signal_connect(window,"key-press-event",G_CALLBACK(+[](GtkWidget*,GdkEventKey* e,gpointer data)->gboolean{
         bool used=false;static_cast<Home*>(data)->keys(e,used);return used;
@@ -153,6 +168,7 @@ void Home::build(){
         auto& h=*static_cast<Home*>(data);
         if(h.visible){
             auto io=h.state();io.action=e->in!=0;h.send(StudioFocus,io);h.tick_at=0;
+            h.a->wake();
         }
         return FALSE;
     };
@@ -200,6 +216,7 @@ void Home::keys(GdkEventKey* e,bool& used){
     if(!code||(gtk_widget_get_visible(entry)&&code!=13&&code!=27&&code!=9))return;
     auto io=state();io.key=code;io.mods=modifiers(e->state);tick_at=0;
     if(send(StudioKey,io))used=io.accepts_input!=0;
+    a->wake(true);
 }
 void Home::pointer(GtkWidget* w,int action,double px,double py,int delta,guint mods,GdkEventButton* mouse){
     bool notification=w==toast;
@@ -209,6 +226,7 @@ void Home::pointer(GtkWidget* w,int action,double px,double py,int delta,guint m
     send(notification?StudioDropInput:StudioPointer,io,mouse);
     tick_at=0;
     if(notification)pulse_at=0;
+    a->wake(true);
 }
 void Home::photo(const char* filename){
     if(choosing)return;
@@ -229,11 +247,11 @@ void Home::photo(const char* filename){
         g_free(path);
     }
     g_object_unref(picker);
-    choosing=false;send(StudioPhoto,io);tick_at=0;
+    choosing=false;send(StudioPhoto,io);tick_at=0;a->wake();
 }
 void Home::sync(){
     if(!visible)return;
-    auto io=state();send(StudioSync,io);tick_at=0;
+    auto io=state();send(StudioSync,io);tick_at=0;a->wake();
 }
 bool Home::send(int op,StudioIO& io,GdkEventButton* mouse){
     if(!api||!a||failed)return false;
@@ -248,6 +266,12 @@ bool Home::send(int op,StudioIO& io,GdkEventButton* mouse){
             a->editor();
         }
         return false;
+    }
+    // Studio owns its output only until the next callback. Consume the
+    // borrowed image before a command can enter a nested GTK/Studio call.
+    if(visible && (op==StudioOpen || op==StudioResume || op==StudioFrame) && io.pixels){
+        if((io.dirty || !view) && !update_surface(view,io,density,canvas))return false;
+        io.pixels=nullptr;
     }
     int c=io.commands;
     if(!c)return true;
@@ -285,22 +309,23 @@ bool Home::send(int op,StudioIO& io,GdkEventButton* mouse){
 }
 void Home::sound(){
     if(!visible)return;
+    StudioIO io{};io.size=sizeof(io);
     for(int i=0;i<3;++i){
-        StudioIO io{};io.size=sizeof(io);io.action=i;
+        io.action=i;
         if(api(StudioSound,&io)==0 && io.audio_flags)
             a->audio.play(io.audio_flags,a->prefs.muted||a->prefs.paused?0:100,io.audio,io.audio_length);
     }
 }
 void Home::frame(){
-    if(!visible||choosing||failed)return;
+    if(!visible||choosing||failed||a->suspended())return;
     density=clamp(gtk_widget_get_scale_factor(window),1,2);
+    auto begin=g_get_monotonic_time();
     auto io=state();
+    tick_at=begin/1e6+.25;
     if(!send(StudioFrame,io)||!visible)return;
-    tick_at=now()+clamp(io.next_ms,12,250)*.001-.006;
-    if(io.dirty||!view){
-        if(update_surface(view,io,density))gtk_widget_queue_draw(canvas);
-        edit(io);
-    }
+    if(a->measuring){++a->studio_frames;a->studio_us+=g_get_monotonic_time()-begin;}
+    tick_at=begin/1e6+clamp(io.next_ms,12,250)*.001;
+    if(io.dirty)edit(io);
     if(cursor!=io.cursor){cursor=io.cursor;set_cursor(canvas,cursor);}
     sound();
 }
@@ -317,6 +342,7 @@ bool Home::send_stock(){
 }
 void Home::present(bool resume,bool offer){
     if(visible){gtk_window_present(GTK_WINDOW(window));return;}
+    if(!parked && a->prefs.paused)a->poll_packs();
     hide_gift();build();
     a->desk->hide();a->restart();
     visible=true;parked=false;
@@ -327,13 +353,13 @@ void Home::present(bool resume,bool offer){
     if(offer)io.flags|=StudioMini;
     mini_offer=false;
     if(!send(resume?StudioResume:StudioOpen,io)||!visible)return;
-    if(io.pixels)update_surface(view,io,density);
     gtk_widget_show_all(window);
     gtk_window_present(GTK_WINDOW(window));
     gtk_widget_grab_focus(canvas);
     cursor=-1;tick_at=0;
     frame();
     gtk_widget_queue_draw(canvas);
+    a->wake();
 }
 void Home::park(){
     if(!visible)return;
@@ -345,7 +371,7 @@ void Home::park(){
 }
 void Home::request_close(){
     if(!visible||choosing)return;
-    auto io=state();send(StudioClosing,io);tick_at=0;
+    auto io=state();send(StudioClosing,io);tick_at=0;a->wake();
 }
 void Home::close(bool restore){
     visible=parked=false;
@@ -472,29 +498,42 @@ void Home::init(App& app,bool autostart){
             if(!g_str_has_suffix(name,".ScreenSaver")||!g_variant_is_of_type(v,G_VARIANT_TYPE("(b)")))return;
             auto& h=*static_cast<Home*>(p);
             gboolean value=FALSE;g_variant_get(v,"(b)",&value);h.locked=value;
-            h.activity=now();h.pulse_at=0;
-            auto io=h.state();h.send(StudioSuspend,io);h.hide_gift();
+            h.suspend();
         },this,nullptr);
     if(system)watch_sleep=g_dbus_connection_signal_subscribe(system,"org.freedesktop.login1",
         "org.freedesktop.login1.Manager","PrepareForSleep","/org/freedesktop/login1",nullptr,G_DBUS_SIGNAL_FLAGS_NONE,
         [](GDBusConnection*,const gchar*,const gchar*,const gchar*,const gchar*,GVariant* v,gpointer p){
             auto& h=*static_cast<Home*>(p);
             gboolean value=FALSE;g_variant_get(v,"(b)",&value);h.sleeping=value;
-            h.activity=now();h.pulse_at=0;
-            auto io=h.state();h.send(StudioSuspend,io);h.hide_gift();
+            h.suspend();
         },this,nullptr);
 }
+void Home::suspend(){
+    activity=now();tick_at=pulse_at=0;
+    auto io=state();send(StudioSuspend,io);
+    hide_gift();
+    if(a->suspended()){
+        if(!visible && !a->preview && !a->desk->mini())a->desk->hide();
+        // Drop all borrowed frame pointers. StudioFrame supplies a complete
+        // image on wake even when nothing in the model changed while asleep.
+        release_surface(view);
+        a->restart();
+    }
+    a->wake();
+}
 void Home::poll(){
-    if(!a||failed)return;
+    if(!a||failed||a->suspended())return;
     double time=now();
-    if(visible&&time>=tick_at)frame();
-    if(a->testing)return;
+    if(visible && time>=tick_at && drawable(canvas))frame();
+    if(a->testing || (a->prefs.paused && !visible))return;
     auto& d=*a->desk;
     if(!visible&&(x!=a->request.x||y!=a->request.y||a->request.buttons||a->request.scroll)){
         activity=time;x=a->request.x;y=a->request.y;
     }
     if(time<pulse_at)return;
     auto io=state();
+    bool hidden=visible?!drawable(canvas):!a->scene_visible();
+    if(hidden)io.flags|=StudioHidden;
     bool suppressed=visible||parked||a->preview||a->pack_dialog||a->menu_open||a->updates.dialog||
         (!d.mini()&&(!d.pointer_valid||!a->picture.front.pixels||a->picture.alpha<=0));
     if(suppressed)io.flags|=StudioBlocked;
@@ -526,7 +565,9 @@ void Home::poll(){
             mini_offer=pending;
             a->ui->mini_title();
         }
-        pulse_at=time+(io.pixels?clamp(io.next_ms,12,120)*.001-.006:.25);
+        // Minimized windows still earn active companion time. Only the
+        // one-second ledger heartbeat is needed until they are mapped again.
+        pulse_at=time+(io.pixels?clamp(io.next_ms,12,120)*.001:hidden?1.:.25);
         show_gift(io);
     }
 }
@@ -572,8 +613,17 @@ bool Home::verify(){
     auto io=state();io.key=9;
     ok=send(StudioKey,io)&&ok;
     frame();
-    park();present(true);
-    ok=ok&&visible&&!parked;
+    sleeping=true;suspend();
+    ok=ok && !view && !a->picture.front.pixels && !a->advance(true) && g_source_get_ready_time(a->clock)<0;
+    sleeping=false;suspend();frame();
+    ok=ok && view && g_source_get_ready_time(a->clock)>=0;
+    gtk_widget_hide(window);a->schedule();
+    ok=ok && !drawable(canvas) && g_source_get_ready_time(a->clock)<0;
+    gtk_widget_show_all(window);
+    park();
+    ok=ok && !view && parked;
+    present(true);
+    ok=ok&&visible&&!parked&&view;
     close(false);
     g_print("GTK Studio main surface, pointer, keyboard, settings roundtrip and close: %s\n",ok?"pass":"fail");
     return ok&&!visible&&!view;

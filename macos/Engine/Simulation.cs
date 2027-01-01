@@ -65,7 +65,7 @@ internal sealed class SceneBuffer : IDisposable
             graphics=Graphics.FromImage(bitmap);
             PenKit.Quality(graphics);
         }
-        graphics.Clear(Color.Transparent);
+        else graphics.Clear(Color.Transparent);
         graphics.ResetTransform();
         graphics.ScaleTransform((float)scale,(float)scale);
         graphics.TranslateTransform(-box.X,-box.Y);
@@ -121,11 +121,26 @@ internal sealed partial class Simulation : IDisposable
     }
     void Prepare(int n)
     {
-        if ((role.Kind==0 || role.Duo) && (density!=n || model==null))
+        if (!role.Figure && (density!=n || model==null))
         {
             model?.Dispose();
             model = new Cat(n);
             density = n;
+        }
+    }
+    void ChangeRole(Partner pick)
+    {
+        // Studio uses Shelf thumbnails. Only the active desktop selection
+        // needs live figure bodies, their coatings and projected faces.
+        if (role.Kind!=Partner.Cat)
+        {
+            if (pick.Kind==Partner.Cat) Art.Release();
+            else if (role.ArtId!=pick.ArtId) Wardrobe.Retain(pick.ArtId);
+        }
+        if (pick.Figure)
+        {
+            model?.Dispose();
+            model=null;
         }
     }
 
@@ -186,6 +201,7 @@ internal sealed partial class Simulation : IDisposable
         bool preview = input.Has(Tick.Stage), inside = input.Has(Tick.Inside);
         bool reset = !started || input.Has(Tick.Reset) || stage != preview || !role.Equals(pick) ||
             sw != input.Width || sh != input.Height;
+        if (role.Kind!=pick.Kind || role.Id!=pick.Id) ChangeRole(pick);
         audio.SetVolume(input.Volume);
         sw = input.Width; sh = input.Height; role = pick; stage = preview;
         cursor = !stage && role.Fixed ? new Vec(input.X,input.Y) : new Vec(Math.Clamp(input.X, 0, sw), Math.Clamp(input.Y, 0, sh));
@@ -389,6 +405,11 @@ internal sealed partial class Simulation : IDisposable
             Art.StylePreview=oldStyles;
             Cat.BodyOutline=oldOutline;
             surface.Restore(state);
+#if PAW_PORTABLE
+            // Projected pieces own their pixels. Do not keep the verified
+            // compressed archive between frames, even for a group of five.
+            if(role.Kind!=Partner.Cat)Wardrobe.FinishLoading();
+#endif
         }
 #if PAW_CARD_LAB
         if(!split&&!DrawTrail(scale,ref result.Back))back.Dispose();

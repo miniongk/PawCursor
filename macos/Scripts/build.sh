@@ -27,14 +27,17 @@ compiler+=(-DPAW_PACKS)
 publish+=(-p:BundledRuntime=true "-p:RuntimeRoot=$runtime_root")
 "${compiler[@]}" -fobjc-arc -fblocks -O2 -Wall -Wextra -Wno-unused-parameter -Werror=return-type \
     -fvisibility=hidden -arch "$cpu" -mmacosx-version-min=14.0 -dynamiclib \
-    -install_name '@rpath/libPawApp.dylib' macos/Native/*.m \
+    -install_name '@rpath/libPawApp.dylib' macos/Native/*.m "$runtime_root/obj/libpaw_host.a" \
     -framework Foundation -framework AppKit -framework CoreGraphics -framework QuartzCore -framework Carbon -framework AVFoundation \
     -framework ImageIO -framework UniformTypeIdentifiers -framework ScreenCaptureKit -framework ServiceManagement \
     -o "$exe/libPawApp.dylib"
 "${publish[@]}"
-cp "$scratch/native/PawCursor" "$exe/"
+cp "$runtime_root/obj/PawCursor" "$exe/"
+cp "$scratch/native/libPawEngine.dylib" "$exe/"
+xcrun install_name_tool -id '@rpath/libPawEngine.dylib' "$exe/libPawEngine.dylib"
 lipo "$scratch/native/libSkiaSharp.dylib" -thin "$cpu" -output "$exe/libSkiaSharp.dylib"
 chmod 755 "$exe/"*
+for binary in "$exe/"*; do lipo "$binary" -verify_arch "$cpu"; done
 for lib in "$exe/"*.dylib; do codesign --force --sign - --timestamp=none "$lib"; done
 "$exe/PawCursor" --export-resources "$res"
 

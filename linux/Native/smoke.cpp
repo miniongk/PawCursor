@@ -289,7 +289,7 @@ void run(App& a,int step) {
         break;
     case 1:
         // Also exercise a quiet interval after selecting the red panda.
-        for(int i=0;i<43;++i){a.last=now()-.05;a.advance(true);}
+        for(int i=0;i<43;++i){a.timeline.last=now()-.05;a.advance(true);}
         snapshot(a,ui.win,"studio");
         ui.page=1;ui.view();
         ui.pose(3);
@@ -326,7 +326,7 @@ void run(App& a,int step) {
         ui.select(Cats,cameo);
         break;
     case 4:
-        for(int i=0;i<43;++i){a.last=now()-.05;a.advance(true);}
+        for(int i=0;i<43;++i){a.timeline.last=now()-.05;a.advance(true);}
         snapshot(a,ui.win,"cameo");
         ui.select(Bubu,22);
         break;
@@ -395,7 +395,10 @@ void run(App& a,int step) {
         }
         a.pause(true);
         expect(a,!d.watching && !d.bridge && !a.advance(true),"pause removes tracking");
+        expect(a,g_source_get_ready_time(a.clock)<0 && !a.picture.front.pixels &&
+               !d.masks[0] && !d.masks[1] && !d.masks[2],"pause releases frames and disarms clock");
         a.pause(false);a.back();
+        expect(a,g_source_get_ready_time(a.clock)>=0,"resume arms clock");
         break;
     case 10:
         expect(a,a.prefs.active==Cats && a.prefs.previous.kind==Duo,"previous");

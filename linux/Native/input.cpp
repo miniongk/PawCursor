@@ -30,7 +30,8 @@ constexpr unsigned modifiers[]={Mod1Mask,Mod1Mask|Mod2Mask,Mod1Mask|LockMask,Mod
 
 void Desktop::input_x11() {
     // Use a separate connection so GTK input, shortcuts and XI2 cookies
-    // never consume one another's events. Select pointer buttons only.
+    // never consume one another's events. Motion wakes a resting animation,
+    // but coordinates always come from the ordinary GDK position query.
     xd=XOpenDisplay(nullptr);
     if(!xd)return;
     root=DefaultRootWindow(xd);
@@ -40,7 +41,6 @@ void Desktop::input_x11() {
     if(!wayland && XFixesQueryExtension(xd,&base,&fix_error) &&
        XFixesQueryVersion(xd,&fix_major,&fix_minor) && fix_major>=2) {
         cursor_event=base+XFixesCursorNotify;
-        XFixesSelectCursorInput(xd,root,XFixesDisplayCursorNotifyMask);
     }
     int event=0,error=0,major=2,minor=0;
     if(!XQueryExtension(xd,"XInputExtension",&xi,&event,&error) ||
@@ -81,15 +81,17 @@ void Desktop::pump_x11() {
         XEvent ev;
         XNextEvent(xd,&ev);
         if(ev.type==cursor_event) {
+            if(!watching)continue;
             Atom id=reinterpret_cast<const XFixesCursorNotifyEvent*>(&ev)->cursor_name;
             char* name=id?XGetAtomName(xd,id):nullptr;
             string shape=name?name:"";
             if(name)XFree(name);
             classify_cursor(shape);
+            a.wake(true);
             continue;
         }
         if (ev.type==KeyPress && key && int(ev.xkey.keycode)==key) {
-            if(now()-prev_time>.35) {
+            if(!a.suspended() && now()-prev_time>.35) {
                 prev_time=now();
 #ifdef PAW_PACKS
                 if(a.home.visible)a.home.request_close();
@@ -99,7 +101,12 @@ void Desktop::pump_x11() {
             }
             continue;
         }
-        if(ev.type!=GenericEvent || ev.xcookie.extension!=xi || !XGetEventData(xd,&ev.xcookie))continue;
+        if(ev.type!=GenericEvent || ev.xcookie.extension!=xi)continue;
+        if(ev.xcookie.evtype==XI_RawMotion || ev.xcookie.evtype==XI_RawButtonRelease){
+            if(watching && (!bridge || bridge_mask<0))a.wake(true);
+            continue;
+        }
+        if(!XGetEventData(xd,&ev.xcookie))continue;
         if(ev.xcookie.evtype==XI_RawButtonPress && watching && !a.menu_open && !bridge) {
             auto p=static_cast<XIRawEvent*>(ev.xcookie.data);
             int n=p->detail;
@@ -114,16 +121,28 @@ void Desktop::release_x11() {
     if(xd)XCloseDisplay(xd);
     xd=nullptr;
 }
+void Desktop::listen(bool motion) {
+    if(!xd || xi<0 || (raw==watching && raw_motion==motion))return;
+    unsigned char mask[XIMaskLen(XI_RawMotion)]{};
+    if(watching){
+        XISetMask(mask,XI_RawButtonPress);
+        XISetMask(mask,XI_RawButtonRelease);
+        if(motion)XISetMask(mask,XI_RawMotion);
+    }
+    XIEventMask m{XIAllMasterDevices,int(sizeof(mask)),mask};
+    raw=XISelectEvents(xd,root,&m,1)==Success && watching;
+    raw_motion=raw && motion;
+    XFlush(xd);
+}
 void Desktop::track(bool enable) {
     if(watching==enable)return;
     watching=enable;
-    if(xd && xi>=0) {
-        unsigned char mask[XIMaskLen(XI_RawButtonPress)]{};
-        if(enable)XISetMask(mask,XI_RawButtonPress);
-        XIEventMask m{XIAllMasterDevices,int(sizeof(mask)),mask};
-        raw=XISelectEvents(xd,root,&m,1)==Success && enable;
+    if(xd && cursor_event>=0){
+        XFixesSelectCursorInput(xd,root,enable?XFixesDisplayCursorNotifyMask:0);
+        if(!enable)classify_cursor("");
         XFlush(xd);
     }
+    listen(false);
     if(!wayland)return;
     // Only advertise an endpoint while a following desktop companion needs
     // it. No access to input devices, screenshots, or remote services.
@@ -146,7 +165,7 @@ void Desktop::signal(const char* data) {
     int x,y,b;char extra;
     if(sscanf(data,"%7d,%7d,%3d%c",&x,&y,&b,&extra)!=3 ||
        std::abs(x)>65536 || std::abs(y)>65536 || b< -1 || b>7)return;
-    if(!bridge){a.reset=true;bridge=true;}
+    if(!bridge){a.reset=true;bridge=true;listen(false);}
     if(b>=0) {
         if(!a.menu_open && bridge_time)a.react(b&~bridge_mask,0);
         bridge_mask=b;
@@ -154,6 +173,7 @@ void Desktop::signal(const char* data) {
     bridge_pos={double(x),double(y)};
     bridge_time=now();
     ++bridge_updates;
+    a.wake(true);
 }
 bool Desktop::sample(Pick p,Point& local,int& buttons,int& display) {
     auto d=gdk_display_get_default();
@@ -164,7 +184,7 @@ bool Desktop::sample(Pick p,Point& local,int& buttons,int& display) {
     int gx=0,gy=0;
     buttons=0;
     bool valid=false;
-    if(x11) {
+    if(x11 && (!bridge || bridge_mask<0)) {
         auto seat=gdk_display_get_default_seat(d);
         auto mouse=seat?gdk_seat_get_pointer(seat):nullptr;
         if(mouse) {

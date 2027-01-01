@@ -1,5 +1,6 @@
 #import "App.h"
 #ifdef PAW_PACKS
+#include <float.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <Carbon/Carbon.h>
 
@@ -21,6 +22,7 @@
 - (void)pointer:(NSEvent *)event action:(int)action canvas:(PCBookCanvas *)canvas;
 - (BOOL)key:(int)key flags:(NSEventModifierFlags)flags repeat:(BOOL)repeat;
 - (void)frame;
+- (void)edit:(const StudioIO *)io;
 - (void)hideGift;
 - (void)send:(int)op;
 - (BOOL)call:(int)op state:(StudioIO *)io event:(NSEvent *)event;
@@ -108,6 +110,7 @@ static ImagePlane pcFrame(const StudioIO *io) {
     NSTextField *_edit;
     NSPanel *_drop;
     CFTimeInterval _next,_pulse,_prefs;
+    PCWheel _wheel;
     int _max,_scale;
     BOOL _changing,_ack,_closing;
 }
@@ -158,6 +161,22 @@ static ImagePlane pcFrame(const StudioIO *io) {
     StudioIO io={0};[self fill:&io];
     [self call:op state:&io event:nil];
 }
+- (void)invalidateFrame {
+    _next=0;
+    [_app wakeFrame];
+}
+- (BOOL)canAnimate {
+    // Always service explicit input, including close requests. Leave a
+    // covered window's last frame intact until AppKit exposes it again.
+    return !_next || (_window.occlusionState&NSWindowOcclusionStateVisible) || _app.testing;
+}
+- (CFTimeInterval)nextWake {
+    if (_failed) return DBL_MAX;
+    if (_visible) return self.canAnimate ? fmin(_next,_pulse) : _pulse;
+    // Ambient checks ride the next desktop tick. Only a live delivery
+    // should bring that tick forward when the pet is asleep.
+    return _drop.visible ? _pulse : DBL_MAX;
+}
 - (void)photo:(NSString *)name {
     NSSavePanel *save=NSSavePanel.savePanel;
     save.allowedContentTypes=@[UTTypePNG];
@@ -171,6 +190,7 @@ static ImagePlane pcFrame(const StudioIO *io) {
         if (path && ![path getCString:io.text maxLength:sizeof(io.text) encoding:NSUTF8StringEncoding])
             io.text[0]=0;
         [s call:StudioPhoto state:&io event:nil];
+        [s invalidateFrame];
     }];
 }
 - (BOOL)sendStock {
@@ -191,7 +211,16 @@ static ImagePlane pcFrame(const StudioIO *io) {
 }
 - (BOOL)call:(int)op state:(StudioIO *)io event:(NSEvent *)event {
     if (!_bridge || _failed || _closing) return NO;
-    if (_bridge(op,io)!=0) {
+    BOOL valid=_bridge(op,io)==0;
+    if (valid && (op==StudioFrame || op==StudioOpen || op==StudioResume) &&
+        io->pixels && (io->dirty || !_canvas.picture)) {
+        // Commands below may re-enter the bridge or park this window.
+        // Finish borrowing the scene before dispatching any of them.
+        valid=[_canvas paint:pcFrame(io)];
+        io->pixels=NULL;
+        if (valid) [self edit:io];
+    }
+    if (!valid) {
         if (op==StudioPulse||op==StudioRotate){[self hideGift];_pulse=CACurrentMediaTime()+5;return NO;}
         NSLog(@"PawCursor Studio request %d failed",op);
         _failed=YES;
@@ -231,11 +260,11 @@ static ImagePlane pcFrame(const StudioIO *io) {
     [self hideGift];[self build];
     BOOL resume=_parked;
     _visible=YES;_parked=NO;
+    _wheel=(PCWheel){0};
     _scale=_window.backingScaleFactor>1 ? 2:1;
     StudioIO io={0};[self fill:&io];
     if (![self sendStock])return;
     if (![self call:resume?StudioResume:StudioOpen state:&io event:nil]||!_visible)return;
-    if (io.pixels)[_canvas paint:pcFrame(&io)];
     [NSApp activate];
     [_window makeKeyAndOrderFront:nil];[_window makeFirstResponder:_canvas];
     _next=0;[self frame];
@@ -255,16 +284,21 @@ static ImagePlane pcFrame(const StudioIO *io) {
     _closing=NO;
 }
 - (void)requestClose {
-    if (_visible && !_window.attachedSheet){[self send:StudioClosing];_next=0;}
+    if (_visible && !_window.attachedSheet){[self send:StudioClosing];[self invalidateFrame];}
 }
 - (void)park {
     if (!_visible)return;
-    [self send:StudioPark];_visible=NO;_parked=YES;
+    [self send:StudioPark];
+    if (!_visible)return;
+    _visible=NO;_parked=YES;
     [_window orderOut:nil];_canvas.picture=nil;_edit.hidden=YES;
     [_app.sound stop];
 }
-- (void)suspend {[self hideGift];[self send:StudioSuspend];_pulse=0;}
-- (void)sync {if (_visible){[self send:StudioSync];_next=0;}}
+- (void)suspend {
+    [self hideGift];[self send:StudioSuspend];_pulse=0;
+    _wheel=(PCWheel){0};
+}
+- (void)sync {if (_visible){[self send:StudioSync];[self invalidateFrame];}}
 - (BOOL)windowShouldClose:(NSWindow *)window { [self requestClose];return NO; }
 - (void)windowDidBecomeKey:(NSNotification *)n {
     if (!_visible)return;
@@ -275,7 +309,10 @@ static ImagePlane pcFrame(const StudioIO *io) {
 - (void)windowDidResignKey:(NSNotification *)n {
     if (_visible)[self send:StudioFocus];
 }
-- (void)windowDidChangeBackingProperties:(NSNotification *)n { _next=0; }
+- (void)windowDidChangeBackingProperties:(NSNotification *)n { [self invalidateFrame]; }
+- (void)windowDidChangeOcclusionState:(NSNotification *)n {
+    if (_visible && (_window.occlusionState&NSWindowOcclusionStateVisible)) [self invalidateFrame];
+}
 - (void)pointer:(NSEvent *)event action:(int)action canvas:(PCBookCanvas *)canvas {
     if (canvas.gift ? _drop.ignoresMouseEvents : !_visible)return;
     NSPoint p=[canvas convertPoint:event.locationInWindow fromView:nil];
@@ -283,18 +320,18 @@ static ImagePlane pcFrame(const StudioIO *io) {
     io.x=(int)p.x;io.y=(int)p.y;io.action=action;
     io.mods=pcModifiers(event.modifierFlags);
     if (action==5){
-        CGFloat d=event.scrollingDeltaY ?: event.scrollingDeltaX;
-        if (d==0)return;
-        io.delta=event.hasPreciseScrollingDeltas ? (int)round(d*3) : (d>0?120:-120);
+        if (canvas.gift)return;
+        io.delta=PCScrollEvent(&_wheel,event);
+        if (!io.delta)return;
     }
     [self call:canvas.gift?StudioDropInput:StudioPointer state:&io event:event];
     if (canvas.gift)_pulse=0;
-    _next=0;
+    [self invalidateFrame];
 }
 - (BOOL)key:(int)key flags:(NSEventModifierFlags)flags repeat:(BOOL)repeat {
     if (!_visible)return NO;
     StudioIO io={0};[self fill:&io];io.key=key;io.mods=pcModifiers(flags);io.action=repeat;
-    _next=0;
+    [self invalidateFrame];
     return [self call:StudioKey state:&io event:nil] && io.accepts_input;
 }
 - (BOOL)control:(NSControl *)control textView:(NSTextView *)view doCommandBySelector:(SEL)selector {
@@ -315,7 +352,7 @@ static ImagePlane pcFrame(const StudioIO *io) {
     StudioIO io={0};[self fill:&io];
     if ([text getCString:io.text maxLength:sizeof(io.text) encoding:NSUTF8StringEncoding])
         [self call:StudioText state:&io event:nil];
-    _changing=NO;_next=0;
+    _changing=NO;[self invalidateFrame];
 }
 - (void)edit:(const StudioIO *)io {
     if (io->edit_max<=0){
@@ -337,14 +374,12 @@ static ImagePlane pcFrame(const StudioIO *io) {
 }
 - (void)frame {
     if (!_visible||_failed)return;
+    CFTimeInterval start=CACurrentMediaTime();
     _scale=_window.backingScaleFactor>1?2:1;
     StudioIO io={0};[self fill:&io];
     if (![self call:StudioFrame state:&io event:nil]||!_visible)return;
-    if (io.pixels&&(io.dirty||!_canvas.picture)){
-        [_canvas paint:pcFrame(&io)];[self edit:&io];
-    }
     _canvas.pointerStyle=io.cursor;
-    _next=CACurrentMediaTime()+MAX(.008,io.next_ms*.001-.008);
+    _next=start+fmax(1./60,io.next_ms*.001);
     for (int i=0;i<3;i++){
         io.action=i;
         if (_bridge(StudioSound,&io)==0 && io.audio_flags){
@@ -377,12 +412,14 @@ static ImagePlane pcFrame(const StudioIO *io) {
         _drop.contentView=_dropCanvas;
     }
     ImagePlane p=pcFrame(io);
+    if ((io->dirty||!_dropCanvas.picture) && ![_dropCanvas paint:p]) {
+        [self hideGift];[self send:StudioFailed];return;
+    }
     NSRect r=NSMakeRect(NSMinX(bounds)+io->draw_x,NSMaxY(bounds)-io->draw_y-p.height,p.width,p.height);
     if (!NSEqualRects(_drop.frame,r))[_drop setFrame:r display:NO];
-    if (io->dirty||!_dropCanvas.picture)[_dropCanvas paint:p];
     _dropCanvas.pointerStyle=io->cursor;
     _drop.ignoresMouseEvents=!io->accepts_input;
-    _drop.alphaValue=io->alpha;
+    if (fabs(_drop.alphaValue-io->alpha)>.002) _drop.alphaValue=io->alpha;
     if (!_drop.visible)[_drop orderFrontRegardless];
     if (io->accepts_input&&_drop.visible&&_dropCanvas.picture&&!_ack){
         _ack=YES;[self send:StudioLanded];
@@ -390,22 +427,29 @@ static ImagePlane pcFrame(const StudioIO *io) {
 }
 - (void)tick:(CFTimeInterval)now blocked:(BOOL)blocked {
     if (_failed)return;
-    if (_visible&&now>=_next)[self frame];
+    if (_visible&&now>=_prefs){[self send:StudioSync];_prefs=now+1;}
+    if (_visible&&now>=_next&&self.canAnimate)[self frame];
     if (now<_pulse)return;
     _pulse=now+.25;
-    if (_visible&&now>=_prefs){[self sync];_prefs=now+1;}
+    StudioIO io={0};[self fill:&io];
+    double idle=CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState,kCGAnyInputEventType);
+    io.idle=isfinite(idle) ? (int)fmin(3600000,1000*idle) : -1;
+    if (_visible||_parked||blocked||!_app.pet.visible||_app.pet.alphaValue<=0) {
+        // The ledger still needs idle time. Screen geometry, pointer
+        // classification and delivery are unnecessary with Studio open.
+        io.flags|=StudioBlocked;
+        [self call:StudioPulse state:&io event:nil];
+        if (_drop.visible) [self hideGift];
+        return;
+    }
     NSPoint point=NSEvent.mouseLocation;
     NSScreen *screen=PCScreen(point,0);
     if (!screen){[self hideGift];return;}
     NSRect bounds=screen.visibleFrame;
     NSPoint local=PCLocal(point,bounds);
-    StudioIO io={0};[self fill:&io];
     io.scale=screen.backingScaleFactor>1?2:1;
     io.x=(int)local.x;io.y=(int)local.y;
     io.width=(int)NSWidth(bounds);io.height=(int)NSHeight(bounds);io.screen=(int)PCScreenID(screen);
-    double idle=CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState,kCGAnyInputEventType);
-    io.idle=isfinite(idle) ? (int)fmin(3600000,1000*idle) : -1;
-    if (_visible||_parked||blocked||!_app.pet.visible||_app.pet.alphaValue<=0)io.flags|=StudioBlocked;
     if (!CGCursorIsVisible())io.flags|=StudioHidden;
     if (NSEvent.pressedMouseButtons || (!(_drop.visible)&&
         (PCClassifyPointer(NSCursor.currentSystemCursor)&(PCTextCursor|PCPrecision))))io.flags|=StudioBusy;
@@ -415,8 +459,8 @@ static ImagePlane pcFrame(const StudioIO *io) {
     io.pet_y=(int)(NSMaxY(bounds)-NSMaxY(pet)+.22*NSHeight(pet));
     io.pet_width=(int)(.5*NSWidth(pet));io.pet_height=(int)(.58*NSHeight(pet));
     if (![self call:StudioPulse state:&io event:nil])return;
+    if (io.pixels)_pulse=now+fmax(1./60,io.next_ms*.001);
     [self gift:&io bounds:bounds];
-    if (io.pixels)_pulse=now+MAX(.008,io.next_ms*.001-.008);
 }
 - (BOOL)verify {
     if (!_app.testing)return NO;
@@ -436,8 +480,10 @@ static ImagePlane pcFrame(const StudioIO *io) {
     StudioIO io={0};[self fill:&io];io.action=1;io.x=400;io.y=235;
     ok=ok&&[self call:StudioPointer state:&io event:nil];
     [self key:9 flags:0 repeat:NO];[self frame];
-    [self park];[self open];
-    ok=ok&&_visible&&!_parked;
+    [self park];
+    ok=ok&&_parked&&!_visible&&!_canvas.picture;
+    [self open];
+    ok=ok&&_visible&&!_parked&&_canvas.picture.valid;
     [self close];
     return ok&&!_visible&&!_canvas.picture;
 }

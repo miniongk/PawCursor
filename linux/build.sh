@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-version=2.6.2
+version=2.7.0
 case "$(uname -m)" in
     x86_64) arch=x64; debarch=amd64 ;;
     aarch64|arm64) arch=arm64; debarch=arm64 ;;
@@ -27,12 +27,14 @@ publish+=(-p:BundledRuntime=true "-p:RuntimeRoot=$runtime_root")
 # a standalone interactive window if the optional library is absent.
 "${compiler[@]}" -O2 -fPIC -fvisibility=hidden -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
     -Wall -Wextra -Werror -Wno-deprecated-declarations \
-    -shared Native/*.cpp -o "$bundle/libPawLinux.so" -pthread -ldl \
+    -shared Native/*.cpp "$runtime_root/obj/libpaw_host.a" -Wl,--exclude-libs,libpaw_host.a \
+    -o "$bundle/libPawLinux.so" -pthread -ldl \
     $(pkg-config --cflags gtk-layer-shell-0) $(pkg-config --cflags --libs "${native[@]}") \
     -Wl,-z,defs,-z,relro,-z,now,-z,noexecstack
 strip --strip-unneeded "$bundle/libPawLinux.so"
 "${publish[@]}" -p:ContinuousIntegrationBuild=true -p:UseSharedCompilation=false
-install -m755 "$scratch/publish/PawCursor" "$bundle/"
+install -m755 "$runtime_root/obj/PawCursor" "$bundle/"
+install -m755 "$scratch/publish/libPawEngine.so" "$bundle/"
 install -m644 "$scratch/publish/libSkiaSharp.so" "$bundle/"
 "$bundle/PawCursor" --version
 "$bundle/PawCursor" --export-resources "$bundle/resources"

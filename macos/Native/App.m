@@ -33,17 +33,21 @@ int PCClassifyPointer(NSCursor *shape) {
     return 0;
 }
 
+enum { PCScreenAsleep=1, PCSystemAsleep=2, PCSessionInactive=4 };
+
 @implementation PCApp {
     EventHotKeyRef _shortcut;
     EventHandlerRef _handler;
-    id _monitor;
+    id _monitor, _motion;
     NSTimer *_timer;
-    CFTimeInterval _last, _lastScroll, _lastPress[3], _pressedAt;
+    PawTimeline _timeline;
+    CFTimeInterval _firstTick;
+    CFTimeInterval _deadline, _lastScroll, _lastPress[3], _pressedAt;
     NSPoint _cursor, _origin;
     uint32_t _display;
     NSInteger _buttons, _wheel, _action, _rest;
-    NSUInteger _down;
-    BOOL _reset, _drag, _suspended, _asleep, _lastStage, _menuOpen, _manualTest;
+    NSUInteger _down, _suspended;
+    BOOL _reset, _drag, _lastStage, _menuOpen, _manualTest, _closing, _drawing;
     NSInteger _menuLanguage, _soundRole;
     int _foreground;
     CFTimeInterval _nextFocus, _nextShape;
@@ -86,7 +90,7 @@ int PCClassifyPointer(NSCursor *shape) {
     }
 }
 - (BOOL)pollPackages {
-    if (_exchanging || _menuOpen || _studio.catalogBusy || _suspended || _asleep) return NO;
+    if (_closing || _exchanging || _menuOpen || _studio.catalogBusy || _suspended) return NO;
     PCPackCatalog *catalog=[self nextCatalog];
     if (!catalog) return NO;
     [_model useCatalog:catalog];
@@ -190,19 +194,12 @@ int PCClassifyPointer(NSCursor *shape) {
     if (!_testing) {
         [self observers];
         [self registerShortcut];
-        [self trackMouse];
-        [self timer];
 #ifdef PAW_PACKS
-        // Keep watching even with the desktop animation paused. The managed
-        // watcher serves unchanged polls from memory.
-        __weak PCApp *weak=self;
-        _packTimer=[NSTimer scheduledTimerWithTimeInterval:.5 repeats:YES block:^(NSTimer *timer) {
-            @autoreleasepool { [weak pollPackages]; }
-        }];
         [_updates schedule];
 #endif
     }
     if (_testing || _model.firstLaunch) [self open];
+    else [self timer];
     if (_testing) [self waitForStudio:CACurrentMediaTime()];
 }
 - (void)waitForStudio:(CFTimeInterval)start {
@@ -228,34 +225,63 @@ int PCClassifyPointer(NSCursor *shape) {
 }
 - (void)observers {
     NSNotificationCenter *workspace=NSWorkspace.sharedWorkspace.notificationCenter;
-    [workspace addObserver:self selector:@selector(slept:) name:NSWorkspaceScreensDidSleepNotification object:nil];
-    [workspace addObserver:self selector:@selector(woke:) name:NSWorkspaceScreensDidWakeNotification object:nil];
-    [workspace addObserver:self selector:@selector(inactive:) name:NSWorkspaceSessionDidResignActiveNotification object:nil];
-    [workspace addObserver:self selector:@selector(active:) name:NSWorkspaceSessionDidBecomeActiveNotification object:nil];
+    for (NSNotificationName name in @[NSWorkspaceScreensDidSleepNotification,NSWorkspaceScreensDidWakeNotification,
+        NSWorkspaceWillSleepNotification,NSWorkspaceDidWakeNotification,
+        NSWorkspaceSessionDidResignActiveNotification,NSWorkspaceSessionDidBecomeActiveNotification])
+        [workspace addObserver:self selector:@selector(powerChanged:) name:name object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(layoutChanged:)
         name:NSApplicationDidChangeScreenParametersNotification object:nil];
 }
-- (void)layoutChanged:(NSNotification *)n { [self resetInput]; }
-- (void)slept:(NSNotification *)n { _asleep=YES; [self hidePet]; [self timer]; }
-- (void)woke:(NSNotification *)n { _asleep=NO; [self resetInput]; [self timer]; }
-- (void)inactive:(NSNotification *)n { _suspended=YES; [self hidePet]; [self timer]; }
-- (void)active:(NSNotification *)n { _suspended=NO; [self resetInput]; [self timer]; }
+- (void)layoutChanged:(NSNotification *)n { [self resetInput]; [self wakeFrame]; }
+- (void)powerChanged:(NSNotification *)n {
+    // Screen sleep, machine sleep and fast user switching can overlap.
+    // A single wake notification must not resume an inactive session.
+    BOOL wasSuspended=_suspended!=0;
+    if ([n.name isEqual:NSWorkspaceScreensDidSleepNotification]) _suspended|=PCScreenAsleep;
+    if ([n.name isEqual:NSWorkspaceScreensDidWakeNotification]) _suspended&=~PCScreenAsleep;
+    if ([n.name isEqual:NSWorkspaceWillSleepNotification]) _suspended|=PCSystemAsleep;
+    if ([n.name isEqual:NSWorkspaceDidWakeNotification]) _suspended&=~PCSystemAsleep;
+    if ([n.name isEqual:NSWorkspaceSessionDidResignActiveNotification]) _suspended|=PCSessionInactive;
+    if ([n.name isEqual:NSWorkspaceSessionDidBecomeActiveNotification]) _suspended&=~PCSessionInactive;
+    if (wasSuspended==(_suspended!=0)) return;
+    if (_suspended) [_studio cancelPin];
+#ifdef PAW_PACKS
+    [_updates setSuspended:_suspended!=0];
+#endif
+    [self resetInput];
+    [self timer];
+}
 - (void)applicationWillTerminate:(NSNotification *)n {
-    [_model save]; [self cleanUp];
+    if (_closing) return;
+    [_model save];
+    [self cleanUp];
+#ifdef PAW_PACKS
+    // NSApp terminate: can exit the process without returning through the
+    // managed entry point. No UI callbacks may run after releasing the scene.
+    if (!_testing && _packs) {
+        _packs(PCShutdown,NULL,NULL,0);
+        _packs=NULL;
+    }
+#endif
 }
 - (void)cleanUp {
-#ifdef PAW_PACKS
-    [_home close];
-    [_updates stop];
-    [_packTimer invalidate]; _packTimer=nil;
-#endif
+    if (_closing) return;
+    _closing=YES;
     [_timer invalidate]; _timer=nil;
+#ifdef PAW_PACKS
+    [_packTimer invalidate]; _packTimer=nil;
+    [_updates stop];
+    [_home suspend];
+    [_home close];
+#endif
+    if (_motion) { [NSEvent removeMonitor:_motion]; _motion=nil; }
     if (_monitor) { [NSEvent removeMonitor:_monitor]; _monitor=nil; }
     if (_shortcut) { UnregisterEventHotKey(_shortcut); _shortcut=NULL; }
     if (_handler) { RemoveEventHandler(_handler); _handler=NULL; }
     [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:self];
     [NSNotificationCenter.defaultCenter removeObserver:self];
-    [_sound stop];
+    [_studio close];
+    [self hidePet];
     if (_item) [NSStatusBar.systemStatusBar removeStatusItem:_item];
     _item=nil;
 }
@@ -293,26 +319,38 @@ int PCClassifyPointer(NSCursor *shape) {
 #ifdef PAW_PACKS
             s.home.visible ||
 #endif
-            s.model.paused || s->_asleep || s->_suspended || s->_menuOpen) return;
+            s.model.paused || s->_closing || s->_suspended || s->_menuOpen) return;
         if (e.type==NSEventTypeScrollWheel) {
-            if (e.momentumPhase!=NSEventPhaseNone) return;
-            double delta=e.scrollingDeltaY ?: e.scrollingDeltaX;
-            if (delta) [s react:0 scroll:delta>0 ? -120 : 120];
+            int delta=PCScrollEvent(NULL,e);
+            if (delta) [s react:0 scroll:delta];
         } else if (e.buttonNumber>=0 && e.buttonNumber<=2) {
             [s react:PCButtons(1u<<e.buttonNumber,e.modifierFlags) scroll:0];
         }
     }];
 }
+- (void)wakeOnMovement:(BOOL)enabled {
+    // Only subscribe during a long desktop wait. Active animation already
+    // samples the pointer, and should not dispatch a high-rate mouse stream.
+    if (!enabled && _motion) { [NSEvent removeMonitor:_motion]; _motion=nil; }
+    if (!enabled || _motion) return;
+    __weak PCApp *weak=self;
+    _motion=[NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskMouseMoved|NSEventMaskLeftMouseDragged
+        handler:^(NSEvent *e) { [weak wakeFrame]; }];
+}
 - (void)react:(NSInteger)bits scroll:(NSInteger)scroll {
+    if (_closing || _suspended) return;
     CFTimeInterval now=CACurrentMediaTime();
     for (int i=0;i<3;i++) if ((bits & (1<<i)) && now-_lastPress[i]>.038) {
         _buttons|=1<<i; _lastPress[i]=now;
     }
     if (scroll && now-_lastScroll>.044) { _wheel=scroll; _lastScroll=now; }
+    if (_buttons || _wheel) [self wakeFrame];
 }
 - (void)resetInput {
-    _reset=YES; _last=0; _buttons=_wheel=_action=_rest=0; _drag=NO;
-    _pressedAt=0;
+    _timeline=(PawTimeline){0};
+    _reset=YES; _buttons=_wheel=_action=_rest=0; _drag=NO;
+    _pressedAt=_lastScroll=_nextFocus=_nextShape=0;
+    memset(_lastPress,0,sizeof(_lastPress));
     _down=NSEvent.pressedMouseButtons&7;
     _display=0;
     [_sound stop]; [_accessory.canvas clearTrail]; [_studio.stage clearTrail];
@@ -321,25 +359,89 @@ int PCClassifyPointer(NSCursor *shape) {
     if (_pet.visible) [_pet orderOut:nil];
     if (_rear.visible) [_rear orderOut:nil];
     if (_accessory.visible) [_accessory orderOut:nil];
+    _pet.canvas.picture=nil;
+    _rear.canvas.picture=nil;
+    _accessory.canvas.toy=nil;
     [_sound stop];
 }
+- (void)armAfter:(CFTimeInterval)delay {
+    delay=fmax(.001,fmin(.25,delay));
+    _deadline=CACurrentMediaTime()+delay;
+    _timer.tolerance=fmin(.005,delay*.05);
+    CFRunLoopTimerSetNextFireDate((__bridge CFRunLoopTimerRef)_timer,CFAbsoluteTimeGetCurrent()+delay);
+}
+- (void)wakeFrame {
+    if (!_timer || _drawing || _closing) return;
+    CFTimeInterval now=CACurrentMediaTime();
+    double delay=paw_host_wait_us(&_timeline,now,0)*.000001;
+#ifdef PAW_PACKS
+    if (_home.visible) delay=1./60;
+#endif
+    if (_deadline>now+delay+.0005) [self armAfter:delay];
+}
+- (void)timerFired:(NSTimer *)timer {
+    if (_timer!=timer || _drawing || _closing) return;
+    NSInteger before=_frames;
+    CFTimeInterval at=CACurrentMediaTime();
+    if (_testing) {
+        if (!_timerTicks) _firstTick=at;
+        _timerTicks++;
+        _timerSpan=at-_firstTick;
+    }
+    _drawing=YES;
+    @try { [self drawAt:at]; }
+    @finally { _drawing=NO; }
+    if (_timer!=timer) return;
+    CFTimeInterval now=CACurrentMediaTime();
+    double delay=paw_host_wait_us(&_timeline,now,(int32_t)_rest)*.000001;
+    // Do not spin if the screen has disappeared or the catalog is busy.
+    if (_frames==before && delay==0) delay=.060;
+#ifdef PAW_PACKS
+    if (!_testing) {
+        double homeDelay=_home.nextWake-now;
+        delay=_home.visible ? homeDelay : fmin(delay,homeDelay);
+    }
+#endif
+    [self armAfter:delay];
+}
 - (void)timer {
-    if (_manualTest) return;
-    BOOL shouldRun=!_asleep && !_suspended && (!_model.paused || self.onStage
+    if (_manualTest || _closing) return;
+    BOOL editing=self.onStage;
 #ifdef PAW_PACKS
-        || _home.visible
+    editing|=_home.visible;
+    // NativeStudio cannot replace a catalog while a book is open or
+    // parked. Continue to watch for installs on the paused desktop.
+    BOOL watch=!_testing && !_suspended && !_home.visible && !_home.parked;
+    if (!watch) { [_packTimer invalidate]; _packTimer=nil; }
+    else if (!_packTimer) {
+        __weak PCApp *weak=self;
+        _packTimer=[NSTimer scheduledTimerWithTimeInterval:.5 repeats:YES block:^(NSTimer *timer) {
+            @autoreleasepool { [weak pollPackages]; }
+        }];
+        _packTimer.tolerance=.1;
+    }
+    if (_suspended || _model.paused) [_home suspend];
 #endif
-        );
-#ifdef PAW_PACKS
-    if (!shouldRun || _model.paused) [_home suspend];
-#endif
-    if (!shouldRun) { [_timer invalidate]; _timer=nil; [self hidePet]; return; }
-    if (_timer) return;
+    BOOL desktop=!_testing && !_suspended && !editing && !_model.paused;
+    if (desktop && !_monitor) [self trackMouse];
+    if (!desktop) {
+        [self wakeOnMovement:NO];
+        if (_monitor) { [NSEvent removeMonitor:_monitor]; _monitor=nil; }
+    }
+    if (_suspended || (!editing && _model.paused)) {
+        [_timer invalidate]; _timer=nil;
+        [self hidePet];
+        return;
+    }
+    if (_timer) { [self wakeFrame]; return; }
+    // Retain one timer in common modes throughout tracking and modal loops.
+    // Re-arm it from the monotonic deadline after each frame, including the
+    // time already spent in the renderer. The interval is only a fallback.
     __weak PCApp *weak=self;
-    _timer=[NSTimer timerWithTimeInterval:1./60 repeats:YES block:^(NSTimer *timer) {
-        @autoreleasepool { [weak drawAt:CACurrentMediaTime()]; }
+    _timer=[NSTimer timerWithTimeInterval:.25 repeats:YES block:^(NSTimer *timer) {
+        @autoreleasepool { [weak timerFired:timer]; }
     }];
-    _timer.tolerance=.001;
+    [self armAfter:1./60];
     [NSRunLoop.mainRunLoop addTimer:_timer forMode:NSRunLoopCommonModes];
 }
 - (void)changed {
@@ -367,6 +469,7 @@ int PCClassifyPointer(NSCursor *shape) {
     _item.button.toolTip=[NSString stringWithFormat:@"PawCursor  ·  %@",status];
 }
 - (void)open {
+    if (_closing) return;
 #ifdef PAW_PACKS
     if (!_testing && !_home.failed && !self.onStage && !_previewKey) {
         [self hidePet]; [self resetInput];
@@ -381,6 +484,7 @@ int PCClassifyPointer(NSCursor *shape) {
     [self resetInput]; [self configureMenu]; [self timer];
 }
 - (void)openEditor {
+    if (_closing) return;
     if (_home.visible) [_home park];
 #endif
     [self hidePet];
@@ -423,7 +527,7 @@ int PCClassifyPointer(NSCursor *shape) {
     [self dismiss];
     [self configureMenu];
 }
-- (void)playAction:(NSInteger)action { _action=action; }
+- (void)playAction:(NSInteger)action { _action=action; [self wakeFrame]; }
 - (void)togglePause {
     _model.paused=!_model.paused;
     [self resetInput]; [self hidePet];
@@ -475,10 +579,11 @@ int PCClassifyPointer(NSCursor *shape) {
     [top.submenu addItemWithTitle:_model.words[@"quit"] action:@selector(terminate:) keyEquivalent:@"q"];
     NSApp.mainMenu=bar;
 }
-- (void)menuWillOpen:(NSMenu *)menu { _menuOpen=YES; }
+- (void)menuWillOpen:(NSMenu *)menu { _menuOpen=YES; [self wakeFrame]; }
 - (void)menuDidClose:(NSMenu *)menu {
     _menuOpen=NO;
     _down=NSEvent.pressedMouseButtons&7;
+    [self wakeFrame];
 #ifdef PAW_PACKS
     if (_model.catalog) for (NSMenuItem *item in menu.itemArray)
         if (item.action==@selector(switchMenu:)) item.image=nil;
@@ -537,25 +642,33 @@ int PCClassifyPointer(NSCursor *shape) {
     NSMenuItem *quit=[menu addItemWithTitle:w[@"quit"] action:@selector(terminate:) keyEquivalent:@"q"];
     quit.target=NSApp;
 }
-static BOOL validImage(ImagePlane plane) {
-    return plane.pixels && plane.pixelWidth>0 && plane.pixelHeight>0 &&
-        plane.stride>=plane.pixelWidth*4 && plane.width>0 && plane.height>0;
-}
-static void showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double alpha) {
+static BOOL showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double alpha) {
     NSRect r=NSMakeRect(NSMinX(screen)+plane.left,NSMaxY(screen)-plane.top-plane.height,plane.width,plane.height);
-    [window.canvas paint:plane];
+    if (![window.canvas paint:plane]) return NO;
     [window displayAt:r opacity:alpha];
+    return YES;
+}
+- (void)frameFailed {
+    [self hidePet];
+    _studio.stage.picture=nil;
+    if (_testing) [NSException raise:@"PawFrameError" format:@"invalid frame"];
+    _model.paused=YES;
+    [_timer invalidate]; _timer=nil;
+    [self wakeOnMovement:NO];
+    if (_monitor) { [NSEvent removeMonitor:_monitor]; _monitor=nil; }
+    [self configureMenu];
 }
 - (void)drawAt:(CFTimeInterval)now {
+    if (_suspended || _closing) return;
 #ifdef PAW_PACKS
     if (_exchanging) return;
-    if (!_testing && !_suspended && !_asleep) {
+    if (!_testing) {
         [_home tick:now blocked:self.onStage || _menuOpen || _updates.panel.visible || _previewKey!=nil];
         if (_home.visible) return;
     }
 #endif
     BOOL stage=self.onStage;
-    if (_asleep || _suspended || (!stage && _model.paused)) return;
+    if (!stage && _model.paused) return;
     if (stage!=_lastStage) {
         _lastStage=stage;
         [self resetInput];
@@ -596,12 +709,12 @@ static void showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double
         _drag=YES;
     BOOL buttonChanged=_down!=down;
     _down=down;
-    double dt=_last ? now-_last : 1./60;
     BOOL moved=!NSEqualPoints(_cursor,p);
     if (_display!=display) { _reset=YES; _display=display; }
-    if (!_testing && !_reset && !moved && !buttonChanged && !_buttons && !_wheel && !_action && !_drag &&
-        dt<(_rest==2 ? .060 : _rest==1 ? .030 : .009)) return;
-    _last=now; _cursor=p;
+    BOOL urgent=_testing || _reset || moved || buttonChanged || _buttons || _wheel || _action || _drag;
+    double dt=paw_host_tick(&_timeline,now,(int32_t)_rest,urgent);
+    if (dt<=0) return;
+    _cursor=p;
     Tick request={0};
     request.width=NSWidth(bounds); request.height=NSHeight(bounds);
     request.scale=screen.backingScaleFactor;
@@ -670,17 +783,12 @@ static void showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double
     request.volume=(int)[_model gain:pick.kind];
     _reset=NO; _buttons=_wheel=_action=0;
     DisplayFrame f={0};
-    if (_next(&request,&f)!=0 || !validImage(f.front) ||
-        (!stage && pick.kind==PCDuo && !validImage(f.back))) {
-        [self hidePet];
-        if (_testing) [NSException raise:@"PawFrameError" format:@"invalid frame"];
-        _model.paused=YES;
-        [_timer invalidate]; _timer=nil;
-        [self configureMenu];
-        return;
+    if (paw_host_render(_next,&request,&f)!=0 || (!stage && pick.kind==PCDuo && !f.back.pixels)) {
+        [self frameFailed]; return;
     }
     _frames++;
-    _rest=f.rest;
+    _rest=(moved || _drag || inside) ? 0 : f.rest;
+    [self wakeOnMovement:_monitor && _rest>0 && !_model.reduced];
     _model.samples=f.samples;_model.sampleState=f.sampleState;_model.sampleTenths=f.sampleTenths;
     NSInteger soundRole=(pick.kind<<16)|pick.model;
     if (_soundRole!=soundRole) {
@@ -688,6 +796,10 @@ static void showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double
         _soundRole=soundRole;
     }
     [_sound playFrame:&f gain:request.volume];
+    if (!stage && f.alpha<=0) {
+        if (_pet.visible || _rear.visible || _accessory.visible) [self hidePet];
+        return;
+    }
     // The rendered pet already carries its own toy. Restore the selected
     // pointer accessory when the drag ends.
     NSInteger toy=f.holding ? 0 : request.toy;
@@ -699,15 +811,18 @@ static void showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double
         v.toy=inside ? image : nil;
         v.showTrail=trail;
         v.cursor=NSMakePoint(p.x+offset.x,p.y+offset.y);
-        [v paint:f.front];
+        if (![v paint:f.front]) [self frameFailed];
         return;
     }
-    if (f.back.pixels) showLayer(_rear,f.back,bounds,f.alpha);
-    else if (_rear.visible) [_rear orderOut:nil];
-    showLayer(_pet,f.front,bounds,f.alpha);
-    if (!image || menu || f.alpha<=0) {
+    if (f.back.pixels) {
+        if (!showLayer(_rear,f.back,bounds,f.alpha)) { [self frameFailed]; return; }
+    } else if (_rear.visible) {
+        [_rear orderOut:nil]; _rear.canvas.picture=nil;
+    }
+    if (!showLayer(_pet,f.front,bounds,f.alpha)) { [self frameFailed]; return; }
+    if (!image || menu) {
         if (_accessory.visible) [_accessory orderOut:nil];
-        [_accessory.canvas clearTrail];
+        _accessory.canvas.toy=nil;
         return;
     }
     PCCanvas *v=_accessory.canvas;
@@ -719,6 +834,38 @@ static void showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double
     [_accessory displayAt:toyFrame opacity:f.alpha];
 }
 
+- (BOOL)verifyScheduling {
+    if (!_testing || !_manualTest || _model.paused || self.onStage || _suspended) return NO;
+    // Dispatch directly to this test delegate. Never put sleep notifications
+    // on the system notification center or install a global input monitor.
+    void (^notify)(NSNotificationName)=^(NSNotificationName name){
+        [self powerChanged:[NSNotification notificationWithName:name object:nil]];
+    };
+    _manualTest=NO;
+    [self timer];
+    BOOL ok=_timer.valid;
+    notify(NSWorkspaceScreensDidSleepNotification);
+    notify(NSWorkspaceWillSleepNotification);
+    notify(NSWorkspaceSessionDidResignActiveNotification);
+    NSInteger before=_frames;
+    [self drawAt:CACurrentMediaTime()];
+    ok=ok && !_timer && !_monitor && !_motion && _frames==before &&
+        !_pet.visible && !_rear.visible && !_accessory.visible && !_pet.canvas.picture && !_rear.canvas.picture;
+    notify(NSWorkspaceDidWakeNotification);
+    notify(NSWorkspaceScreensDidWakeNotification);
+    ok=ok && !_timer;
+    notify(NSWorkspaceSessionDidBecomeActiveNotification);
+    ok=ok && _timer.valid && !_suspended && _reset && !_timeline.initialized;
+    _model.paused=YES;
+    [self timer];
+    ok=ok && !_timer;
+    _model.paused=NO;
+    [self timer];
+    ok=ok && _timer.valid;
+    [_timer invalidate]; _timer=nil;
+    _manualTest=YES;
+    return ok;
+}
 - (void)finishTest:(int)result {
     _result=result;
     [self cleanUp];
@@ -755,6 +902,8 @@ int PawLaunch(PawTick next, int tickSize, int frameSize, int smoke
         delegate.result=smoke ? 5 : 0;
         NSApp.delegate=delegate;
         [NSApp run];
+        [delegate cleanUp];
+        NSApp.delegate=nil;
         return delegate.result;
     }
 }

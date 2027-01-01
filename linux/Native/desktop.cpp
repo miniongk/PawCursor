@@ -68,6 +68,10 @@ void draw_window(GtkWidget* w,Desktop* desktop,int id) {
 }
 void hide_if(GtkWidget* w) { if(w && gtk_widget_get_visible(w))gtk_widget_hide(w); }
 void drop(GtkWidget*& w) { if(w)gtk_widget_destroy(w); w=nullptr; }
+void release_shape(cairo_surface_t*& mask,cairo_region_t*& shape) {
+    if(mask){cairo_surface_destroy(mask);mask=nullptr;}
+    if(shape){cairo_region_destroy(shape);shape=nullptr;}
+}
 }
 void preferred_backend() {
     if(!env("WAYLAND_DISPLAY"))return;
@@ -111,13 +115,19 @@ void Desktop::place_gift(GtkWidget* w,int x,int y,bool initialize){
     shell.set_margin(panel,GTK_LAYER_SHELL_EDGE_TOP,y);
 }
 #endif
+void Desktop::conceal() {
+    for(int i=0;i<3;++i){
+        hide_if(planes[i]);
+        release_shape(masks[i],shapes[i]);
+    }
+    hide_if(sheet);
+    raised=0;
+}
 void Desktop::hide() {
     path.reset();plane_shift={};
     track(false);
-    for(auto w:planes)hide_if(w);
-    hide_if(sheet);
+    conceal();
     hide_if(a.ui->mini);
-    raised=0;
     trail.clear();
     toy=0;
 }
@@ -128,14 +138,25 @@ void Desktop::clear() {
     for(auto& w:planes)drop(w);
     drop(sheet);
 }
-void image(cairo_t* cr,GdkPixbuf* b,double x,double y,double size) {
+void image(cairo_t* cr,GdkPixbuf* b,double x,double y,double size,bool cache) {
     if(!b)return;
     int w=gdk_pixbuf_get_width(b),h=gdk_pixbuf_get_height(b);
     double s=size/max(w,h);
     cairo_save(cr);
     cairo_translate(cr,x-w*s/2,y-h*s/2);
     cairo_scale(cr,s,s);
-    gdk_cairo_set_source_pixbuf(cr,b,0,0);
+    // Repeated toy paints use the same immutable premultiplied pixels. Tie
+    // the cache to the pixbuf, including replacement of a custom toy.
+    constexpr auto key="paw-cairo-source";
+    auto source=cache?static_cast<cairo_surface_t*>(g_object_get_data(G_OBJECT(b),key)):nullptr;
+    if(cache && !source){
+        source=gdk_cairo_surface_create_from_pixbuf(b,1,nullptr);
+        if(source)g_object_set_data_full(G_OBJECT(b),key,source,[](gpointer value){
+            cairo_surface_destroy(static_cast<cairo_surface_t*>(value));
+        });
+    }
+    if(source)cairo_set_source_surface(cr,source,0,0);
+    else gdk_cairo_set_source_pixbuf(cr,b,0,0);
     cairo_pattern_set_filter(cairo_get_source(cr),CAIRO_FILTER_BEST);
     cairo_paint(cr);
     cairo_restore(cr);
@@ -174,7 +195,11 @@ void Desktop::paint_toy(cairo_t* cr,Point origin) {
     cairo_save(cr);
     // Fade the trail and its toy together with the companion, without an
     // extra surface or composite on ordinary fully visible frames.
-    if(a.picture.alpha<1)cairo_push_group(cr);
+    if(a.picture.alpha<1){
+        cairo_rectangle(cr,toy_origin.x-origin.x,toy_origin.y-origin.y,toy_width,toy_height);
+        cairo_clip(cr);
+        cairo_push_group(cr);
+    }
     cairo_translate(cr,-origin.x,-origin.y);
     if(toy==1) {
         cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
@@ -187,7 +212,7 @@ void Desktop::paint_toy(cairo_t* cr,Point origin) {
             cairo_stroke(cr);
         }
     }
-    image(cr,a.res.toys[toy],toy_pos.x,toy_pos.y,toy==1?19:36);
+    image(cr,a.res.toys[toy],toy_pos.x,toy_pos.y,toy==1?19:36,true);
     if(a.picture.alpha<1) {
         cairo_pop_group_to_source(cr);
         cairo_paint_with_alpha(cr,a.picture.alpha);
@@ -211,6 +236,9 @@ void Desktop::paint(cairo_t* cr,int part) {
     cairo_restore(cr);
 }
 void Desktop::present() {
+    // Continue following the pointer while hidden over a protected area.
+    // The next nonzero fade frame remaps the surfaces at their new positions.
+    if(a.picture.alpha<=0){conceal();return;}
     auto rectangle=[](const Plane& p)->GdkRectangle {
         if(!p.pixels)return {};
         return {int(floor(p.left)),int(floor(p.top)),int(ceil(p.width))+1,int(ceil(p.height))+1};
@@ -268,7 +296,7 @@ void Desktop::present() {
     for(int i=0;i<3;i++) {
         auto r=next[i];
         auto& w=planes[i];
-        if(!r.width) { hide_if(w); continue; }
+        if(!r.width) { hide_if(w);release_shape(masks[i],shapes[i]);continue; }
         if(!w) {
             w=gtk_window_new(GTK_WINDOW_POPUP);
             gtk_window_set_default_size(GTK_WINDOW(w),r.width,r.height);
@@ -285,17 +313,22 @@ void Desktop::present() {
         if(!gdk_screen_is_composited(gtk_widget_get_screen(w))) {
             // Classic X11 without a compositing manager: build a 1-bit
             // bounding shape from the actual frame so there is no black box.
-            auto bitmap=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,r.width,r.height);
+            auto& bitmap=masks[i];
+            auto& shape=shapes[i];
+            if(bitmap && (cairo_image_surface_get_width(bitmap)!=r.width ||
+                          cairo_image_surface_get_height(bitmap)!=r.height))release_shape(bitmap,shape);
+            if(!bitmap)bitmap=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,r.width,r.height);
             auto c=cairo_create(bitmap);
             paint(c,i);
             cairo_destroy(c);
             auto region=gdk_cairo_region_create_from_surface(bitmap);
-            gtk_widget_shape_combine_region(w,region);
-            cairo_region_destroy(region);
-            cairo_surface_destroy(bitmap);
-            g_object_set_data(G_OBJECT(w),"shaped",GINT_TO_POINTER(1));
-        } else if(g_object_get_data(G_OBJECT(w),"shaped")) {
-            g_object_set_data(G_OBJECT(w),"shaped",nullptr);
+            if(!shape || !cairo_region_equal(shape,region)){
+                gtk_widget_shape_combine_region(w,region);
+                if(shape)cairo_region_destroy(shape);
+                shape=region;
+            } else cairo_region_destroy(region);
+        } else if(shapes[i] || show) {
+            release_shape(masks[i],shapes[i]);
             gtk_widget_shape_combine_region(w,nullptr);
         }
         if(show) {

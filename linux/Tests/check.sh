@@ -21,17 +21,17 @@ export NO_AT_BRIDGE=1 GSETTINGS_BACKEND=memory LIBGL_ALWAYS_SOFTWARE=1
 unset WAYLAND_DISPLAY DISPLAY GDK_BACKEND
 cd "$dest"
 dpkgarch=$(dpkg --print-architecture)
-file=pawcursor_2.6.2_$dpkgarch.deb
+file=pawcursor_2.7.0_$dpkgarch.deb
 dpkg-deb --info "$file"
 dpkg-deb -x "$file" "$temp/deb"
 test "$(readlink "$temp/deb/usr/bin/pawcursor")" = /opt/pawcursor/PawCursor
 desktop-file-validate "$temp/deb/usr/share/applications/io.github.miniongk.PawCursor.desktop"
 if [[ $dpkgarch = amd64 ]]; then arch=x64; else arch=arm64; fi
 sha256sum -c "checksums-$arch.txt"
-bundle=PawCursor-2.6.2-Linux-$arch
+bundle=PawCursor-2.7.0-Linux-$arch
 tar -zxf "$bundle.tar.gz" -C "$temp"
 diff -qr "$temp/$bundle" "$temp/deb/opt/pawcursor"
-rpmfile=pawcursor-2.6.2-1.$(uname -m).rpm
+rpmfile=pawcursor-2.7.0-1.$(uname -m).rpm
 rpm -K "$rpmfile"
 rpm -qpR "$rpmfile"
 mkdir "$temp/rpm"
@@ -40,10 +40,14 @@ diff -qr --no-dereference "$temp/rpm" "$temp/deb"
 "$temp/rpm/opt/pawcursor/PawCursor" --version
 export PAW_QA_ROOT="$qa" PAW_BIN="$temp/$bundle/PawCursor" PAW_BASE="$base"
 test -x "$PAW_BIN"
-ldd "$PAW_BIN"
-ldd "$temp/$bundle/libPawLinux.so" | tee "$qa/native-libraries.txt"
+for part in PawCursor libPawLinux.so libPawEngine.so libpaw_raster.so libpaw_packs.so libSkiaSharp.so; do
+    test -s "$temp/$bundle/$part"
+    echo "$part"
+    ldd "$temp/$bundle/$part"
+done | tee "$qa/native-libraries.txt"
 if grep -q 'not found' "$qa/native-libraries.txt"; then exit 1; fi
 test -s "$temp/$bundle/licenses/StudioSC-OFL.txt"
+"$PAW_BIN" --check-runtime
 "$PAW_BIN" --check-studio "$qa/album"
 test -s "$qa/album/10-wrapper@2x.png"
 "$PAW_BIN" --stress-test

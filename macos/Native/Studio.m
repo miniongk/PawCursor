@@ -92,7 +92,7 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
 #else
         NSString *version=[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
 #endif
-        window.title=[NSString stringWithFormat:@"PawCursor   ·   %@",version ?: @"2.6.2"];
+        window.title=[NSString stringWithFormat:@"PawCursor   ·   %@",version ?: @"2.7.0"];
         _remembered=[NSMutableDictionary dictionary];
 #ifdef PAW_PACKS
         _rememberedPacks=[NSMutableDictionary dictionary];
@@ -132,6 +132,7 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
 }
 - (BOOL)windowShouldClose:(NSWindow *)window { [_host dismiss]; return NO; }
 - (void)windowWillMiniaturize:(NSNotification *)n { [self cancelPin]; }
+- (void)windowDidMiniaturize:(NSNotification *)n { [_host changed]; }
 - (void)windowDidDeminiaturize:(NSNotification *)n { [_host changed]; }
 - (void)close {
     [self closeWells];

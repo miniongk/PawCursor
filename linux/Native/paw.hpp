@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 #include "monitor_path.hpp"
+#include "../../native/PawHost.h"
 #ifdef PAW_PACKS
 #include "../../native/StudioBridge.h"
 #include <atomic>
@@ -51,7 +52,7 @@ struct Frame {
     const uint8_t* wav;
     int32_t wav_length;
 };
-using Step = int (*)(const Tick*,Frame*);
+using Step = PawSceneStep;
 #ifdef PAW_PACKS
 using PackHook = int (*)(int op,const char* path,char* out,int capacity);
 #endif
@@ -221,6 +222,7 @@ struct Home {
     void pointer(GtkWidget*,int action,double px,double py,int delta,guint mods,GdkEventButton* mouse=nullptr);
     void keys(GdkEventKey* key,bool& used);
     void sound();
+    void suspend();
     void poll();
     void show_gift(const StudioIO& io);
     void hide_gift();
@@ -281,14 +283,19 @@ struct App {
     bool started=false,testing=false,failed=false,menu_open=false,has_hotkey=false;
     bool preview=false,inside=false,reset=true,drag=false,save_error=false;
     int pressed=0,wheel=0,action=0,held=0,down=0,frames=0,last_monitor=-1;
-    double last=0,last_wheel=0;
+    double last_wheel=0;
+    PawTimeline timeline{};
     Point pointer{},anchor{},old{};
     Frame picture{};
     Tick request{};
     Pick draft;
     Looks fitting;
     bool outline=true;
-    guint tick_id=0,save_id=0;
+    GSource* clock=nullptr;
+    gint64 last_wake=0;
+    guint save_id=0;
+    bool measuring=false,output_unavailable=false;
+    guint64 wakes=0,scene_us=0,studio_frames=0,studio_us=0;
     string mode,qa;
     const char* word(const char* key,int index=-1) const;
     const char* local(const char* cn,const char* tw,const char* en,const char* jp,const char* kr) const {
@@ -299,6 +306,11 @@ struct App {
     void change();
     void save();
     void restart();
+    void watch_window(GtkWidget* window);
+    void wake(bool motion=false);
+    void schedule();
+    bool suspended() const;
+    bool scene_visible() const;
     void react(int buttons,int scroll);
     bool advance(bool force=false);
     void open();
@@ -318,7 +330,7 @@ struct App {
     Home home;
     void editor();
     PackHook pack_hook=nullptr;
-    guint pack_timer=0;
+    double pack_at=0;
     bool pack_dialog=false;
     string preview_key,test_wave_hash;
     int pack_call(int op,const string& path,string& out);
@@ -382,7 +394,7 @@ struct Desktop {
     App &a;
     explicit Desktop(App& host):a(host){}
     bool x11=false,wayland=false,layer=false,raw=false,bridge=false,watching=false;
-    bool pointer_valid=false;
+    bool pointer_valid=false,raw_motion=false;
     int focus_id=0;
     double next_focus=0;
     GtkWidget* planes[3]{};
@@ -391,7 +403,7 @@ struct Desktop {
     GdkRectangle bounds{};
     int scale=1,bridge_mask=0;
     unsigned bridge_updates=0;
-    double prev_time=0,bridge_time=0;
+    double prev_time=0,bridge_time=0,last_motion=0;
     Point pos{},bridge_pos{},toy_pos{};
     int toy=0;
     std::vector<Point> trail;
@@ -406,6 +418,8 @@ struct Desktop {
     GdkMonitor* mapped_monitor=nullptr;
     double raised=0;
     GdkRectangle damage[3]{};
+    cairo_surface_t* masks[3]{};
+    cairo_region_t* shapes[3]{};
     MonitorPath path;
     GdkRectangle output{}; // selected monitor, for the courier and its input region
     double layout_check=0;
@@ -416,7 +430,9 @@ struct Desktop {
     bool init();
     void clear();
     void hide();
+    void conceal();
     void track(bool enable);
+    void listen(bool motion);
     bool mini() const {return a.prefs.windowed || (!x11 && !layer);}
     bool can_sample() const {return x11 && !wayland && !mini();}
     bool follow() const {return !wayland || bridge;}
@@ -435,8 +451,9 @@ struct Desktop {
     void signal(const char* data);
     void describe();
 };
-void image(cairo_t* cr,GdkPixbuf* b,double x,double y,double size);
+void image(cairo_t* cr,GdkPixbuf* b,double x,double y,double size,bool cache=false);
 void blit(cairo_t* cr,const Plane& p,double x,double y,double alpha);
 void style();
+bool drawable(GtkWidget* widget);
 void preferred_backend();
 }

@@ -42,13 +42,21 @@ internal sealed unsafe partial class NativeStudio
         Require(Page.NativeShowingPack&&io.Dirty==1&&io.PixelWidth==2160,"Retina wrapper");
         Write(sheet,Path.Combine(destination,"10-wrapper@2x.png"));
         Run(8,ref io);
-        Require(Page==null&&sheet==null&&Packs.Balance(0)==1,"closing without spending");
+        Require(Page==null&&sheet==null&&canvas==null&&Packs.Balance(0)==1,"closing without spending");
         io.Scale=1;io.Width=864;io.Height=576;
         Run(1,ref io);Run(2,ref io);
         Require(Page!=null&&io.PixelWidth==864,"small screen");
-        Run(15,ref io);Require(!Page.Visible,"park settings");
-        Run(16,ref io);Require(Page.Visible,"return from settings");
+        var draft=Page;
+        draft.CheckWheelAndEdit();
+        Run(15,ref io);Run(2,ref io);
+        Require(!Page.Visible&&sheet==null&&canvas==null&&io.Pixels==0&&Page.ArtReleased,
+            "park settings without retaining presentation or artwork");
+        io.Scale=2;
+        Run(16,ref io);Run(2,ref io);
+        Require(Page==draft&&Page.Visible&&Page.HasStudioEdit&&io.Dirty==1&&io.PixelWidth==1728&&io.Pixels!=0,
+            "return from settings preserves edits and rebuilds at new density");
         Run(8,ref io);
+        io.Scale=1;
         for(int ms=5000;ms<=1200000;ms+=5000)Pulse(ref io,ms);
         Require(Packs.Today==2,"second grant");
         io.Flags=Reduced;io.X=830;io.Y=340;
@@ -93,5 +101,20 @@ internal sealed unsafe partial class NativeStudio
         Require(io.Commands==(int)HostCommand.NewPack&&Packs.Balance(3)==1,"one rotation, no pack cost");
         Console.WriteLine("PASS native background rotation, preserved pack balance, no focus change");
         Console.WriteLine("PASS Studio bridge, fitted desktop, 1x & 2x, busy/fullscreen, courier, open now & keep");
+    }
+}
+
+internal sealed partial class CardRoom
+{
+    internal bool ArtReleased=>roomArt==null&&shelfImage==null&&wearMask==null&&revealHalo==null&&
+        homeThumbs.Count==0&&portraits.Count==0&&faces.Count==0;
+    internal void CheckWheelAndEdit(){
+        double yaw=turnTarget;
+        Pointer(5,200,140,60,0);
+        Require(turnTarget==yaw,"partial wheel detent");
+        Pointer(5,200,140,60,0);
+        Require(Math.Abs(turnTarget-yaw-.4)<1e-6,"one wheel action");
+        session.Rename("Native draft");
+        Require(session.Changed,"unsaved studio edit");
     }
 }

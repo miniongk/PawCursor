@@ -49,7 +49,7 @@ echo "Checking X11 with a compositor"
 timeout 55 "$PAW_BIN" --smoke-test
 stdbuf -oL xev -geometry 1100x740+5+5 -name PawUnderlay -event button > "$PAW_QA_ROOT/underlay.log" &
 underlay=$!
-"$PAW_BIN" --desktop &
+PAW_QA_TIMING=1 PAW_DISABLE_UPDATES=1 "$PAW_BIN" --desktop &
 app=$!
 gdbus wait --session --timeout 15 io.github.miniongk.PawCursor
 sleep 1
@@ -79,6 +79,7 @@ probe_output muted
 "$PAW_BIN" --status | grep 'state=paused'
 "$PAW_BIN" --resume
 "$PAW_BIN" --status | grep 'state=desktop'
+python3 "$PAW_BASE/Tests/process.py" "$app" x11
 "$PAW_BIN" --quit
 wait "$app"
 echo "X11 input, native sound, hotkey, pause and single-instance controls passed"

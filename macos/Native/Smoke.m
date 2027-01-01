@@ -1,8 +1,118 @@
 #import "App.h"
 #import "Controls.h"
+#include <mach/mach.h>
+#include <sys/resource.h>
 
 static void check(BOOL valid, NSString *message) {
     if (!valid) [NSException raise:@"PawSmokeCheck" format:@"%@",message];
+}
+
+static void testHost(void) {
+    PawTimeline timeline={0};
+    check(paw_host_tick(&timeline,100,0,0)>0 &&
+        paw_host_wait_us(&timeline,100,0)==16667 && paw_host_wait_us(&timeline,100,1)==33334 &&
+        paw_host_wait_us(&timeline,100,2)==60000,@"active, calm and sleeping deadlines");
+    check(!paw_host_tick(&timeline,100.005,2,0) && paw_host_tick(&timeline,100.005,2,1)>0 &&
+        paw_host_tick(&timeline,120,0,0)<=.06,@"input interrupts rest and resume cannot replay a backlog");
+    check(PCScrollDelta(NULL,1,0,NO,NO,0)==-120 && PCScrollDelta(NULL,0,-1,YES,NO,0)==120 &&
+        !PCScrollDelta(NULL,0,2,YES,YES,0) && !PCScrollDelta(NULL,0,NAN,NO,NO,0),
+        @"pet scroll axes, direction and momentum");
+    PCWheel wheel={0};
+    int total=0;
+    for (int i=0;i<320;i++) total+=PCScrollDelta(&wheel,0,.125,YES,i>120,i*.005);
+    check(total==120 && PCScrollDelta(&wheel,-1,0,NO,NO,2)==-120,@"fractional Studio scroll and detents");
+    check(!PCScrollDelta(&wheel,0,.25,YES,NO,3) && !PCScrollDelta(&wheel,0,-.25,YES,NO,3.1) &&
+        !PCScrollDelta(&wheel,0,-.25,YES,NO,4),@"wheel direction and gesture boundaries");
+
+    NSImage *first=nil;
+    @autoreleasepool {
+        uint32_t pixels[]={0xffff0000,0xffff0000,0,0xffff0000,0xffff0000,0};
+        ImagePlane p={pixels,0,0,2,2,2,2,12};
+        PCCanvas *v=[[PCCanvas alloc] initWithFrame:NSMakeRect(0,0,2,2)];
+        check([v paint:p] && v.picture.valid,@"initial snapshot");
+        first=v.picture;
+        pixels[2]=UINT32_MAX; // row padding
+        check([v paint:p] && v.picture==first,@"reuse unchanged pixels even with dirty padding");
+        memset(pixels,0,sizeof(pixels));
+        check([v paint:p] && v.picture!=first,@"publish a new immutable picture");
+        p.stride=4;
+        check(![v paint:p],@"reject a truncated scanline");
+        v.picture=nil;
+    }
+    // Force a delayed provider read after the producer, current picture
+    // and canvas have all been released.
+    CGImageRef image=[first CGImageForProposedRect:NULL context:nil hints:nil];
+    check(image!=NULL,@"delayed provider image");
+    NSBitmapImageRep *rep=[[NSBitmapImageRep alloc] initWithCGImage:image];
+    NSColor *pixel=[[rep colorAtX:1 y:1] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+    check(pixel.redComponent>.95 && pixel.greenComponent<.05 && pixel.blueComponent<.05 &&
+        pixel.alphaComponent>.95,@"deferred image survives producer reuse and canvas release");
+}
+
+typedef struct { uint64_t resident, footprint; } PCMemory;
+static PCMemory sampleMemory(void) {
+    task_vm_info_data_t vm={0};
+    mach_msg_type_number_t count=TASK_VM_INFO_COUNT;
+    check(task_info(mach_task_self(),TASK_VM_INFO,(task_info_t)&vm,&count)==KERN_SUCCESS &&
+        count>=TASK_VM_INFO_REV1_COUNT && vm.resident_size && vm.phys_footprint,@"AppKit process memory sample");
+    return (PCMemory){vm.resident_size,vm.phys_footprint};
+}
+static double processMS(void) {
+    struct rusage usage={0};
+    check(getrusage(RUSAGE_SELF,&usage)==0,@"process CPU sample");
+    return (usage.ru_utime.tv_sec+usage.ru_stime.tv_sec)*1000.+
+        (usage.ru_utime.tv_usec+usage.ru_stime.tv_usec)*.001;
+}
+static int orderFrameMS(const void *a, const void *b) {
+    double x=*(const double *)a, y=*(const double *)b;
+    return (x>y)-(x<y);
+}
+static NSDictionary *sampleOverlay(PCApp *app, NSInteger kind, void (^step)(int)) {
+    enum { count=60 };
+    [app apply:[PCPick load:@{@"index":@0,@"size":@1,@"place":@(PCClassicFollow)} kind:kind]];
+    step(8);
+    NSInteger before=app.frames;
+    PCMemory initial=sampleMemory(), peak=initial, last=initial;
+    double costs[count], cpu=processMS(), start=CACurrentMediaTime();
+    for (int i=0;i<count;i++) {
+        double began=CACurrentMediaTime();
+        step(1);
+        costs[i]=(CACurrentMediaTime()-began)*1000;
+        if ((i+1)%10==0) {
+            last=sampleMemory();
+            peak.resident=MAX(peak.resident,last.resident);
+            peak.footprint=MAX(peak.footprint,last.footprint);
+        }
+    }
+    double elapsed=(CACurrentMediaTime()-start)*1000;
+    cpu=processMS()-cpu;
+    qsort(costs,count,sizeof(*costs),orderFrameMS);
+    check(app.frames-before==count && app.pet.canvas.picture.valid && app.rear.visible==(kind==PCDuo) &&
+        elapsed>0 && cpu>=0 && costs[count-1]>0,@"timed AppKit render path");
+    // Synthetic 60 Hz motion time, real elapsed time per synchronous draw.
+    // These timings measure work, not the presentation rate of the display.
+    return @{@"frames":@(count),@"wall_ms":@(elapsed),@"cpu_ms":@(cpu),
+        @"draw_p50_ms":@(costs[count/2-1]),@"draw_p95_ms":@(costs[count*95/100-1]),
+        @"resident_start_bytes":@(initial.resident),@"resident_sampled_peak_bytes":@(peak.resident),
+        @"resident_end_bytes":@(last.resident),@"footprint_start_bytes":@(initial.footprint),
+        @"footprint_sampled_peak_bytes":@(peak.footprint),@"footprint_end_bytes":@(last.footprint)};
+}
+static void testRuntime(PCApp *app, void (^step)(int)) {
+    check(app.timerTicks>=6 && app.timerSpan>0,@"sampled launch timer");
+    app.model.muted=YES;
+    app.model.reduced=NO;
+    app.model.findSpace=NO;
+    NSDictionary *solo=sampleOverlay(app,PCCat,step);
+    NSDictionary *duo=sampleOverlay(app,PCDuo,step);
+    check([app verifyScheduling],@"pause, nested sleep, session switch and resume");
+    NSDictionary *report=@{@"launch_timer_ticks":@(app.timerTicks),@"launch_timer_span_ms":@(app.timerSpan*1000),
+        @"single":solo,@"duo":duo};
+    NSData *json=[NSJSONSerialization dataWithJSONObject:report options:NSJSONWritingSortedKeys error:NULL];
+    check(json.length>0,@"native metrics JSON");
+    fprintf(stdout,"AppKit runtime %.*s\n",(int)json.length,(const char *)json.bytes);
+    NSString *out=NSProcessInfo.processInfo.environment[@"PAW_QA_DIR"];
+    if (out.length) check([json writeToFile:[out stringByAppendingPathComponent:@"appkit-runtime.json"]
+        atomically:YES],@"save native metrics");
 }
 
 // Render only our own view hierarchy, without screen recording or generating
@@ -499,6 +609,7 @@ static void waitForPacks(PCApp *app, BOOL (^ready)(void), NSString *message) {
         @"invalid settings");
     check([PCPick load:@{@"index":@2} kind:PCBubu].model==4,@"reserved expression slots");
     testSpace();
+    testHost();
     check(!model.findSpace && !model.reduced && model.distance==0,@"private by default");
     for (int kind=0;kind<4;kind++) for(int i=0;i<8;i++) {
         PCPick *p=[PCPick load:@{@"place":@(i)} kind:kind];
@@ -773,6 +884,7 @@ static void waitForPacks(PCApp *app, BOOL (^ready)(void), NSString *message) {
     if (fixtures.length) [self smokePacks:[NSURL fileURLWithPath:fixtures].path step:step snap:snap];
     check([self.home verify],@"album window, input, settings and disposal");
 #endif
+    testRuntime(self,step);
     fprintf(stdout,"AppKit OK: %ld frames, %lu WAVs decoded, %lu play calls accepted, 5 languages, 4 roles, apply/back, pause and mouse passthrough.\n",
         (long)self.frames,(unsigned long)self.sound.loaded,(unsigned long)self.sound.triggered);
     fflush(stdout);

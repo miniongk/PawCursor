@@ -63,3 +63,11 @@ for crate in packs raster; do
         xcrun install_name_tool -id "@rpath/$lib" "$bin/$lib"
     fi
 done
+
+# The host owns the process. Only the small frame bridge is statically linked
+# into the Cocoa/GTK module so its C functions do not depend on symbol lookup.
+cargo build --manifest-path runtime/host/Cargo.toml --locked --release \
+    --target "$target" --target-dir "$rust" --lib --bin paw-desktop
+install -m 644 "$rust/$target/release/libpaw_host.a" "$runtime_root/obj/libpaw_host.a"
+install -m 755 "$rust/$target/release/paw-desktop" "$runtime_root/obj/PawCursor"
+"$runtime_root/obj/PawCursor" --version

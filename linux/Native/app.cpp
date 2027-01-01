@@ -23,17 +23,31 @@ constexpr const char* help=
     "             --toggle | --mute | --status | --quit | --version | --help]\n"
     "Open the studio again with the application launcher or pawcursor --studio.\n"
     "Use --desktop to start your selected partner without opening the studio.\n";
+// This source is attached once. A negative deadline leaves it asleep until
+// a GTK, X11 or D-Bus event schedules work, without allocating a timer/frame.
+GSourceFuncs clock_functions{nullptr,nullptr,
+    [](GSource*,GSourceFunc callback,gpointer data)->gboolean{return callback(data);},
+    nullptr,nullptr,nullptr};
 gboolean tick(gpointer data) {
     auto& a=*static_cast<App*>(data);
-    if(a.desk->xd)a.desk->pump_x11();
+    g_source_set_ready_time(a.clock,-1);
+    a.last_wake=g_get_monotonic_time();
+    if(a.measuring)++a.wakes;
+    // Xlib may already have dequeued events from the fd while waiting for
+    // a synchronous reply. Its normal fd watcher handles all other events.
+    if(a.desk->xd && XEventsQueued(a.desk->xd,QueuedAlready))a.desk->pump_x11();
+    if(a.failed || a.suspended())return G_SOURCE_CONTINUE;
 #ifdef PAW_PACKS
-    if(!a.failed){
-        if(!a.home.visible)a.advance();
-        a.home.poll();
+    if(!a.home.visible && !a.home.parked && now()>=a.pack_at && a.scene_visible()){
+        a.pack_at=now()+.5;
+        a.poll_packs();
     }
+    if(!a.home.visible)a.advance();
+    if(!a.failed)a.home.poll();
 #else
-    if(!a.failed)a.advance();
+    a.advance();
 #endif
+    a.schedule();
     return G_SOURCE_CONTINUE;
 }
 void tray_show(GtkStatusIcon*,gpointer data){static_cast<App*>(data)->open();}
@@ -41,6 +55,73 @@ void tray_popup(GtkStatusIcon* tray,guint n,guint time,gpointer data) {
     auto& a=*static_cast<App*>(data);
     gtk_menu_popup(GTK_MENU(a.tray_menu),nullptr,nullptr,gtk_status_icon_position_menu,tray,n,time);
 }
+}
+
+bool drawable(GtkWidget* widget) {
+    if(!widget || !gtk_widget_get_mapped(widget))return false;
+    auto window=gtk_widget_get_window(gtk_widget_get_toplevel(widget));
+    return window && !(gdk_window_get_state(window)&(GDK_WINDOW_STATE_ICONIFIED|GDK_WINDOW_STATE_WITHDRAWN));
+}
+void App::watch_window(GtkWidget* window) {
+    auto changed=+[](GtkWidget*,gpointer data){static_cast<App*>(data)->wake();};
+    g_signal_connect(window,"map",G_CALLBACK(changed),this);
+    g_signal_connect(window,"unmap",G_CALLBACK(changed),this);
+    g_signal_connect(window,"window-state-event",G_CALLBACK(+[](GtkWidget*,GdkEventWindowState*,gpointer data)->gboolean{
+        static_cast<App*>(data)->wake();
+        return FALSE;
+    }),this);
+}
+bool App::suspended() const {
+#ifdef PAW_PACKS
+    return home.locked || home.sleeping;
+#else
+    return false;
+#endif
+}
+bool App::scene_visible() const {
+    if(preview)return drawable(ui->canvas);
+    return !prefs.paused && (!desk->mini() || drawable(ui->mini_canvas));
+}
+void App::wake(bool motion) {
+    if(!clock)return;
+    bool sleeping=suspended() || (!preview && prefs.paused
+#ifdef PAW_PACKS
+        && !home.visible
+#endif
+    );
+    if(sleeping || failed){g_source_set_ready_time(clock,-1);return;}
+    // Coalesce a burst of motion into one sample at the active frame rate.
+    gint64 due=motion?last_wake+15000:0;
+    auto current=g_source_get_ready_time(clock);
+    if(current<0 || due<current)g_source_set_ready_time(clock,due);
+}
+void App::schedule() {
+    if(!clock || failed || suspended())return;
+    gint64 stamp=g_get_monotonic_time(),due=-1;
+    auto include=[&](gint64 at){if(due<0 || at<due)due=at;};
+#ifdef PAW_PACKS
+    if(!home.failed && !testing && (!prefs.paused || (home.visible && drawable(home.canvas))))
+        include(gint64(home.pulse_at*1e6));
+    if(home.visible) {
+        if(!home.choosing && drawable(home.canvas))include(gint64(home.tick_at*1e6));
+    } else
+#endif
+    if(scene_visible()) {
+#ifdef PAW_PACKS
+        // The managed catalog cannot publish while Studio is browsing.
+        if(!home.parked)include(gint64(pack_at*1e6));
+#endif
+        auto wait=paw_host_wait_us(&timeline,stamp/1e6,picture.rest);
+        if(!preview && !desk->mini() && desk->x11 && (!desk->bridge || desk->bridge_mask<0)){
+            // XI2 wakes a resting scene on the first motion. Retain the
+            // polling fallback when the server only supports queries.
+            if(desk->raw)desk->listen(picture.rest>0 && stamp/1e6-desk->last_motion>.15);
+            if(picture.rest && !desk->raw_motion)wait=min(wait,16667);
+        }
+        // A temporarily missing output must not spin on an expired clock.
+        include(stamp+(output_unavailable?100000:wait));
+    }
+    g_source_set_ready_time(clock,due);
 }
 
 void App::save() {
@@ -63,16 +144,19 @@ void App::restart() {
     pressed=wheel=action=held=down=0;
     drag=inside=false;
     reset=true;
-    last=0;
+    timeline={};
     audio.stop();
     desk->accessory({},0);
+    wake();
 }
 void App::react(int buttons,int scroll) {
     pressed|=buttons;
     if(scroll && now()-last_wheel>.044) {wheel=scroll;last_wheel=now();}
+    if(buttons || scroll)wake(true);
 }
 bool App::advance(bool force) {
-    if(!preview && prefs.paused)return false;
+    if(suspended() || (!preview && prefs.paused))return false;
+    output_unavailable=true;
     double t=now();
     const bool stage=preview || desk->mini();
     auto p=preview?draft:prefs.current();
@@ -81,7 +165,7 @@ bool App::advance(bool force) {
     Point xy=pointer;
     int buttons=held;
     if(stage) {
-        if(!area || !gtk_widget_get_mapped(area))return false;
+        if(!drawable(area))return false;
         w=gtk_widget_get_allocated_width(area);
         h=gtk_widget_get_allocated_height(area);
         scale=gtk_widget_get_scale_factor(area);
@@ -94,6 +178,7 @@ bool App::advance(bool force) {
     } else {
         desk->track(p.spot<0);
         if(!desk->sample(p,xy,buttons,last_monitor))return false;
+        if(old.x!=xy.x || old.y!=xy.y)desk->last_motion=t;
         w=desk->bounds.width;
         h=desk->bounds.height;
         scale=desk->scale;
@@ -101,15 +186,12 @@ bool App::advance(bool force) {
         if(!reset && !menu_open && (!desk->raw || (desk->bridge && desk->bridge_mask<0)))
             react(buttons&~down,0);
     }
+    output_unavailable=false;
     const bool changed=down!=buttons;
     if((buttons&1) && (!(down&1) || reset))anchor=xy;
     if(!(buttons&1))drag=false;
     else if(hypot(xy.x-anchor.x,xy.y-anchor.y)>8)drag=true;
     down=buttons;
-    double interval=picture.rest==2?.055:picture.rest==1?.029:.014;
-    if(!force && !reset && !changed && !pressed && !wheel && !action && t-last<interval &&
-       old.x==xy.x && old.y==xy.y && request.width==w && request.height==h)return false;
-    old=xy;
     bool reduce=prefs.reduced && !preview;
     bool grab=drag && prefs.yarn && p.kind==Cats && !reduce;
     bool sample=!stage && !testing && prefs.find_space && !reduce && p.spot==-1 && desk->can_sample();
@@ -129,7 +211,14 @@ bool App::advance(bool force) {
         else if(desk->text_cursor)flags|=TextPointer;
         else if(desk->precision_cursor)flags|=Precision;
     }
-    Tick q{double(w),double(h),double(scale),xy.x,xy.y,last?clamp(t-last,.001,.06):.016,
+    constexpr int input_flags=Inside|Drag|NoPointer|MenuOpen|LeftHeld|Precision|TextPointer|ReservedArea|ShapeUnavailable;
+    bool urgent=force || reset || changed || pressed || wheel || action || old.x!=xy.x || old.y!=xy.y ||
+        request.width!=w || request.height!=h || request.scale!=scale || ((request.flags^flags)&input_flags);
+    double dt=paw_host_tick(&timeline,t,picture.rest,urgent);
+    if(!dt)return false;
+    old=xy;
+    auto& q=request;
+    q=Tick{double(w),double(h),double(scale),xy.x,xy.y,dt,
            p.x*w,p.y*h,p.kind,p.art(),p.size,stage?-1:p.spot,flags,pressed,wheel,action,id,
            prefs.muted?0:prefs.gain[p.kind],last_monitor,desk->bounds.x,desk->bounds.y,desk->focus_id};
     if(!(preview?outline:prefs.outline))q.flags|=NoOutline;
@@ -151,17 +240,19 @@ bool App::advance(bool force) {
         else if(p.band() && res.stock_views[style])q.look[i]=res.styles.at(style).original;
 #endif
     }
-    Frame f{};
-    if(step(&q,&f) || !f.front.pixels) {
+    auto& f=picture;
+    auto begin=measuring?g_get_monotonic_time():0;
+    if(paw_host_render(step,&q,&f) || !f.front.pixels) {
         picture={};
         failed=true;
         g_warning("PawCursor could not draw the selected partner.");
         quit();
         return false;
     }
-    picture=f; request=q; ++frames;
+    if(measuring)scene_us+=g_get_monotonic_time()-begin;
+    ++frames;
     action=pressed=wheel=0;
-    last=t; reset=false;
+    reset=false;
     audio.play(f.sounds,q.volume,f.wav,f.wav_length);
 #ifdef PAW_PACKS
     if(testing && q.action==test_voice && f.wav && f.wav_length>44 && f.wav_length<=4004096)
@@ -234,6 +325,8 @@ void App::pause(bool value) {
     prefs.paused=value;
     change();
 #ifdef PAW_PACKS
+    if(value)home.suspend();
+    else home.pulse_at=0;
     if(home.visible){home.sync();menu();return;}
 #endif
     if(!preview)close();
@@ -299,10 +392,10 @@ void App::install_tray() {
     g_object_ref_sink(tray_menu);
     menu();
     g_signal_connect(tray_menu,"map",G_CALLBACK(+[](GtkWidget*,gpointer p){
-        static_cast<App*>(p)->menu_open=true;
+        auto app=static_cast<App*>(p);app->menu_open=true;app->wake();
     }),this);
     g_signal_connect(tray_menu,"unmap",G_CALLBACK(+[](GtkWidget*,gpointer p){
-        static_cast<App*>(p)->menu_open=false;
+        auto app=static_cast<App*>(p);app->menu_open=false;app->wake();
     }),this);
     // Some indicators emulate a GtkStatusIcon when no watcher is present.
     // That XEmbed fallback cannot work on a native Wayland connection.
@@ -367,23 +460,22 @@ bool App::init() {
     if(!testing)install_tray();
     started=true;
     g_application_hold(G_APPLICATION(application));
-    tick_id=g_timeout_add(15,tick,this);
+    measuring=env("PAW_QA_TIMING");
+    clock=g_source_new(&clock_functions,sizeof(GSource));
+    g_source_set_priority(clock,G_PRIORITY_HIGH_IDLE+30); // Allow GTK resize and paint before the next step.
+    g_source_set_callback(clock,tick,this,nullptr);
+    g_source_attach(clock,nullptr);
 #ifdef PAW_PACKS
-    pack_timer=g_timeout_add(500,[](gpointer p)->gboolean{
-        auto& a=*static_cast<App*>(p);
-        if(!a.failed)a.poll_packs();
-        return G_SOURCE_CONTINUE;
-    },this);
+    pack_at=now()+.5;
 #endif
     return true;
 }
 void App::dispose() {
+    if(clock){g_source_destroy(clock);g_source_unref(clock);clock=nullptr;}
 #ifdef PAW_PACKS
     home.clear();
     updates.clear();
-    if(pack_timer)g_source_remove(pack_timer);
 #endif
-    if(tick_id)g_source_remove(tick_id);
     desk->clear();
     ui->clear();
     if(save_id)save();
@@ -406,15 +498,19 @@ int App::command(GApplicationCommandLine* line,const string& cmd) {
 #endif
     if(cmd=="status") {
         desk->describe();
+        string metrics;
+        if(measuring)metrics=" wakes="+to_string(wakes)+" scene_us="+to_string(scene_us)+
+            " studio_frames="+to_string(studio_frames)+" studio_us="+to_string(studio_us)+
+            " suspended="+to_string(suspended());
         g_application_command_line_print(line,
-            "PawCursor " PAW_VERSION " mode=%s state=%s partner=%d/%d frames=%d muted=%d bridge=%d hotkey=%d sounds=%d updates=%u samples=%d sample_state=%d\n",
+            "PawCursor " PAW_VERSION " mode=%s state=%s partner=%d/%d frames=%d muted=%d bridge=%d hotkey=%d sounds=%d updates=%u samples=%d sample_state=%d%s\n",
             mode.c_str(),(preview
 #ifdef PAW_PACKS
             ||home.visible
 #endif
             )?"studio":prefs.paused?"paused":"desktop",prefs.active,prefs.current().art(),
             frames,prefs.muted,desk->bridge,has_hotkey,audio.written(),desk->bridge_updates,
-            picture.samples,picture.sample_state);
+            picture.samples,picture.sample_state,metrics.c_str());
     } else if(cmd=="studio")open();
     else if(cmd=="desktop") {
         prefs.paused=false;

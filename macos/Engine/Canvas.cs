@@ -103,7 +103,8 @@ namespace System.Drawing
     internal enum GraphicsUnit { Pixel, Display }
     internal sealed partial class Bitmap : IDisposable
     {
-        internal SKBitmap Native { get; }
+        internal SKBitmap Native { get; private set; }
+        bool shared;
         internal int Width => Native.Width;
         internal int Height => Native.Height;
         internal PixelFormat PixelFormat => PixelFormat.Format32bppPArgb;
@@ -117,23 +118,49 @@ namespace System.Drawing
         }
         public Bitmap(Stream png)
         {
-            using var decoded = SKBitmap.Decode(png) ?? throw new InvalidDataException("Invalid sprite");
-            Native = new SKBitmap(Info(decoded.Width, decoded.Height));
-            using var c = new SKCanvas(Native);
-            c.Clear();
-            c.DrawBitmap(decoded, 0, 0);
+            // Decode to the final BGRA buffer. A separate decode, clear and
+            // draw would briefly keep multiple copies of the full atlas.
+            using var codec = SKCodec.Create(png) ?? throw new InvalidDataException("Invalid sprite");
+            var size = codec.Info.Size;
+            Native = SKBitmap.Decode(codec, Info(size.Width, size.Height))
+                ?? throw new InvalidDataException("Invalid sprite");
+            Native.SetImmutable();
+            shared = true;
         }
+        Bitmap(SKBitmap image) { Native = image; shared = true; }
+        internal SKBitmap Writable()
+        {
+            if (!shared) return Native;
+            var copy = Native.Copy() ?? throw new OutOfMemoryException();
+            Native.Dispose();
+            shared = false;
+            return Native = copy;
+        }
+        // Only borrow pixels during a synchronous CPU draw or encode. A
+        // snapshot made with FromBitmap would copy an entire mutable sheet.
+        internal SKImage BorrowImage() => SKImage.FromPixels(Native.Info, Pixels, Native.RowBytes);
         public Bitmap Clone(Rectangle r, PixelFormat format)
         {
+            if (shared && r == new Rectangle(0, 0, Width, Height))
+            {
+                // Full-size clones retain Skia's immutable pixel reference.
+                // Cropped tiles below need their own tightly packed stride.
+                var view = new SKBitmap();
+                if (Native.ExtractSubset(view, SKRectI.Create(Width, Height))) return new Bitmap(view);
+                view.Dispose();
+            }
             var clone = new Bitmap(r.Width, r.Height);
             using var canvas = new SKCanvas(clone.Native);
-            canvas.DrawBitmap(Native, -r.X, -r.Y);
+            using var image = BorrowImage();
+            canvas.DrawImage(image, -r.X, -r.Y);
+            GC.KeepAlive(this);
             return clone;
         }
         public BitmapData LockBits(Rectangle r, ImageLockMode mode, PixelFormat format)
         {
             if (r.X < 0 || r.Y < 0 || r.Width < 0 || r.Height < 0 || r.Right > Width || r.Bottom > Height)
                 throw new ArgumentOutOfRangeException(nameof(r));
+            if (mode != ImageLockMode.ReadOnly) Writable();
             return new BitmapData(Pixels + checked(r.Y * Native.RowBytes + 4 * r.X), Native.RowBytes, mode, r.Width, r.Height);
         }
         public void UnlockBits(BitmapData d)
@@ -141,7 +168,7 @@ namespace System.Drawing
             if (d.Access != ImageLockMode.ReadOnly) Native.NotifyPixelsChanged();
         }
         public Color GetPixel(int x, int y) => Color.FromArgb(unchecked((int)(uint)Native.GetPixel(x,y)));
-        public void SetPixel(int x, int y, Color c) => Native.SetPixel(x, y, Graphics.Ink(c));
+        public void SetPixel(int x, int y, Color c) => Writable().SetPixel(x, y, Graphics.Ink(c));
         public void Dispose() => Native.Dispose();
     }
 
@@ -180,10 +207,17 @@ namespace System.Drawing
     {
         internal SKCanvas Canvas { get; }
         readonly SKPaint imagePaint = new() { IsAntialias = true };
+        SKPath stroke;
+        SKPath BeginStroke()
+        {
+            if (stroke==null) return stroke=new SKPath();
+            stroke.Rewind();
+            return stroke;
+        }
         // Colour and alpha always refer to premultiplied, top-down BGRA.
         internal static SKColor Ink(Color c) => new(c.R, c.G, c.B, c.A);
         internal static SKRect Rect(RectangleF r) => SKRect.Create(r.X, r.Y, r.Width, r.Height);
-        public static Graphics FromImage(Bitmap b) => new(b.Native);
+        public static Graphics FromImage(Bitmap b) => new(b.Writable());
         internal Graphics(SKBitmap b) { Canvas = new SKCanvas(b); }
         public SmoothingMode SmoothingMode { set { } }
         public PixelOffsetMode PixelOffsetMode { set { } }
@@ -209,7 +243,7 @@ namespace System.Drawing
         public void SetClip(GraphicsPath p, CombineMode mode=CombineMode.Intersect) => Canvas.ClipPath(p.Path, mode==CombineMode.Exclude?SKClipOperation.Difference:SKClipOperation.Intersect, true);
         public void Clear(Color c) => Canvas.Clear(Ink(c));
         public void Flush(FlushIntention mode) => Canvas.Flush();
-        public void Dispose() { imagePaint.Dispose(); Canvas.Dispose(); }
+        public void Dispose() { stroke?.Dispose(); imagePaint.Dispose(); Canvas.Dispose(); }
         public void FillPath(Brush b, GraphicsPath p) => Canvas.DrawPath(p.Path, b.Paint);
         public void DrawPath(Pen pen, GraphicsPath p) => Canvas.DrawPath(p.Path, pen.Paint);
         public void FillEllipse(Brush b, float x, float y, float w, float h) =>
@@ -227,28 +261,36 @@ namespace System.Drawing
             DrawBezier(pen, a.X, a.Y, b.X, b.Y, c.X, c.Y, d.X, d.Y);
         public void DrawBezier(Pen pen, float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3)
         {
-            using var p = new SKPath();
+            var p = BeginStroke();
             p.MoveTo(x0, y0);
             p.CubicTo(x1, y1, x2, y2, x3, y3);
             Canvas.DrawPath(p, pen.Paint);
         }
         void Lines(SKPaint paint, PointF[] pts, bool close)
         {
-            using var path = new SKPath();
+            var path = BeginStroke();
             path.MoveTo(pts[0].X, pts[0].Y);
             for (int i = 1; i < pts.Length; ++i) path.LineTo(pts[i].X, pts[i].Y);
             if (close) path.Close();
             Canvas.DrawPath(path, paint);
         }
         public void DrawLines(Pen p, PointF[] pts) => Lines(p.Paint, pts, false);
-        public void DrawLines(Pen p, Point[] pts) => DrawLines(p, Array.ConvertAll(pts, a => (PointF)a));
+        public void DrawLines(Pen p, Point[] pts)
+        {
+            var path=BeginStroke();
+            path.MoveTo(pts[0].X,pts[0].Y);
+            for(int i=1;i<pts.Length;i++)path.LineTo(pts[i].X,pts[i].Y);
+            Canvas.DrawPath(path,p.Paint);
+        }
         public void DrawPolygon(Pen p, PointF[] pts) => Lines(p.Paint, pts, true);
         public void FillPolygon(Brush b, PointF[] pts) => Lines(b.Paint, pts, true);
 
         public void DrawImageUnscaled(Bitmap b, int x, int y)
         {
             imagePaint.Color=SKColors.White;
-            Canvas.DrawBitmap(b.Native,x,y,imagePaint);
+            using var image = b.BorrowImage();
+            Canvas.DrawImage(image,x,y,imagePaint);
+            GC.KeepAlive(b);
         }
         public void DrawImage(Bitmap b, RectangleF dest) =>
             DrawImage(b, dest, new RectangleF(0, 0, b.Width, b.Height), GraphicsUnit.Pixel);
@@ -261,8 +303,7 @@ namespace System.Drawing
                 ? new SKSamplingOptions(SKFilterMode.Linear)
                 : new SKSamplingOptions(SKCubicResampler.Mitchell);
             // Draw synchronously from the existing buffer. Avoid a sprite copy per bone.
-            using var pixels = b.Native.PeekPixels();
-            using var image = SKImage.FromPixels(pixels);
+            using var image = b.BorrowImage();
             Canvas.DrawImage(image, Rect(src), Rect(dest), options, imagePaint);
             GC.KeepAlive(b);
         }

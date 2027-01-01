@@ -55,6 +55,16 @@ internal sealed partial class CardRoom
         }
     }
     internal bool NativeShowingPack=>modal==1;
+    internal void ParkNative(){
+        Park();
+        // Settings retains the edit session, opened cards and any photo proof.
+        // Discard only derived artwork, rebuilt at the returning display's DPI.
+        ReleaseStudioArt();
+        ClearImages();ClearFlatJackets();ClearBacks();
+        for(int i=0;i<jackets.Length;i++){jackets[i]?.Dispose();jackets[i]=null;}
+        renderer?.ReleasePicture();
+        CardWear.ReleasePreview();
+    }
 }
 
 internal sealed unsafe partial class NativeStudio:IDisposable
@@ -72,6 +82,7 @@ internal sealed unsafe partial class NativeStudio:IDisposable
     internal CardRoom Page {get;private set;}
     Partner current,next;
     Bitmap sheet;
+    Graphics canvas;
     PackDayClock day;
     bool waitingPhoto,openGift;
     long redrawAt;
@@ -151,7 +162,7 @@ internal sealed unsafe partial class NativeStudio:IDisposable
         Page.StudioFocus(true);redrawAt=0;Page.Invalidate();
     }
     string Apply(StudioSession session)=>ApplyChoice(session,false);
-    bool CanRotate(StudioIO io)=>Packs!=null&&Packs.Rotation.Due&&Page==null&&!openGift&&drop==null&&gift==null&&
+    bool CanRotate(in StudioIO io)=>Packs!=null&&Packs.Rotation.Due&&Page==null&&!openGift&&drop==null&&gift==null&&
         (io.Has(Mini)||!Packs.OfferPending)&&!io.Has(Blocked|Busy|Paused|Hidden|Locked|FullScreen|SaveFault)&&
         io.Idle>=500&&io.Idle<CompanionPacks.IdleLimit&&io.Kind!=Partner.Pair&&Partner.New(io.Kind,io.Id).Valid;
     string ApplyChoice(StudioSession session,bool automatic){
@@ -185,14 +196,25 @@ internal sealed unsafe partial class NativeStudio:IDisposable
         if(w<=0||h<=0||w>4320||h>2880||(long)w*h>6800000)
             throw new ArgumentOutOfRangeException(nameof(w));
         if(bitmap!=null&&bitmap.Width==w&&bitmap.Height==h)return false;
-        var fresh=new Bitmap(w,h);
-        bitmap?.Dispose();bitmap=fresh;return true;
+        // The previous frame was consumed before this callback. Release it
+        // first so a resize never needs two full-size presentation surfaces.
+        bitmap?.Dispose();bitmap=null;
+        bitmap=new Bitmap(w,h);return true;
+    }
+    void ReleaseSheet(){
+        canvas?.Dispose();canvas=null;
+        sheet?.Dispose();sheet=null;
+        previousEdit=null;
+        Shelf.Release();
     }
     void Frame(ref StudioIO io,long t){
         var page=Page;
         if(page==null||!page.Visible)return;
         int scale=io.Density;
         int w=checked(io.Width*scale),h=checked(io.Height*scale);
+        if(sheet!=null&&(sheet.Width!=w||sheet.Height!=h)){
+            canvas?.Dispose();canvas=null;
+        }
         if(Buffer(ref sheet,w,h)){
             page.ClientSize=new Size(w,h);
             page.Invalidate();redrawAt=0;
@@ -202,9 +224,13 @@ internal sealed unsafe partial class NativeStudio:IDisposable
             redrawAt=t+page.NextFrame;
         }
         if(page.Dirty){
-            using var canvas=Graphics.FromImage(sheet);
-            canvas.Clear(page.BackColor);
-            page.Draw(canvas);
+            canvas??=Graphics.FromImage(sheet);
+            int state=canvas.Save();
+            try{
+                // Both views repaint their own opaque paper or wall.
+                page.Draw(canvas);
+            }catch{page.Invalidate();throw;}
+            finally{canvas.Restore(state);}
             io.Dirty=1;
         }
         io.Image(sheet);
@@ -224,8 +250,9 @@ internal sealed unsafe partial class NativeStudio:IDisposable
     }
     void Close(){
         Page?.Dispose();Page=null;
-        sheet?.Dispose();sheet=null;
-        previousEdit=null;waitingPhoto=false;
+        ReleaseSheet();
+        if(drop==null)Font.ReleaseFaces();
+        waitingPhoto=false;
         Packs?.Flush();
     }
     public void Dispose(){
@@ -281,7 +308,9 @@ internal sealed unsafe partial class NativeStudio:IDisposable
                 if(!current.Equals(previous))Page?.SyncDesktop(current);
                 break;
             }
-            case 15:Page?.Park();break;
+            case 15:
+                if(Page!=null){Page.ParkNative();ReleaseSheet();}
+                break;
             case 16:Sync(ref io);Page?.SyncDesktop(current);Open(ref io);break;
             case 17:HideDrop();tryAfter=t+5000;break;
             case 18:

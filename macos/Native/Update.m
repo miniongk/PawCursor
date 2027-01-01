@@ -46,7 +46,7 @@ static void note(NSView *page, NSRect rect, NSString *text) {
     NSProgressIndicator *_progress;
     PCChoice *_approval;
     int _operation, _source, _ticket, _count, _newCount;
-    BOOL _automatic, _offered, _cancelled, _stopped, _appHint;
+    BOOL _automatic, _offered, _cancelled, _stopped, _appHint, _suspended;
     NSString *_version, *_fileName;
     long long _bytes;
     NSTimeInterval _lastAttempt;
@@ -76,7 +76,7 @@ static void note(NSView *page, NSRect rect, NSString *text) {
 }
 - (void)schedule {
     [_schedule invalidate]; _schedule=nil;
-    if (!_bridge || _stopped || _operation || !_model.automaticUpdates) return;
+    if (!_bridge || _stopped || _suspended || _operation || !_model.automaticUpdates) return;
     NSTimeInterval remaining=[_model nextCheckDelay:NSDate.date.timeIntervalSince1970];
     __weak PCUpdates *weak=self;
     // Avoid competing with startup work. A one-shot timer also covers a
@@ -93,10 +93,35 @@ static void note(NSView *page, NSRect rect, NSString *text) {
 }
 - (void)stop {
     _stopped=YES;
-    [_schedule invalidate]; [_poll invalidate];
+    [_schedule invalidate]; _schedule=nil;
+    [self stopProgress];
     if (_operation && _bridge) _bridge(PCCancelUpdate,_source,PCMacDMG,_ticket,NULL,0);
     [_panel orderOut:nil];
 }
+- (void)stopProgress {
+    [_poll invalidate]; _poll=nil;
+    [_progress stopAnimation:nil];
+}
+- (void)watchProgress {
+    [self stopProgress];
+    if (_operation!=PCDownload || _cancelled || _stopped || _suspended || !_panel.visible ||
+        !(_panel.occlusionState&NSWindowOcclusionStateVisible)) return;
+    if (_progress.indeterminate) [_progress startAnimation:nil];
+    [self pollProgress];
+    __weak PCUpdates *weak=self;
+    _poll=[NSTimer scheduledTimerWithTimeInterval:.25 repeats:YES block:^(NSTimer *timer){
+        [weak pollProgress];
+    }];
+    _poll.tolerance=.03;
+}
+- (void)setSuspended:(BOOL)suspended {
+    if (suspended==_suspended) return;
+    _suspended=suspended;
+    [self schedule];
+    [self watchProgress];
+}
+- (void)windowWillClose:(NSNotification *)note { [self stopProgress]; }
+- (void)windowDidChangeOcclusionState:(NSNotification *)note { [self watchProgress]; }
 - (void)pollProgress {
     if (!_bridge || _operation!=PCDownload || !_progress || !_panel.visible || _cancelled) return;
     int percent=_bridge(PCProgress,_source,PCMacDMG,_ticket,NULL,0);
@@ -108,7 +133,7 @@ static void note(NSView *page, NSRect rect, NSString *text) {
     }
 }
 - (void)start:(int)operation automatic:(BOOL)automatic {
-    if (!_bridge || _operation || _stopped) return;
+    if (!_bridge || _operation || _stopped || _suspended) return;
     if (automatic && (!_model.automaticUpdates || operation!=PCCheck ||
         [_model nextCheckDelay:NSDate.date.timeIntervalSince1970]>0)) return;
     if (operation==PCDownload && (!self.available || automatic)) return;
@@ -131,10 +156,6 @@ static void note(NSView *page, NSRect rect, NSString *text) {
         _state=PCChecking;
     } else {
         _state=PCDownloading;
-        __weak PCUpdates *weak=self;
-        _poll=[NSTimer scheduledTimerWithTimeInterval:.25 repeats:YES block:^(NSTimer *timer){
-            [weak pollProgress];
-        }];
     }
     [self render];
     PawUpdate run=_bridge;
@@ -233,7 +254,7 @@ static void note(NSView *page, NSRect rect, NSString *text) {
     [self setTicket:0];
 }
 - (void)complete:(NSDictionary *)reply {
-    [_poll invalidate]; _poll=nil;
+    [self stopProgress];
     if (_operation==PCDownload) [self finishDownload:reply];
     else if (_cancelled || [reply[@"status"] isEqual:@"cancelled"]) _state=PCCancelled;
     else [self applyCheckReply:reply];
@@ -319,17 +340,19 @@ static void note(NSView *page, NSRect rect, NSString *text) {
 - (void)cancel:(id)sender {
     if (!_operation || _cancelled || !_bridge) return;
     _cancelled=YES;
+    [self stopProgress];
     _state=PCCancelling;
     _bridge(PCCancelUpdate,_source,PCMacDMG,_ticket,NULL,0);
     [self render];
 }
-- (void)later:(id)sender { [_panel orderOut:nil]; }
+- (void)later:(id)sender { [self stopProgress]; [_panel orderOut:nil]; }
 - (void)show {
     if (!_panel) {
         _panel=[[NSPanel alloc] initWithContentRect:F(0,0,512,433)
             styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable
             backing:NSBackingStoreBuffered defer:NO];
         _panel.releasedWhenClosed=NO;
+        _panel.delegate=self;
         _panel.hidesOnDeactivate=NO;
         _panel.contentView=[[PCPage alloc] initWithFrame:F(0,0,512,433)];
         [_panel center];
@@ -473,8 +496,7 @@ static void note(NSView *page, NSRect rect, NSString *text) {
         _progress.minValue=0; _progress.maxValue=100;
         _progress.indeterminate=YES;
         [root addSubview:_progress];
-        [_progress startAnimation:nil];
-        [self pollProgress];
+        [self watchProgress];
     } else if (_lastAttempt>0 || _model.lastUpdateCheck>0) {
         NSTimeInterval time=_lastAttempt ?: _model.lastUpdateCheck;
         NSString *date=[NSDateFormatter localizedStringFromDate:[NSDate dateWithTimeIntervalSince1970:time]

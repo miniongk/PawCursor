@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include "../../native/PawHost.h"
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
 
@@ -36,7 +37,7 @@ enum { PCStopVoice=1<<16, PCPlayVoice=1<<17, PCTestSound=99 };
 _Static_assert(sizeof(Tick)==384 && sizeof(DisplayFrame)==160 &&
     offsetof(Tick,look)==120 && offsetof(DisplayFrame,wav)==144, "scene layout");
 enum { PCSmart=0, PCCustom=5, PCPlayful=6, PCClassicFollow=7 };
-typedef int (*PawTick)(const Tick *, DisplayFrame *);
+typedef PawSceneStep PawTick;
 #ifdef PAW_PACKS
 #include "../../native/StudioBridge.h"
 _Static_assert(sizeof(StudioIO)==8376 && offsetof(StudioIO,text)==184,"Studio callback layout");
@@ -48,7 +49,7 @@ typedef int (*PawUpdate)(int operation, int source, int package, int ticket,
                          uint8_t *json, int capacity);
 enum { PCSourceAuto=0, PCSourceGitee=1, PCSourceGitHub=2 };
 NSString *PCAppVersion(void);
-enum { PCPoll, PCCommit, PCAbort, PCImport, PCFolder };
+enum { PCPoll, PCCommit, PCAbort, PCImport, PCFolder, PCShutdown };
 enum { PCFirstPack=89, PCLimit=256 };
 
 @class PCPick;
@@ -140,7 +141,7 @@ enum { PCCat, PCBubu, PCBalls, PCDuo };
 @property (nonatomic) BOOL stage, showTrail;
 @property (nonatomic) NSInteger kind;
 @property (nonatomic, copy) void (^input)(NSInteger press, NSInteger scroll);
-- (void)paint:(ImagePlane)frame;
+- (BOOL)paint:(ImagePlane)frame;
 - (void)clearTrail;
 - (void)shiftTrail:(NSPoint)offset;
 @end
@@ -179,6 +180,7 @@ enum { PCCat, PCBubu, PCBalls, PCDuo };
 - (void)family:(NSInteger)kind;
 - (void)page:(NSInteger)tab;
 - (void)look:(NSInteger)index;
+- (void)cancelPin;
 - (void)pin;
 #ifdef PAW_PACKS
 @property (nonatomic, readonly) BOOL catalogBusy;
@@ -190,6 +192,9 @@ enum { PCCat, PCBubu, PCBalls, PCDuo };
 
 NSImage *PCSymbol(NSString *name, CGFloat size);
 NSUInteger PCButtons(NSUInteger bits, NSEventModifierFlags flags);
+typedef struct { double fraction, at; } PCWheel;
+int PCScrollDelta(PCWheel *wheel, double x, double y, BOOL precise, BOOL momentum, double now);
+int PCScrollEvent(PCWheel *wheel, NSEvent *event);
 uint32_t PCScreenID(NSScreen *screen);
 NSScreen *PCScreen(NSPoint point, uint32_t fixedDisplay);
 NSPoint PCLocal(NSPoint point, NSRect screen);

@@ -23,6 +23,7 @@ internal static unsafe class UpdateBridge
     }
     static int nextTicket, approvedTicket, progress=-1;
     static bool closing;
+    static IDisposable deferred;
     static string Current => typeof(UpdateBridge).Assembly.GetName().Version.ToString(3);
 
     static string Key(int package)
@@ -132,23 +133,35 @@ internal static unsafe class UpdateBridge
         catch(Exception){return Reply(output,"error");}
         finally
         {
+            IDisposable release;
             lock(Gate)
             {
                 active=null;
+                release=deferred;
+                deferred=null;
                 Volatile.Write(ref progress,-1);
                 Monitor.PulseAll(Gate);
             }
+            release?.Dispose();
         }
     }
-    public static void Shutdown()
+    public static void Shutdown(IDisposable release=null)
     {
         lock(Gate)
         {
             closing=true;
-            if(active==null)return;
-            active.Cancel();
-            Monitor.Wait(Gate,500);
+            if(active!=null){
+                active.Cancel();
+                if(active!=null)Monitor.Wait(Gate,500);
+                if(active!=null){
+                    // Never dispose the pack view under a completing update.
+                    // The next and final worker exit takes ownership instead.
+                    if(release!=null)deferred=release;
+                    return;
+                }
+            }
         }
+        release?.Dispose();
     }
 }
 #endif

@@ -32,7 +32,7 @@ namespace System.Windows.Forms
         internal bool Handled {get;set;}
         internal bool Shift => (keys&Keys.Shift)!=0;
     }
-    internal sealed class MouseEventArgs(MouseButtons btn,int clicks,int x,int y,int delta):EventArgs
+    internal class MouseEventArgs(MouseButtons btn,int clicks,int x,int y,int delta):EventArgs
     {
         internal MouseButtons Button=>btn;
         internal int X=>x;
@@ -40,6 +40,11 @@ namespace System.Windows.Forms
         internal int Clicks=>clicks;
         internal int Delta=>delta;
         internal Point Location=>new(x,y);
+    }
+    internal sealed class HandledMouseEventArgs(MouseButtons btn,int x,int y,int delta)
+        :MouseEventArgs(btn,0,x,y,delta)
+    {
+        internal bool Handled {get;set;}
     }
     internal sealed class Timer:IDisposable
     {
@@ -131,7 +136,8 @@ namespace System.Windows.Forms
         internal void Pointer(int type,int x,int y,int delta,int mods){
             ModifierKeys=(Keys)mods;
             if(type==2)MouseButtons=MouseButtons.Left;
-            var e=new MouseEventArgs(MouseButtons,type is 2 or 3 ?1:0,x,y,delta);
+            var e=type==5?new HandledMouseEventArgs(MouseButtons,x,y,delta):
+                new MouseEventArgs(MouseButtons,type is 2 or 3 ?1:0,x,y,delta);
             switch(type){
                 case 1:OnMouseMove(e);break;
                 case 2:OnMouseDown(e);break;

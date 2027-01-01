@@ -31,6 +31,7 @@ internal sealed unsafe partial class NativeStudio
         gift?.Dispose();gift=null;
         drop?.Dispose();drop=null;
         toast?.Dispose();toast=null;
+        if(Page==null)Font.ReleaseFaces();
     }
     void Receive(bool open){
         HideDrop();

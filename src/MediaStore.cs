@@ -45,7 +45,7 @@ internal static partial class MediaStore
 
     // A validation pass uses one small buffer. Decoders get a private snapshot
     // of the exact bytes that passed the hash check, never an open pack handle.
-#if PAW_NATIVE_SCENE
+#if PAW_NATIVE_SCENE || PAW_PORTABLE
     static byte[] Read(string name, bool verifyOnly, string pinnedDigest=null, SceneSnapshot snapshot=null)
 #else
     static byte[] Read(string name, bool verifyOnly, string pinnedDigest=null)
@@ -72,7 +72,7 @@ internal static partial class MediaStore
                 if(source.Length!=e.PackSize)
                     throw Failure(resource,"Wrong pack length, expected "+e.PackSize+" bytes.");
                 source.Position=e.Offset;
-#if PAW_NATIVE_SCENE
+#if PAW_NATIVE_SCENE || PAW_PORTABLE
                 if(snapshot!=null){
                     snapshot.Fill(source,e,hash,resource);
                     return null;
@@ -117,7 +117,7 @@ internal static partial class MediaStore
         catch(InvalidDataException) { return false; }
     }
 
-#if PAW_NATIVE_SCENE
+#if PAW_NATIVE_SCENE || PAW_PORTABLE
     // The figure decoder retains a seekable stream until its last figure
     // leaves the desktop. Keep the exact verified bytes in one owned block,
     // so releasing the decoder returns its storage immediately.
@@ -159,7 +159,7 @@ internal static partial class MediaStore
 
     internal static Stream Open(string name)
     {
-#if PAW_NATIVE_SCENE
+#if PAW_NATIVE_SCENE || PAW_PORTABLE
         var snapshot=new SceneSnapshot();
         try{Read(name,false,snapshot:snapshot);return snapshot;}
         catch{snapshot.Dispose();throw;}

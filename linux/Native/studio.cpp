@@ -209,6 +209,7 @@ void style() {
 void Studio::build() {
     if(!win) {
         win=css(gtk_application_window_new(a.application),"paw");
+        a.watch_window(win);
         gtk_window_set_title(GTK_WINDOW(win),"PawCursor");
         gtk_window_set_position(GTK_WINDOW(win),GTK_WIN_POS_CENTER);
         auto monitor=gdk_display_get_monitor(gdk_display_get_default(),0);

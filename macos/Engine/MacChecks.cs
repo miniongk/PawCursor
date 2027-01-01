@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
+using Pocket;
+using SkiaSharp;
 
 // Exercise the actual BGRA transfer path in addition to the shared model
 // checks. No system windows, audio devices or saved preferences are touched.
@@ -58,6 +62,34 @@ internal static unsafe class MacChecks
     {
         var plane=sim.Render(q).Front;
         return Signature(plane.Pixels,plane.PixelHeight*plane.Stride);
+    }
+    static void CheckBuffers()
+    {
+        using var source=new Bitmap(8,6);
+        source.SetPixel(3,2,Color.Coral);
+        using (var borrowed=source.BorrowImage())
+        using (var view=borrowed.PeekPixels())
+            Check(view.GetPixels()==source.Pixels,"synchronous draw copied the source");
+        using var png=source.Native.Encode(SKEncodedImageFormat.Png,100);
+        using var stream=png.AsStream();
+        using var decoded=new Bitmap(stream);
+        var bounds=new Rectangle(0,0,8,6);
+        using var atlas=decoded.Clone(bounds,PixelFormat.Format32bppPArgb);
+        Check(decoded.Pixels==atlas.Pixels,"duplicate decoded atlas");
+        using(var g=Graphics.FromImage(decoded))g.Clear(Color.Black);
+        Check(decoded.Pixels!=atlas.Pixels&&decoded.GetPixel(3,2).ToArgb()==Color.Black.ToArgb()&&
+            atlas.GetPixel(3,2).ToArgb()==Color.Coral.ToArgb(),"atlas write isolation");
+        using var tile=atlas.Clone(new Rectangle(3,2,2,2),PixelFormat.Format32bppPArgb);
+        Check(tile.Native.RowBytes==8&&tile.GetPixel(0,0).ToArgb()==Color.Coral.ToArgb(),
+            "cropped atlas stride");
+        using var scene=new Simulation();
+        foreach(var actor in new[]{Partner.New(Partner.Bubu,4),Partner.New(Partner.Bubu,5),Partner.New(Partner.Cat,0)})
+        {
+            var q=Query(actor,false,1,1);q.Volume=0;
+            scene.Advance(q);scene.Render(q);
+            Check((Wardrobe.CachedBody(4)!=null)==(actor.Id==4)&&
+                (Wardrobe.CachedBody(5)!=null)==(actor.Id==5),"inactive figure retained");
+        }
     }
 #if PAW_CARD_LAB
     internal static void CheckSiameseLooks()
@@ -182,6 +214,7 @@ internal static unsafe class MacChecks
         Check(sizeof(Tick)==384 && sizeof(ImagePlane)==56 && sizeof(DisplayFrame)==160 &&
             (byte*)&packet.Look-(byte*)&packet==120 && (byte*)&output.Wav-(byte*)&output==144,
             "interop sizes and offsets");
+        CheckBuffers();
         CompanionChecks.Verify();
         var list=FusionChecks.Gallery();
         list.Add(Partner.New(Partner.Pair,0));

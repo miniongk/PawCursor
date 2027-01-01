@@ -1,0 +1,20 @@
+[package]
+name = "paw_host"
+edition = "2021"
+version = "2.7.0"
+description = "Shared PawCursor desktop timeline, scene handoff and frame storage"
+license-file = "../../LICENSE"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[[bin]]
+name = "paw-desktop"
+path = "src/desktop.rs"
+
+[profile.release]
+opt-level = 3
+panic = "abort"
+codegen-units = 1
+lto = "thin"

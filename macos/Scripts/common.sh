@@ -26,6 +26,7 @@ test_app() {
         "$exe" --check-packs "$PAWCURSOR_PACK_TEST_DIR"
     fi
     test -s "$app/Contents/Resources/Notices/StudioSC-OFL.txt"
+    "$exe" --check-runtime
     "$exe" --check-studio "$qa/album"
     test -s "$qa/album/10-wrapper@2x.png"
     "$exe" "${3:---self-test}"
@@ -35,4 +36,5 @@ subprocess.run([sys.argv[1], "--smoke-test"], timeout=90, check=True)
 PY
     test -s "$qa/01-cats.png"
     test -s "$qa/09-transparent.png"
+    test -s "$qa/appkit-runtime.json"
 }
