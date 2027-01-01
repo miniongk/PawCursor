@@ -37,7 +37,8 @@ $links=foreach($folder in 'DesktopDirectory','Programs'){
 }
 
 function Assert-NoInstallation {
-    if($installer.RelatedProducts($family).Count -ne 0){ throw 'Unexpected registered PawCursor product.' }
+    # PowerShell returns null for an empty Windows Installer string list.
+    if(@($installer.RelatedProducts($family)).Count -ne 0){ throw 'Unexpected registered PawCursor product.' }
     foreach($path in @($defaultDir)+$links){
         if(Test-Path -LiteralPath $path){ throw "Unexpected path $path" }
     }
@@ -56,9 +57,9 @@ function Invoke-UpgradeMsi([string]$Action,[string]$Package,[string]$Step,[strin
     }
 }
 function Assert-Installation([string]$Version){
-    $products=$installer.RelatedProducts($family)
+    $products=@($installer.RelatedProducts($family))
     if($products.Count -ne 1){ throw "Expected exactly one installed PawCursor product after installing $Version." }
-    $product=$products.Item(0)
+    $product=$products[0]
     $state=Get-ItemProperty -LiteralPath $setup
     if($installer.ProductInfo($product,'VersionString') -cne $Version -or
        $installer.ProductInfo($product,'InstallLocation').TrimEnd('\') -ne $appDir -or
@@ -76,7 +77,7 @@ function Assert-Installation([string]$Version){
         if($link.TargetPath -ne $exe -or $link.Arguments -cne '--studio' -or
            $link.WorkingDirectory.TrimEnd('\') -ne $appDir){ throw "Incorrect shortcut $path" }
     }
-    $files=if($Version -eq '2.6.3'){
+    $files=if($Version -ne '2.7.0'){
         $layout | Where-Object { $_.Name -notin 'PawStudio.exe','paw_scene.dll' }
     }else{ $layout }
     if(@(Get-ChildItem -LiteralPath $appDir -Recurse -File -Force).Count -ne $files.Count){
@@ -97,41 +98,46 @@ function Assert-UserData {
     }
 }
 
-Assert-NoInstallation
-if(Test-Path -LiteralPath $dataDir){ throw "Expected a fresh runner. Refusing to touch $dataDir" }
-$work=(New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ('paw-upgrade-'+[guid]::NewGuid().ToString('N')))).FullName
-$appDir=(New-Item -ItemType Directory -Path (Join-Path $work 'Custom Paw Cursor')).FullName
-Write-Host "MSI logs in $work"
-$legacyName='PawCursor-2.6.3-Windows-x64.msi'
-$legacy=Join-Path $work $legacyName
-Invoke-WebRequest -Uri "https://github.com/miniongk/PawCursor/releases/download/v2.6.3/$legacyName" -OutFile $legacy -MaximumRetryCount 3 -RetryIntervalSec 3 -TimeoutSec 120
-if((Get-FileHash -LiteralPath $legacy -Algorithm SHA256).Hash -cne 'E42FC05E1C962CF837214829571C86836C1CD05C56B06406F75A859853B4A970'){
-    throw 'Unexpected PawCursor 2.6.3 MSI SHA256.'
-}
-$installed=$null
-try {
-    Invoke-UpgradeMsi i $legacy install $appDir
-    $installed=$legacy
-    Assert-Installation '2.6.3'
-    if(Test-Path -LiteralPath $dataDir){ throw 'Legacy MSI created application data.' }
-    [void](New-Item -ItemType Directory -Path $dataDir)
-    $companions=(New-Item -ItemType Directory -Path (Join-Path $dataDir 'Companions')).FullName
-    $marker=(New-Item -ItemType File -Path (Join-Path $companions 'ci-preserve.txt') -Value ([guid]::NewGuid().ToString())).FullName
-    $markerHash=(Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash
+function Test-Upgrade([string]$OldVersion,[string]$OldHash){
+    Assert-NoInstallation
+    if(Test-Path -LiteralPath $dataDir){ throw "Expected a fresh runner. Refusing to touch $dataDir" }
+    $work=(New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ('paw-upgrade-'+[guid]::NewGuid().ToString('N')))).FullName
+    $appDir=(New-Item -ItemType Directory -Path (Join-Path $work 'Custom Paw Cursor')).FullName
+    Write-Host "MSI logs in $work"
+    $legacyName="PawCursor-$OldVersion-Windows-x64.msi"
+    $legacy=Join-Path $work $legacyName
+    Invoke-WebRequest -Uri "https://github.com/miniongk/PawCursor/releases/download/v$OldVersion/$legacyName" -OutFile $legacy -MaximumRetryCount 3 -RetryIntervalSec 3 -TimeoutSec 120
+    if((Get-FileHash -LiteralPath $legacy -Algorithm SHA256).Hash -cne $OldHash){
+        throw "Unexpected PawCursor $OldVersion MSI SHA256."
+    }
+    $installed=$null
+    try {
+        Invoke-UpgradeMsi i $legacy install $appDir
+        $installed=$legacy
+        Assert-Installation $OldVersion
+        if(Test-Path -LiteralPath $dataDir){ throw 'Legacy MSI created application data.' }
+        [void](New-Item -ItemType Directory -Path $dataDir)
+        $companions=(New-Item -ItemType Directory -Path (Join-Path $dataDir 'Companions')).FullName
+        $marker=(New-Item -ItemType File -Path (Join-Path $companions 'ci-preserve.txt') -Value ([guid]::NewGuid().ToString())).FullName
+        $markerHash=(Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash
 
-    # Match the 2.6.3 updater. AppSearch must restore InstallDir without APPDIR.
-    Invoke-UpgradeMsi i $current upgrade
-    $installed=$current
-    Assert-Installation '2.7.0'
+        # Match the installed updater. AppSearch must restore InstallDir without APPDIR.
+        Invoke-UpgradeMsi i $current upgrade
+        $installed=$current
+        Assert-Installation '2.7.0'
+        Assert-UserData
+    } finally {
+        if($installed){ Invoke-UpgradeMsi x $installed uninstall }
+    }
+    Assert-NoInstallation
+    if(Test-Path -LiteralPath $appDir){ throw "Uninstall left the application folder $appDir" }
     Assert-UserData
-} finally {
-    if($installed){ Invoke-UpgradeMsi x $installed uninstall }
+    # Only remove the fixture we created, never recursively remove user data.
+    [IO.File]::Delete($marker)
+    [IO.Directory]::Delete($companions,$false)
+    [IO.Directory]::Delete($dataDir,$false)
+    Write-Host "PawCursor $OldVersion -> 2.7.0 upgrade, 14 SHA256 checks, uninstall and user data preservation passed."
 }
-Assert-NoInstallation
-if(Test-Path -LiteralPath $appDir){ throw "Uninstall left the application folder $appDir" }
-Assert-UserData
-# Only remove the fixture we created, never recursively remove user data.
-[IO.File]::Delete($marker)
-[IO.Directory]::Delete($companions,$false)
-[IO.Directory]::Delete($dataDir,$false)
-Write-Host 'PawCursor 2.6.3 -> 2.7.0 upgrade, 14 SHA256 checks, uninstall and user data preservation passed.'
+
+Test-Upgrade '2.6.3' 'E42FC05E1C962CF837214829571C86836C1CD05C56B06406F75A859853B4A970'
+Test-Upgrade '2.6.2' '5E45D7777FD9E737EA6EF8C1EE562EF0470A4D22BDE34D0043510DBED86840BE'

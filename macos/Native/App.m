@@ -47,7 +47,7 @@ enum { PCScreenAsleep=1, PCSystemAsleep=2, PCSessionInactive=4 };
     uint32_t _display;
     NSInteger _buttons, _wheel, _action, _rest;
     NSUInteger _down, _suspended;
-    BOOL _reset, _drag, _lastStage, _menuOpen, _manualTest, _closing, _drawing;
+    BOOL _reset, _drag, _lastStage, _menuOpen, _manualTest, _closing, _drawing, _desktopProbe;
     NSInteger _menuLanguage, _soundRole;
     int _foreground;
     CFTimeInterval _nextFocus, _nextShape;
@@ -198,27 +198,31 @@ enum { PCScreenAsleep=1, PCSystemAsleep=2, PCSessionInactive=4 };
         [_updates schedule];
 #endif
     }
-    if (_testing || _model.firstLaunch) [self open];
+    // A separate smoke process measures normal desktop startup before the
+    // gallery, audio and Studio stress tests populate their caches.
+    _desktopProbe=_testing && [NSProcessInfo.processInfo.environment[@"PAW_QA_DESKTOP_ONLY"] isEqual:@"1"];
+    if (!_desktopProbe && (_testing || _model.firstLaunch)) [self open];
     else [self timer];
-    if (_testing) [self waitForStudio:CACurrentMediaTime()];
+    if (_testing) [self waitForFirstFrames:CACurrentMediaTime()];
 }
-- (void)waitForStudio:(CFTimeInterval)start {
+- (void)waitForFirstFrames:(CFTimeInterval)start {
     // Wait for actual frames, not an assumed launch time. A cold WindowServer
     // and the first decode of the sprite atlas can outlast a fixed delay.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,150*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
         @autoreleasepool {
             double elapsed=CACurrentMediaTime()-start;
-            if ((self.frames<6 || !self.studio.stage.picture.valid) && elapsed<15) {
-                [self waitForStudio:start];
+            BOOL ready=self->_desktopProbe ? self.pet.canvas.picture.valid : self.studio.stage.picture.valid;
+            if ((self.frames<6 || !ready) && elapsed<15) {
+                [self waitForFirstFrames:start];
                 return;
             }
             fprintf(stdout,"AppKit launch in %.2fs: %ld frames, timer=%d, visible=%d, screen=%d, image=%d.\n",
                 elapsed,(long)self.frames,self->_timer.valid,self.onStage,
-                self.studio.window.screen!=nil,self.studio.stage.picture.valid);
+                self.studio.window.screen!=nil,ready);
             fflush(stdout);
             self->_manualTest=YES;
             [self->_timer invalidate]; self->_timer=nil;
-            @try { [self smoke]; }
+            @try { if (self->_desktopProbe) [self smokeDesktop]; else [self smoke]; }
             @catch (NSException *e) { NSLog(@"Smoke test failed: %@",e); [self finishTest:4]; }
         }
     });

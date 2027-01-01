@@ -606,6 +606,18 @@ static void waitForPacks(PCApp *app, BOOL (^ready)(void), NSString *message) {
     fprintf(stdout,"AppKit packs OK: install, preview, apply, voice, revision, reorder, removal and reinstall.\n");
 }
 #endif
+- (void)smokeDesktop {
+    check(!self.studio.window.visible && self.pet.visible && self.pet.canvas.picture.valid &&
+        self.frames>=6,@"desktop launch without opening Studio");
+    __block double time=CACurrentMediaTime();
+    testRuntime(self,^(int frames) {
+        for (int i=0;i<frames;i++) {
+            @autoreleasepool { time+=1./60; [self drawAt:time]; }
+        }
+    });
+    fflush(stdout);
+    [self finishTest:0];
+}
 - (void)smoke {
     PCStudio *ui=self.studio;
     NSWindow *window=ui.window;

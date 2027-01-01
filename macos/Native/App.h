@@ -66,4 +66,5 @@
 
 @interface PCApp (Smoke)
 - (void)smoke;
+- (void)smokeDesktop;
 @end

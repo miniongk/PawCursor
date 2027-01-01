@@ -31,10 +31,18 @@ test_app() {
     test -s "$qa/album/10-wrapper@2x.png"
     "$exe" "${3:---self-test}"
     PAW_QA_DIR="$qa" python3 - "$exe" <<'PY'
-import subprocess, sys
-subprocess.run([sys.argv[1], "--smoke-test"], timeout=90, check=True)
+import os, pathlib, subprocess, sys
+desktop = pathlib.Path(os.environ["PAW_QA_DIR"]) / "desktop"
+desktop.mkdir(exist_ok=True)
+cmd = [sys.argv[1], "--smoke-test"]
+print("Fresh desktop process", flush=True)
+env = dict(os.environ, PAW_QA_DESKTOP_ONLY="1", PAW_QA_DIR=str(desktop))
+subprocess.run(cmd, timeout=45, check=True, env=env)
+print("Complete Studio and interaction suite", flush=True)
+subprocess.run(cmd, timeout=90, check=True, env=dict(os.environ, PAW_QA_DESKTOP_ONLY="0"))
 PY
     test -s "$qa/01-cats.png"
     test -s "$qa/09-transparent.png"
+    test -s "$qa/desktop/appkit-runtime.json"
     test -s "$qa/appkit-runtime.json"
 }
